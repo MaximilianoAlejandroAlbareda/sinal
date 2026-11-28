@@ -52,10 +52,13 @@ function leave(ws) {
 
   room.peers.delete(ws.id)
 
+  // A sala não morre com o anfitrião: o app dele reconecta e retoma o comando, e
+  // apagar a sala aqui transformaria o link de quem ficou em "não encontrada".
+  // Só a queda do último participante encerra a sala.
   if (room.hostId === ws.id) {
-    broadcast(room, { type: 'room-closed' }, ws)
-    rooms.delete(room.code)
-    return
+    room.hostId = null
+    room.live = false
+    broadcast(room, { type: 'live', live: false, from: ws.id })
   }
 
   broadcast(room, { type: 'peer-left', id: ws.id }, ws)
@@ -79,11 +82,11 @@ function handle(ws, msg) {
 
       let room = rooms.get(code)
 
+      // As salas vivem só na memória: um restart do servidor apagava todas e o link
+      // de quem já estava transmitindo passava a dar "Sala não encontrada". Agora
+      // qualquer participante reabre a sala com o mesmo código e ela espera pelo
+      // anfitrião, que se reconecta e retoma o comando.
       if (!room) {
-        if (role !== 'host') {
-          send(ws, { type: 'error', message: 'Sala não encontrada. Confira o link.' })
-          return
-        }
         room = { code, hostId: null, live: false, peers: new Map() }
         rooms.set(code, room)
       } else if (role === 'host' && hostOf(room)) {

@@ -362,7 +362,11 @@ export function useRoom(room: string, name: string, isHost: boolean) {
       signalingUrl(),
       (message: ServerMessage) => {
         switch (message.type) {
-          case 'joined':
+          case 'joined': {
+            // O id muda a cada conexão: se já tínhamos um, o servidor voltou e nos
+            // reconectamos — não é uma entrada nova na sala.
+            const reconnected = selfIdRef.current !== null
+
             selfIdRef.current = message.self.id
             setSelfId(message.self.id)
             setHostId(message.room.hostId)
@@ -372,10 +376,42 @@ export function useRoom(room: string, name: string, isHost: boolean) {
             setPeers(others)
             setLive(message.room.live)
             setState('joined')
-            logSystem(`Você entrou na sala ${message.room.code}.`)
+            logSystem(
+              reconnected
+                ? `Reconectado à sala ${message.room.code}.`
+                : `Você entrou na sala ${message.room.code}.`,
+            )
+
+            if (reconnected) {
+              // Todo mundo chegou com id novo e as conexões antigas ainda estariam
+              // mandando vídeo em duplicidade: refaz a malha do zero.
+              for (const pc of pcsRef.current.values()) pc.close()
+              pcsRef.current.clear()
+              candidateQueue.current.clear()
+              retriesRef.current = 0
+              setRemoteStream(null)
+              setStalled(false)
+
+              if (localStreamRef.current) {
+                // O anfitrião volta a anunciar que está no ar e chama os presentes.
+                send({ type: 'live', live: true })
+                setLive(true)
+                for (const peer of others) void offerTo(peer.id)
+              } else if (message.room.hostId) {
+                // Quem assiste pede uma oferta nova para o anfitrião reconectado.
+                send({ type: 'signal', to: message.room.hostId, data: { kind: 'request' } })
+              }
+            }
             break
+          }
 
           case 'peer-joined':
+            // O anfitrião pode ter voltado com id novo: guarda o atual, senão os
+            // pedidos de recuperação de vídeo iriam para um id que não existe mais.
+            if (message.peer.role === 'host') {
+              setHostId(message.peer.id)
+              hostIdRef.current = message.peer.id
+            }
             peersRef.current.set(message.peer.id, message.peer)
             setPeers([...peersRef.current.values()])
             logSystem(`${message.peer.name} entrou na sala.`)
@@ -387,6 +423,10 @@ export function useRoom(room: string, name: string, isHost: boolean) {
 
           case 'peer-left': {
             const gone = peersRef.current.get(message.id)
+            if (hostIdRef.current === message.id) {
+              setHostId(null)
+              hostIdRef.current = null
+            }
             peersRef.current.delete(message.id)
             setPeers([...peersRef.current.values()])
             const pc = pcsRef.current.get(message.id)

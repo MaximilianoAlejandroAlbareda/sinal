@@ -46,6 +46,9 @@ export function signalingUrl(): string {
 
 export class Signaling {
   private ws: WebSocket | null = null
+  private retry = 0
+  private timer: number | null = null
+  private closed = false
 
   constructor(
     private url: string,
@@ -56,9 +59,13 @@ export class Signaling {
   }
 
   private open() {
+    if (this.closed) return
     const ws = new WebSocket(this.url)
     this.ws = ws
-    ws.onopen = () => this.onStatus('open')
+    ws.onopen = () => {
+      this.retry = 0
+      this.onStatus('open')
+    }
     ws.onmessage = (event) => {
       try {
         this.onMessage(JSON.parse(event.data) as ServerMessage)
@@ -66,8 +73,26 @@ export class Signaling {
         /* mensagem inválida — ignora */
       }
     }
-    ws.onclose = () => this.onStatus('closed')
-    ws.onerror = () => this.onStatus('closed')
+    // Erro não reconecta sozinho: o navegador sempre fecha o socket em seguida.
+    ws.onclose = () => this.reconnect()
+  }
+
+  // O servidor pode reiniciar (deploy, hibernação, queda) e derruba todo mundo.
+  // Sem isto quem já estava na sala ficava fora para sempre, e a sala — que só
+  // existe enquanto alguém está nela — sumia para os convidados seguintes.
+  private reconnect() {
+    this.ws = null
+    if (this.closed) {
+      this.onStatus('closed')
+      return
+    }
+    this.onStatus('closed')
+    const delay = Math.min(1000 * 2 ** this.retry, 15_000)
+    this.retry += 1
+    this.timer = window.setTimeout(() => {
+      this.timer = null
+      this.open()
+    }, delay)
   }
 
   send(message: Record<string, unknown>) {
@@ -75,6 +100,9 @@ export class Signaling {
   }
 
   close() {
+    this.closed = true
+    if (this.timer !== null) window.clearTimeout(this.timer)
+    this.timer = null
     const ws = this.ws
     this.ws = null
     if (ws) {
