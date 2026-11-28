@@ -71,7 +71,7 @@ export default function Room({ code, isHost }: Props) {
 }
 
 function RoomView({ code, name, isHost }: { code: string; name: string; isHost: boolean }) {
-  const { state, error, peers, live, messages, remoteStream, localStream, publish, unpublish, replaceCapture, sendChat, selfId, stats } =
+  const { state, error, peers, live, stalled, messages, remoteStream, localStream, publish, unpublish, replaceCapture, sendChat, selfId, stats } =
     useRoom(code, name, isHost)
 
   const [chatDraft, setChatDraft] = useState('')
@@ -104,12 +104,15 @@ function RoomView({ code, name, isHost }: { code: string; name: string; isHost: 
   const sentRef = useRef({ frames: -1, changedAt: 0, peers: 0 })
   const refitsRef = useRef<number[]>([])
 
-  const stream = isHost ? localStream : remoteStream
+  // stalled = a sala diz que está ao vivo, mas nenhum frame novo está chegando.
+  // Desmontar o vídeo devolve a tela de espera e tira os selos de "transmitindo".
+  const stream = isHost ? localStream : stalled ? null : remoteStream
   const sharing = Boolean(localStream)
+  const onAir = live && !stalled
 
   useEffect(() => {
     if (videoRef.current) videoRef.current.srcObject = stream
-  }, [stream])
+  }, [stream, stalled])
 
   // O volume vive no elemento de vídeo e não sobrevive à troca de stream: sem
   // reaplicar, um <video> recém-criado voltaria a tocar a 100%.
@@ -600,7 +603,7 @@ function RoomView({ code, name, isHost }: { code: string; name: string; isHost: 
 
       <div className="layout">
         <main className="stage">
-          <div ref={frameRef} className={`video-frame${live && stream ? ' is-live' : ''}`}>
+          <div ref={frameRef} className={`video-frame${onAir && stream ? ' is-live' : ''}`}>
             {/* O anfitrião já ouve o próprio áudio direto no sistema: tocar o preview
                 aqui fazia o loopback recapturar esse som em laço (o retorno). */}
             {stream ? (
@@ -613,7 +616,7 @@ function RoomView({ code, name, isHost }: { code: string; name: string; isHost: 
             ) : (
               <div className="empty-stage">
                 <div className="pulse" aria-hidden="true" />
-                <h2>{isHost ? 'Sua sala está pronta' : live ? 'Conectando ao vídeo...' : 'Aguardando transmissão'}</h2>
+                <h2>{isHost ? 'Sua sala está pronta' : onAir ? 'Conectando ao vídeo...' : 'Aguardando transmissão'}</h2>
                 <p>
                   {isHost
                     ? 'Mande o link para os amigos e clique em "Transmitir minha tela" para começar.'
@@ -698,8 +701,8 @@ function RoomView({ code, name, isHost }: { code: string; name: string; isHost: 
 
           <div className="controls">
             <div className="controls-info">
-              <span className={`status-dot${live ? ' on' : ''}`} aria-hidden="true" />
-              {live ? 'Transmissão ao vivo' : 'Ninguém transmitindo'} · {peers.length + (selfId ? 1 : 0)} na sala
+              <span className={`status-dot${onAir ? ' on' : ''}`} aria-hidden="true" />
+              {onAir ? 'Transmissão ao vivo' : 'Ninguém transmitindo'} · {peers.length + (selfId ? 1 : 0)} na sala
             </div>
 
             {isHost ? (
@@ -760,7 +763,7 @@ function RoomView({ code, name, isHost }: { code: string; name: string; isHost: 
                   key={peer.id}
                   name={peer.name}
                   role={peer.role}
-                  tag={peer.role === 'host' && live ? 'transmitindo' : 'espectador'}
+                  tag={peer.role === 'host' && onAir ? 'transmitindo' : 'espectador'}
                 />
               ))}
             </ul>

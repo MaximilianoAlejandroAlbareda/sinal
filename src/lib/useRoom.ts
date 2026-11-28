@@ -90,6 +90,10 @@ export function useRoom(room: string, name: string, isHost: boolean) {
   const [selfId, setSelfId] = useState<string | null>(null)
   const [peers, setPeers] = useState<Peer[]>([])
   const [live, setLive] = useState(false)
+  // A transmissão pode parar sem aviso (ver o efeito abaixo): o espectador fica com
+  // o último quadro congelado. stalled separa "a sala está ao vivo" do "a imagem
+  // está chegando de verdade".
+  const [stalled, setStalled] = useState(false)
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [remoteStream, setRemoteStream] = useState<MediaStream | null>(null)
   const [localStream, setLocalStream] = useState<MediaStream | null>(null)
@@ -410,6 +414,7 @@ export function useRoom(room: string, name: string, isHost: boolean) {
 
           case 'live':
             setLive(message.live)
+            setStalled(false)
             if (!message.live) {
               setRemoteStream(null)
               for (const pc of pcsRef.current.values()) pc.close()
@@ -524,6 +529,67 @@ export function useRoom(room: string, name: string, isHost: boolean) {
     }
   }, [live])
 
+  // A captura de quem transmite pode parar sem aviso: a janela compartilhada fecha,
+  // o jogo pausa ou a captura é encerrada no sistema. A track remota continua "viva",
+  // mas sem frame novo, e quem assiste fica com o último quadro congelado — com o
+  // selo TRANSMITINDO e o "Transmissão ao vivo" mentindo. O contador de bytes que
+  // chegam é o sinal que sobra: parado, a transmissão parou; voltando a subir, a
+  // imagem volta sozinha.
+  useEffect(() => {
+    if (isHost || !live || !remoteStream) {
+      setStalled(false)
+      return
+    }
+
+    let stopped = false
+    let started = false
+    let lastBytes = 0
+    let lastChange = performance.now()
+
+    const sample = async () => {
+      let bytes = 0
+      for (const pc of pcsRef.current.values()) {
+        if (pc.connectionState !== 'connected') continue
+        try {
+          const report = await pc.getStats()
+          report.forEach((entry: any) => {
+            if (entry.type === 'inbound-rtp' && entry.kind === 'video') bytes += Number(entry.bytesReceived ?? 0)
+          })
+        } catch {
+          /* sem estatística agora: o próximo segundo tenta de novo */
+        }
+      }
+
+      if (stopped) return
+
+      // Antes do primeiro frame chegar não há o que comparar: o vídeo ainda está
+      // conectando, não parado.
+      if (!started) {
+        if (bytes <= 0) return
+        started = true
+        lastBytes = bytes
+        lastChange = performance.now()
+        return
+      }
+
+      if (bytes > lastBytes) {
+        lastBytes = bytes
+        lastChange = performance.now()
+        setStalled(false)
+        return
+      }
+
+      setStalled(performance.now() - lastChange > 4000)
+    }
+
+    void sample()
+    const timer = window.setInterval(() => void sample(), 1000)
+    return () => {
+      stopped = true
+      window.clearInterval(timer)
+    }
+  }, [isHost, live, remoteStream])
+
   return {
     state,
     error,
@@ -531,6 +597,7 @@ export function useRoom(room: string, name: string, isHost: boolean) {
     hostId,
     peers,
     live,
+    stalled,
     messages,
     remoteStream,
     localStream,
