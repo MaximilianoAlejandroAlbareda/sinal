@@ -101,6 +101,8 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
   const [frozen, setFrozen] = useState(false)
   const [copied, setCopied] = useState(false)
   const [shareError, setShareError] = useState('')
+  // O painel lateral é opcional: com ele recolhido, a transmissão ocupa a janela toda.
+  const [panelOpen, setPanelOpen] = useState(() => localStorage.getItem('sinal:painel') !== '0')
   const [lan, setLan] = useState<{ host: string; port: number } | null>(null)
   const [audioWarning, setAudioWarning] = useState('')
   const [audioApps, setAudioApps] = useState<AudioProcess[]>([])
@@ -275,6 +277,13 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
   const viewerLink = publicUrl
     ? `${publicUrl}/#/sala/${code}`
     : (lanLink ?? `${location.origin}${location.pathname}#/sala/${code}`)
+
+  function togglePanel() {
+    setPanelOpen((current) => {
+      localStorage.setItem('sinal:painel', current ? '0' : '1')
+      return !current
+    })
+  }
 
   async function copyLink() {
     try {
@@ -579,19 +588,55 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
         <div className="topbar-left">
           <Logo />
           <span className="chip room-chip">SALA {code}</span>
+          <span className="topbar-status">
+            <span className={`status-dot${onAir ? ' on' : ''}`} aria-hidden="true" />
+            {onAir ? 'Ao vivo' : 'Ninguém transmitindo'} · {peers.length + (selfId ? 1 : 0)} na sala
+          </span>
         </div>
 
         <div className="topbar-right">
-          <button className="button ghost" onClick={copyLink}>
+          {sharing ? (
+            <button className="button danger small" onClick={stopSharing}>
+              Encerrar transmissão
+            </button>
+          ) : (
+            <button
+              className="button primary small"
+              onClick={startSharing}
+              disabled={locked && !youAreOwner}
+              title={locked && !youAreOwner ? 'Só quem criou a sala pode transmitir.' : undefined}
+            >
+              Transmitir minha tela
+            </button>
+          )}
+          <button className="button ghost small" onClick={copyLink}>
             {copied ? 'Link copiado' : 'Copiar link'}
           </button>
-          <button className="button ghost" onClick={leaveRoom}>
+          <button className="button ghost small" onClick={leaveRoom}>
             Sair
+          </button>
+          <button
+            className="button ghost small panel-toggle"
+            onClick={togglePanel}
+            aria-expanded={panelOpen}
+            title={panelOpen ? 'Recolher o painel lateral' : 'Mostrar o painel lateral'}
+          >
+            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+              <path
+                d={panelOpen ? 'M9 6l6 6-6 6' : 'M15 6l-6 6 6 6'}
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+            {panelOpen ? 'Recolher painel' : 'Mostrar painel'}
           </button>
         </div>
       </header>
 
-      <div className="layout">
+      <div className={`layout${panelOpen ? '' : ' panel-closed'}`}>
         <main className="stage">
           <div className={`stage-grid${tiles.length > 1 ? ' multi' : ''}`}>
             {tiles.map((tile) => (
@@ -621,61 +666,24 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
             )}
           </div>
 
-          <div className="controls">
-            <div className="controls-info">
-              <span className={`status-dot${onAir ? ' on' : ''}`} aria-hidden="true" />
-              {onAir ? 'Transmissão ao vivo' : 'Ninguém transmitindo'} · {peers.length + (selfId ? 1 : 0)} na sala
+          {/* Avisos flutuam sobre a imagem: não roubam altura do palco. */}
+          {(shareError || (sharing && (audioWarning || frozen))) && (
+            <div className="stage-alerts">
+              {shareError && <p className="stage-alert">{shareError}</p>}
+              {sharing && audioWarning && <p className="stage-alert">{audioWarning}</p>}
+              {sharing && frozen && (
+                <p className="stage-alert">
+                  Quem está assistindo parou de receber imagem. Se o jogo está em{' '}
+                  <strong>tela cheia exclusiva</strong>, o Windows não entrega essa imagem para a captura de
+                  janela (só o modo <strong>janela sem bordas</strong> é capturável). Coloque o jogo nesse modo e
+                  a imagem volta sozinha; se não voltar, encerre e transmita de novo.
+                </p>
+              )}
             </div>
-
-            {sharing ? (
-              <button className="button danger" onClick={stopSharing}>
-                Encerrar transmissão
-              </button>
-            ) : (
-              <button
-                className="button primary"
-                onClick={startSharing}
-                disabled={locked && !youAreOwner}
-                title={locked && !youAreOwner ? 'Só quem criou a sala pode transmitir.' : undefined}
-              >
-                Transmitir minha tela
-              </button>
-            )}
-            <button className="button ghost" onClick={copyLink}>
-              Convidar mais gente
-            </button>
-          </div>
-
-          {locked && !youAreOwner && (
-            <p className="invite">
-              O criador bloqueou a transmissão: só ele pode transmitir. Você continua assistindo normalmente.
-            </p>
-          )}
-
-          {youAreOwner && (publicUrl || lanLink) && (
-            <p className="invite">
-              {publicUrl ? 'Link para convidados' : 'Na mesma rede'}: <code>{viewerLink}</code>
-            </p>
-          )}
-
-          {youAreOwner && publicUrl && lanLink && (
-            <p className="invite">
-              Na mesma rede: <code>{lanLink}</code>
-            </p>
-          )}
-
-          {shareError && <p className="field-error pad">{shareError}</p>}
-          {sharing && audioWarning && <p className="field-error pad">{audioWarning}</p>}
-          {sharing && frozen && (
-            <p className="field-error pad">
-              Quem está assistindo parou de receber imagem. Se o jogo está em{' '}
-              <strong>tela cheia exclusiva</strong>, o Windows não entrega essa imagem para a captura de
-              janela (só o modo <strong>janela sem bordas</strong> é capturável). Coloque o jogo nesse modo e
-              a imagem volta sozinha; se não voltar, encerre e transmita de novo.
-            </p>
           )}
         </main>
 
+        {panelOpen && (
         <aside className="sidebar">
           <section className="panel">
             <header className="panel-head">
@@ -703,6 +711,25 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
                 <input type="checkbox" checked={locked} onChange={(event) => setLocked(event.target.checked)} />
                 <span>Só quem criou a sala pode transmitir</span>
               </label>
+            )}
+
+            {locked && !youAreOwner && (
+              <p className="invite invite-note">
+                O criador bloqueou a transmissão: só ele pode transmitir. Você continua assistindo normalmente.
+              </p>
+            )}
+
+            {youAreOwner && (publicUrl || lanLink) && (
+              <div className="invite-block">
+                <p className="invite">
+                  {publicUrl ? 'Link para convidados' : 'Na mesma rede'}: <code>{viewerLink}</code>
+                </p>
+                {publicUrl && lanLink && (
+                  <p className="invite">
+                    Na mesma rede: <code>{lanLink}</code>
+                  </p>
+                )}
+              </div>
             )}
           </section>
 
@@ -789,6 +816,7 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
             </form>
           </section>
         </aside>
+        )}
       </div>
 
       {overlays && (

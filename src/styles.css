@@ -372,6 +372,31 @@ input:focus {
   gap: 12px;
 }
 
+.topbar-right {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* Estado da sala no cabeçalho: a antiga barra de controles embaixo do vídeo
+   ocupava altura do palco. */
+.topbar-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 12.5px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.panel-toggle {
+  gap: 6px;
+}
+
+.panel-toggle svg {
+  flex: none;
+}
+
 .chip {
   display: inline-flex;
   align-items: center;
@@ -395,12 +420,45 @@ input:focus {
   padding: 16px;
 }
 
+.layout.panel-closed {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .stage {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 12px;
   min-width: 0;
   min-height: 0;
+}
+
+/* Avisos (erro de captura, áudio mudo, imagem parada) por cima do vídeo. */
+.stage-alerts {
+  position: absolute;
+  left: 16px;
+  bottom: 16px;
+  z-index: 5;
+  width: min(560px, calc(100% - 32px));
+  max-height: calc(100% - 32px);
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.stage-alert {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 59, 92, 0.45);
+  background: rgba(12, 8, 14, 0.88);
+  backdrop-filter: blur(10px);
+  color: #ff9bb0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
 }
 
 /* Palco com uma transmissão por tile. Com uma só, o quadro ocupa tudo como antes;
@@ -686,25 +744,6 @@ input:focus {
 .volume-slider:focus {
   outline: none;
   box-shadow: none;
-}
-
-.controls {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 10px 14px;
-  border-radius: var(--radius);
-  border: 1px solid var(--line);
-  background: var(--panel);
-}
-
-.controls-info {
-  display: inline-flex;
-  align-items: center;
-  gap: 9px;
-  color: var(--muted);
-  font-size: 12.5px;
 }
 
 .status-dot {
@@ -1017,6 +1056,19 @@ input:focus {
   word-break: break-all;
 }
 
+.invite-block {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border-top: 1px solid var(--line);
+}
+
+.invite-note {
+  padding: 10px 12px;
+  border-top: 1px solid var(--line);
+}
+
 @media (max-width: 760px) {
   .layout {
     grid-template-columns: 1fr;
@@ -1025,6 +1077,10 @@ input:focus {
 
   .sidebar {
     min-height: 360px;
+  }
+
+  .topbar-status {
+    display: none;
   }
 
   /* Em janela pequena o palco não pode ficar mais alto que a tela, senão a parte
