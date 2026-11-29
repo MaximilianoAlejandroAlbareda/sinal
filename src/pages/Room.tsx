@@ -289,7 +289,7 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
   // O loopback do Windows captura a saída padrão; se ela for um dispositivo
   // virtual (Sonar, Voicemod, NVIDIA) ou estiver sem volume, sai silêncio e o
   // espectador não ouve nada. Medir o nível logo após publicar torna isso visível.
-  function checkAudio(stream: MediaStream, sourceKind?: 'app' | 'system') {
+  function checkAudio(stream: MediaStream, sourceKind?: 'app' | 'system', paused = false) {
     const running = audioCheckRef.current
     if (running) {
       window.clearInterval(running.timer)
@@ -303,6 +303,14 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
       return
     }
 
+    // Pausado na seleção: a track já está no ar (o alvo é o processo dono da
+    // janela) e o som entra quando o app voltar a tocar, sem retransmitir.
+    if (paused) {
+      setAudioWarning(
+        'O aplicativo estava pausado. A transmissão já vai com a faixa de áudio: o som entra assim que ele voltar a tocar.',
+      )
+    }
+
     const ctx = new AudioContext()
     const analyser = ctx.createAnalyser()
     analyser.fftSize = 2048
@@ -314,16 +322,20 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
     const timer = window.setInterval(() => {
       analyser.getFloatTimeDomainData(buffer)
       for (const value of buffer) peak = Math.max(peak, Math.abs(value))
+      // O app saiu do pause: o aviso de "estava pausado" já não vale.
+      if (paused && peak > 0.002) setAudioWarning('')
       if (Date.now() - started < 5000) return
       window.clearInterval(timer)
       audioCheckRef.current = null
       void ctx.close()
       const isSystem = sourceKind === 'system'
-      setAudioWarning(
-        isSystem && peak < 0.002
-          ? 'O áudio do sistema está saindo mudo. O Windows captura o dispositivo de saída padrão: se ele for virtual (SteelSeries Sonar, Voicemod, NVIDIA) ou estiver sem volume, os espectadores não ouvem nada. Troque a saída padrão para o fone ou a caixa e transmita de novo.'
-          : '',
-      )
+      if (isSystem && peak < 0.002) {
+        setAudioWarning(
+          'O áudio do sistema está saindo mudo. O Windows captura o dispositivo de saída padrão: se ele for virtual (SteelSeries Sonar, Voicemod, NVIDIA) ou estiver sem volume, os espectadores não ouvem nada. Troque a saída padrão para o fone ou a caixa e transmita de novo.',
+        )
+      } else if (!paused) {
+        setAudioWarning('')
+      }
     }, 200)
 
     audioCheckRef.current = { timer, ctx }
@@ -382,13 +394,18 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
 
   async function captureSelection(sourceId: string, sourceName: string): Promise<MediaStream> {
     let mode = resolveAudioMode(sourceName)
+    let paused = false
     // O nome só casa quando o título da janela traz o nome do app: o Spotify mostra o
     // nome da faixa, jogo mostra o nome da cena, e aí o automático desistia. O pid
-    // dono da janela acerta nos dois casos.
+    // dono da janela acerta nos dois casos — inclusive com o app pausado, quando a
+    // sessão de áudio dele não aparece entre as ativas.
     if (includeAudio && audioChoice === 'auto') {
       try {
         const detected = await window.sinal?.resolveAudioForSource?.(sourceId)
-        if (detected) mode = { kind: 'app', pid: detected }
+        if (detected) {
+          mode = { kind: 'app', pid: detected.pid }
+          paused = !detected.playing
+        }
       } catch {
         /* sem o mapa de janelas: segue pelo nome */
       }
@@ -409,7 +426,7 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
       const processAudio = await startProcessAudio(mode.pid)
       if (processAudio) {
         processAudioRef.current = processAudio
-        checkAudio(processAudio.stream, 'app')
+        checkAudio(processAudio.stream, 'app', paused)
         const boosted = withBoostedAudio(processAudio.stream, () => {})
         return new MediaStream([...video.getVideoTracks(), ...boosted.getAudioTracks()])
       }
@@ -844,8 +861,8 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
 
             {includeAudio && audioApps.length === 0 && (
               <p className="muted">
-                Nenhum aplicativo tocando som agora. Abra o vídeo ou o jogo e clique em transmitir de novo para
-                escolher só o áudio dele.
+                Nenhum aplicativo tocando som agora. Se a janela estiver em pause, pode transmitir assim mesmo: o
+                som entra quando ela voltar a tocar.
               </p>
             )}
 

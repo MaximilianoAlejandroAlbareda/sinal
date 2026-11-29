@@ -5,7 +5,7 @@ const path = require('node:path')
 const fs = require('node:fs')
 const { app, BrowserWindow, Menu, dialog, desktopCapturer, ipcMain, session } = require('electron')
 const { startServer } = require('../server/signaling')
-const { audioPidForSource, warmWindowMap } = require('./window-pids')
+const { resolveSourceAudio, warmWindowMap } = require('./window-pids')
 
 const requestedPort = Number(process.env.PORT)
 const PORT = Number.isInteger(requestedPort) && requestedPort > 0 ? requestedPort : 8787
@@ -140,12 +140,17 @@ app.whenReady().then(async () => {
     }
   })
 
-  // Qual sessão de áudio pertence à janela escolhida: exato, sem depender do nome.
+  // Qual processo entrega o áudio da janela escolhida: exato, sem depender do nome.
+  // Com o app pausado a sessão de áudio não está ativa, mas o dono da janela serve
+  // de alvo e o loopback passa a receber som quando ele voltar a tocar.
   ipcMain.handle('audio:resolve', async (_event, sourceId) => {
     const capture = getAudioCapture()
     if (!capture) return null
     try {
-      return await audioPidForSource(String(sourceId || ''), capture.getProcessList() || [])
+      const resolved = await resolveSourceAudio(String(sourceId || ''), capture.getProcessList() || [])
+      // Capturar o próprio Sinal devolveria o áudio do app como retorno.
+      if (!resolved || resolved.pid === process.pid) return null
+      return resolved
     } catch (err) {
       console.error('Falha ao identificar o áudio da janela:', err.message)
       return null

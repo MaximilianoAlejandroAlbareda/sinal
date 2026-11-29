@@ -80,9 +80,10 @@ function rtcConfig(): RTCConfiguration {
 
 type SignalPayload = {
   kind: 'offer' | 'answer' | 'candidate' | 'request'
-  // Direção da conexão (não do payload): 'out' = nós transmitimos para o peer,
-  // 'in' = o peer transmite para nós. O mesmo par pode ter as duas ao mesmo tempo,
-  // e sem essa marca as candidatas de uma conexão cairiam na outra.
+  // Direção da conexão **do ponto de vista de quem envia a mensagem**: 'out' = eu
+  // transmito para o peer, 'in' = o peer transmite para mim. O mesmo par pode ter
+  // as duas ao mesmo tempo, e sem essa marca as candidatas de uma cairiam na outra.
+  // Quem recebe precisa inverter: a minha saída é a entrada do outro.
   pc?: 'out' | 'in'
   sdp?: RTCSessionDescriptionInit
   candidate?: RTCIceCandidateInit
@@ -295,7 +296,11 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
       }
 
       if (payload.kind === 'candidate' && payload.candidate) {
-        const key = connKey(payload.pc === 'in' ? 'in' : 'out', from)
+        // A candidata vem marcada com a conexão de quem a gerou; a nossa é a oposta
+        // (a saída dele é a nossa entrada). Usar o mesmo rótulo aqui procurava uma
+        // conexão que não existe, a candidata era descartada e o ICE nunca fechava:
+        // cada um via o próprio preview e a tela do outro ficava preta.
+        const key = connKey(payload.pc === 'in' ? 'out' : 'in', from)
         const pc = pcsRef.current.get(key)
         if (!pc) return
         if (pc.remoteDescription) {

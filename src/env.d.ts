@@ -26,8 +26,12 @@ declare global {
       clearSource: () => Promise<void>
       lanInfo: () => Promise<{ port: number; addresses: string[] }>
       listAudioProcesses: () => Promise<AudioProcess[]>
-      /** Pid da sessão de áudio dona da janela capturada (desktop, Windows). */
-      resolveAudioForSource: (sourceId: string) => Promise<number | null>
+      /**
+       * Processo que entrega o áudio da janela capturada (desktop, Windows).
+       * `playing: false` = o app estava pausado na seleção; o alvo é o dono da
+       * janela e o som entra quando ele voltar a tocar.
+       */
+      resolveAudioForSource: (sourceId: string) => Promise<{ pid: number; playing: boolean } | null>
       startAudioCapture: (pid: number) => Promise<boolean>
       stopAudioCapture: () => Promise<boolean>
       onAudioData: (callback: (chunk: AudioChunk) => void) => () => void

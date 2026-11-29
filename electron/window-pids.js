@@ -101,31 +101,35 @@ function windowHandle(sourceId) {
 }
 
 /**
- * Pid da sessão de áudio que pertence à janela capturada, ou null.
- * `apps` é a lista de getProcessList(): [{ pid, name }].
+ * Alvo de captura de áudio da janela escolhida: { pid, playing } ou null quando
+ * não dá para saber de quem é a janela. `apps` é a lista de getProcessList().
+ *
+ * Prefere a sessão de áudio (num navegador ela costuma ser um processo filho do
+ * dono da janela), mas NÃO exige que ela exista: a lista só traz sessões ativas,
+ * e um app pausado some dela. Nesse caso o alvo é o processo dono da janela — o
+ * loopback por processo só precisa que ele exista, e passa a entregar som quando
+ * o app voltar a tocar. `playing: false` é o que permite avisar do pause na tela.
  */
-async function audioPidForSource(sourceId, apps) {
+async function resolveSourceAudio(sourceId, apps) {
   if (process.platform !== 'win32') return null
   const hwnd = windowHandle(sourceId)
   if (hwnd === null) return null
-
-  const list = Array.isArray(apps) ? apps : []
-  if (list.length === 0) return null
 
   const { windows, parents } = await windowMap()
   const owner = windows.get(hwnd)
   if (!owner) return null
 
+  const list = Array.isArray(apps) ? apps : []
   for (const app of list) {
     const sessionPid = Number(app && app.pid)
     if (!Number.isFinite(sessionPid) || sessionPid <= 0) continue
     let pid = sessionPid
     for (let depth = 0; depth < 12 && pid; depth += 1) {
-      if (pid === owner) return sessionPid
+      if (pid === owner) return { pid: sessionPid, playing: true }
       pid = parents.get(pid)
     }
   }
-  return null
+  return { pid: owner, playing: false }
 }
 
-module.exports = { audioPidForSource, warmWindowMap }
+module.exports = { resolveSourceAudio, warmWindowMap }
