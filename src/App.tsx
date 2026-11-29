@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import Home from './pages/Home'
 import Room from './pages/Room'
+import UpdateBanner from './components/UpdateBanner'
 
 type Route = { name: 'home' } | { name: 'room'; code: string; host: boolean }
 
@@ -23,8 +24,14 @@ export default function App() {
     return () => window.removeEventListener('hashchange', onChange)
   }, [])
 
-  if (route.name === 'room') {
-    return <Room key={route.code} code={route.code} isOwner={route.host} />
-  }
-  return <Home />
+  return (
+    <>
+      <UpdateBanner />
+      {route.name === 'room' ? (
+        <Room key={route.code} code={route.code} isOwner={route.host} />
+      ) : (
+        <Home />
+      )}
+    </>
+  )
 }

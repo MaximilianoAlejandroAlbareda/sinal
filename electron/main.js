@@ -1,5 +1,16 @@
 'use strict'
 
+// Velopack precisa rodar primeiro: pode reiniciar o processo para aplicar
+// atualizações ou executar hooks de instalação/desinstalação.
+const { VelopackApp, UpdateManager, GithubSource } = require('velopack')
+VelopackApp.build().run()
+
+const UPDATE_SOURCE = new GithubSource(
+  'https://github.com/MaximilianoAlejandroAlbareda/sinal',
+  undefined,
+  false,
+)
+
 const os = require('node:os')
 const path = require('node:path')
 const fs = require('node:fs')
@@ -249,6 +260,46 @@ app.whenReady().then(async () => {
   })
 
   ipcMain.handle('app:lan', () => ({ port: activePort, addresses: lanAddresses() }))
+
+  // Auto-update (Velopack). Falhas são reportadas ao renderer como null/erro e não
+  // derrubam o app — a checagem é não-bloqueante e tolera ausência de rede.
+  ipcMain.handle('velopack:get-version', () => {
+    try {
+      return new UpdateManager(UPDATE_SOURCE).getCurrentVersion()
+    } catch (err) {
+      return `Não instalado (${err && err.message ? err.message : err})`
+    }
+  })
+  ipcMain.handle('velopack:check-for-update', async () => {
+    try {
+      const manager = new UpdateManager(UPDATE_SOURCE)
+      return await manager.checkForUpdatesAsync()
+    } catch (err) {
+      console.error('Falha ao checar atualizações:', err && err.message ? err.message : err)
+      return null
+    }
+  })
+  ipcMain.handle('velopack:download-update', async (_event, updateInfo) => {
+    try {
+      const manager = new UpdateManager(UPDATE_SOURCE)
+      await manager.downloadUpdateAsync(updateInfo)
+      return true
+    } catch (err) {
+      console.error('Falha ao baixar atualização:', err && err.message ? err.message : err)
+      return false
+    }
+  })
+  ipcMain.handle('velopack:apply-update', async (_event, updateInfo) => {
+    try {
+      const manager = new UpdateManager(UPDATE_SOURCE)
+      manager.waitExitThenApplyUpdate(updateInfo)
+      app.quit()
+      return true
+    } catch (err) {
+      console.error('Falha ao aplicar atualização:', err && err.message ? err.message : err)
+      return false
+    }
+  })
 
   Menu.setApplicationMenu(null)
   createWindow()

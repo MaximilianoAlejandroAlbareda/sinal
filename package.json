@@ -1,7 +1,7 @@
 {
   "name": "sinal",
   "private": true,
-  "version": "0.2.3",
+  "version": "0.3.0",
   "description": "Compartilhamento de tela e streaming de jogos entre amigos, estilo Discord",
   "main": "electron/main.js",
   "scripts": {
@@ -11,7 +11,7 @@
     "server": "node server/cli.js",
     "app": "vite build && electron .",
     "app:dev": "electron .",
-    "package": "vite build && electron-builder --win",
+    "package": "node scripts/package.mjs",
     "package:dir": "vite build && electron-builder --win --dir"
   },
   "build": {
@@ -48,6 +48,7 @@
     "process-audio-capture": "^1.0.14",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
+    "velopack": "1.2.161",
     "ws": "^8.18.0"
   },
   "devDependencies": {
