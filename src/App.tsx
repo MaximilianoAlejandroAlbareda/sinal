@@ -24,7 +24,7 @@ export default function App() {
   }, [])
 
   if (route.name === 'room') {
-    return <Room key={route.code} code={route.code} isHost={route.host} />
+    return <Room key={route.code} code={route.code} isOwner={route.host} />
   }
   return <Home />
 }

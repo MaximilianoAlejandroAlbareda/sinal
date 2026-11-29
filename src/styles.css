@@ -403,6 +403,21 @@ input:focus {
   min-height: 0;
 }
 
+/* Palco com uma transmissão por tile. Com uma só, o quadro ocupa tudo como antes;
+   a partir de duas, os tiles se dividem em duas colunas. */
+.stage-grid {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+
+.stage-grid.multi {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+}
+
 .video-frame {
   position: relative;
   flex: 1;
@@ -413,6 +428,36 @@ input:focus {
   overflow: hidden;
   display: grid;
   place-items: center;
+}
+
+.tile-name {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  max-width: calc(100% - 24px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: rgba(10, 11, 16, 0.72);
+  font-size: 11.5px;
+  color: #c8cee0;
+  backdrop-filter: blur(8px);
+}
+
+.tile-name.live {
+  border-color: rgba(255, 59, 92, 0.5);
+  color: #ff809a;
+}
+
+.checkbox.lock-row {
+  padding: 10px 12px;
+  border-top: 1px solid var(--line);
 }
 
 .video-frame.is-live {

@@ -1,15 +1,17 @@
-export type PeerRole = 'host' | 'viewer'
-
-export type Peer = { id: string; name: string; role: PeerRole }
+// live: a pessoa está transmitindo agora (cada participante pode transmitir).
+export type Peer = { id: string; name: string; live: boolean }
 
 export type ServerMessage =
-  | { type: 'joined'; self: Peer; room: { code: string; hostId: string | null; live: boolean }; peers: Peer[] }
+  | { type: 'joined'; self: Peer; room: { code: string; ownerId: string | null; locked: boolean }; peers: Peer[] }
   | { type: 'peer-joined'; peer: Peer }
   | { type: 'peer-left'; id: string }
   | { type: 'chat'; from: string; name: string; text: string; ts: number }
   | { type: 'signal'; from: string; data: unknown }
-  | { type: 'live'; live: boolean; from: string }
-  | { type: 'room-closed' }
+  | { type: 'live'; live: boolean; from: string; name: string }
+  | { type: 'lock'; locked: boolean; ownerId: string | null; reason?: 'owner-left' }
+  // Aviso que não derruba a sala (diferente de error): transmissão recusada pelo
+  // cadeado, limite de transmissões simultâneas etc.
+  | { type: 'notice'; code?: 'publish-denied' | 'limit'; message: string }
   | { type: 'error'; message: string }
 
 export type ConnStatus = 'open' | 'closed'

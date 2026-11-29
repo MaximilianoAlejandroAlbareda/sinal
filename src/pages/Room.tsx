@@ -6,7 +6,10 @@ import { useRoom } from '../lib/useRoom'
 import type { AudioProcess, CaptureSource } from '../env'
 import { Logo } from './Home'
 
-type Props = { code: string; isHost: boolean }
+type Props = { code: string; isOwner: boolean }
+
+// Um transmissor na sala: o seu preview ou o de outra pessoa.
+type Tile = { id: string; stream: MediaStream; name: string; self: boolean }
 
 // De onde vem o som transmitido: um aplicativo específico (o do que está sendo
 // compartilhado), a saída toda do Windows, ou nada.
@@ -26,7 +29,7 @@ const CAPTURE_AUDIO = {
   channelCount: 2,
 } as unknown as MediaTrackConstraints
 
-export default function Room({ code, isHost }: Props) {
+export default function Room({ code, isOwner }: Props) {
   const [name, setName] = useState(() => localStorage.getItem('sinal:nome') ?? '')
   const [draft, setDraft] = useState('')
 
@@ -67,21 +70,35 @@ export default function Room({ code, isHost }: Props) {
     )
   }
 
-  return <RoomView code={code} name={name} isHost={isHost} />
+  return <RoomView code={code} name={name} isOwner={isOwner} />
 }
 
-function RoomView({ code, name, isHost }: { code: string; name: string; isHost: boolean }) {
-  const { state, error, peers, live, stalled, messages, remoteStream, localStream, publish, unpublish, replaceCapture, sendChat, selfId, stats } =
-    useRoom(code, name, isHost)
+// isOwner aqui é o criador da sala (a URL dele leva ?host=1); quem está transmitindo
+// agora é outra coisa: qualquer pessoa pode estar, e mais de uma ao mesmo tempo.
+function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner: boolean }) {
+  const {
+    state,
+    error,
+    peers,
+    ownerId,
+    locked,
+    stalled,
+    messages,
+    remoteStreams,
+    localStream,
+    publish,
+    unpublish,
+    replaceCapture,
+    sendChat,
+    selfId,
+    stats,
+    setLocked,
+  } = useRoom(code, name, isOwner)
 
   const [chatDraft, setChatDraft] = useState('')
   const [picker, setPicker] = useState<CaptureSource[] | null>(null)
   const [includeAudio, setIncludeAudio] = useState(true)
-  const [volume, setVolume] = useState(1)
-  const lastVolumeRef = useRef(1)
-  const [hasAudio, setHasAudio] = useState(false)
   const [frozen, setFrozen] = useState(false)
-  const [isFullscreen, setIsFullscreen] = useState(false)
   const [copied, setCopied] = useState(false)
   const [shareError, setShareError] = useState('')
   const [lan, setLan] = useState<{ host: string; port: number } | null>(null)
@@ -94,7 +111,6 @@ function RoomView({ code, name, isHost }: { code: string; name: string; isHost: 
   const audioModeRef = useRef<AudioMode>({ kind: 'none' })
 
   const videoRef = useRef<HTMLVideoElement>(null)
-  const frameRef = useRef<HTMLDivElement>(null)
   const chatEndRef = useRef<HTMLDivElement>(null)
   const sourceIdRef = useRef<string | null>(null)
   const sourceNameRef = useRef('')
@@ -104,63 +120,20 @@ function RoomView({ code, name, isHost }: { code: string; name: string; isHost: 
   const sentRef = useRef({ frames: -1, changedAt: 0, peers: 0 })
   const refitsRef = useRef<number[]>([])
 
-  // stalled = a sala diz que está ao vivo, mas nenhum frame novo está chegando.
-  // Desmontar o vídeo devolve a tela de espera e tira os selos de "transmitindo".
-  const stream = isHost ? localStream : stalled ? null : remoteStream
+  // Cada transmissor na sala vira um tile: o seu preview e o de cada pessoa no ar.
+  // Quando os bytes de um deles param de chegar, só o tile dele sai — a transmissão
+  // (e a conexão) dos outros continua.
   const sharing = Boolean(localStream)
-  const onAir = live && !stalled
-
-  useEffect(() => {
-    if (videoRef.current) videoRef.current.srcObject = stream
-  }, [stream, stalled])
-
-  // O volume vive no elemento de vídeo e não sobrevive à troca de stream: sem
-  // reaplicar, um <video> recém-criado voltaria a tocar a 100%.
-  useEffect(() => {
-    if (videoRef.current) videoRef.current.volume = volume
-  }, [volume, stream])
-
-  // A track de áudio chega em um evento separado do vídeo e pode nem existir: sem
-  // isso o botão de som ficava ativo sem nada para silenciar.
-  useEffect(() => {
-    if (!stream) {
-      setHasAudio(false)
-      return
-    }
-    const sync = () => setHasAudio(stream.getAudioTracks().length > 0)
-    sync()
-    stream.addEventListener('addtrack', sync)
-    stream.addEventListener('removetrack', sync)
-    return () => {
-      stream.removeEventListener('addtrack', sync)
-      stream.removeEventListener('removetrack', sync)
-    }
-  }, [stream])
-
-  useEffect(() => {
-    const onChange = () => setIsFullscreen(document.fullscreenElement === frameRef.current)
-    document.addEventListener('fullscreenchange', onChange)
-    return () => document.removeEventListener('fullscreenchange', onChange)
-  }, [])
-
-  function toggleFullscreen() {
-    if (document.fullscreenElement) {
-      void document.exitFullscreen().catch(() => {})
-      return
-    }
-    void frameRef.current?.requestFullscreen?.().catch(() => {})
+  const youAreOwner = selfId !== null && ownerId === selfId
+  const tiles: Tile[] = []
+  if (localStream) tiles.push({ id: 'self', stream: localStream, name: `${name} (você)`, self: true })
+  for (const peer of peers) {
+    if (!peer.live || stalled.includes(peer.id)) continue
+    const remote = remoteStreams.get(peer.id)
+    if (remote) tiles.push({ id: peer.id, stream: remote, name: peer.name, self: false })
   }
-
-  // Clicar no ícone alterna mudo e o último volume usado, como no player do YouTube.
-  function toggleMute() {
-    setVolume((current) => {
-      if (current > 0) {
-        lastVolumeRef.current = current
-        return 0
-      }
-      return lastVolumeRef.current > 0 ? lastVolumeRef.current : 1
-    })
-  }
+  const liveCount = (localStream ? 1 : 0) + peers.filter((peer) => peer.live).length
+  const onAir = liveCount > 0
 
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ block: 'end' })
@@ -210,7 +183,7 @@ function RoomView({ code, name, isHost }: { code: string; name: string; isHost: 
   // engasgo (troca de track + novo keyframe) sem corrigir nada.
   useEffect(() => {
     const element = videoRef.current
-    if (!element || !isHost || !localStream || !window.sinal) return
+    if (!element || !localStream || !window.sinal) return
 
     const check = () => {
       if (!element.videoWidth || !element.videoHeight) return
@@ -235,7 +208,7 @@ function RoomView({ code, name, isHost }: { code: string; name: string; isHost: 
       element.removeEventListener('resize', onResize)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isHost, localStream])
+  }, [localStream])
 
   // A captura de janela no Windows (Windows Graphics Capture) só enxerga o que o DWM
   // compõe. Um jogo em tela cheia exclusiva apresenta direto no monitor, então a track
@@ -260,7 +233,7 @@ function RoomView({ code, name, isHost }: { code: string; name: string; isHost: 
 
   useEffect(() => {
     sentRef.current.changedAt = performance.now()
-    if (!isHost || !sharing) {
+    if (!sharing) {
       setFrozen(false)
       return
     }
@@ -276,12 +249,12 @@ function RoomView({ code, name, isHost }: { code: string; name: string; isHost: 
       window.clearInterval(timer)
       setFrozen(false)
     }
-  }, [isHost, sharing])
+  }, [sharing])
 
   // Quem abre o link está em outra máquina: o endereço tem que ser o IPv4 da rede
   // local, senão o convidado recebe um 127.0.0.1 que só existe no PC do anfitrião.
   useEffect(() => {
-    if (!isHost || !window.sinal?.lanInfo) return
+    if (!youAreOwner || !window.sinal?.lanInfo) return
     let cancelled = false
     void window.sinal
       .lanInfo()
@@ -293,7 +266,7 @@ function RoomView({ code, name, isHost }: { code: string; name: string; isHost: 
     return () => {
       cancelled = true
     }
-  }, [isHost])
+  }, [youAreOwner])
 
   // Com a sinalização publicada configurada, o convite é a página do Render — serve
   // para qualquer rede. O link da LAN fica como atalho para quem está no mesmo Wi-Fi.
@@ -603,100 +576,32 @@ function RoomView({ code, name, isHost }: { code: string; name: string; isHost: 
 
       <div className="layout">
         <main className="stage">
-          <div ref={frameRef} className={`video-frame${onAir && stream ? ' is-live' : ''}`}>
-            {/* O anfitrião já ouve o próprio áudio direto no sistema: tocar o preview
-                aqui fazia o loopback recapturar esse som em laço (o retorno). */}
-            {stream ? (
-              <video
-                ref={videoRef}
-                autoPlay
-                playsInline
-                muted={isHost || volume === 0}
+          <div className={`stage-grid${tiles.length > 1 ? ' multi' : ''}`}>
+            {tiles.map((tile) => (
+              <StageTile
+                key={tile.id}
+                stream={tile.stream}
+                name={tile.name}
+                self={tile.self}
+                videoRef={tile.self ? videoRef : undefined}
               />
-            ) : (
-              <div className="empty-stage">
-                <div className="pulse" aria-hidden="true" />
-                <h2>{isHost ? 'Sua sala está pronta' : onAir ? 'Conectando ao vídeo...' : 'Aguardando transmissão'}</h2>
-                <p>
-                  {isHost
-                    ? 'Mande o link para os amigos e clique em "Transmitir minha tela" para começar.'
-                    : 'Quando o anfitrião começar a transmitir, a tela aparece aqui.'}
-                </p>
+            ))}
+
+            {tiles.length === 0 && (
+              <div className="video-frame">
+                <div className="empty-stage">
+                  <div className="pulse" aria-hidden="true" />
+                  <h2>{liveCount > 0 ? 'Conectando ao vídeo...' : youAreOwner ? 'Sua sala está pronta' : 'Aguardando transmissão'}</h2>
+                  <p>
+                    {liveCount > 0
+                      ? 'A imagem de quem está transmitindo está a caminho.'
+                      : youAreOwner
+                        ? 'Mande o link para os amigos e clique em "Transmitir minha tela" para começar. Qualquer pessoa da sala também pode transmitir.'
+                        : 'Quando alguém começar a transmitir, a tela aparece aqui. Você também pode começar quando ninguém estiver transmitindo.'}
+                  </p>
+                </div>
               </div>
             )}
-
-            {stream && (
-              <div className="stage-tools">
-                {/* Sem track de áudio não há o que silenciar: um botão ativo aqui só confundia. */}
-                {!isHost && hasAudio && (
-                  <div className={`volume${volume === 0 ? ' is-muted' : ''}`}>
-                    <button
-                      type="button"
-                      className="volume-icon"
-                      onClick={toggleMute}
-                      title={volume === 0 ? 'Ativar som' : 'Silenciar'}
-                      aria-label={volume === 0 ? 'Ativar som' : 'Silenciar'}
-                    >
-                      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
-                        <path d="M4 9.6h3.3L12 5.6v12.8L7.3 14.4H4z" fill="currentColor" />
-                        {volume === 0 ? (
-                          <path
-                            d="M16 9.5l4.5 5M20.5 9.5L16 14.5"
-                            fill="none"
-                            stroke="currentColor"
-                            strokeWidth="1.7"
-                            strokeLinecap="round"
-                          />
-                        ) : (
-                          <>
-                            <path
-                              d={`M15.6 9.1a4.3 4.3 0 0 1 0 5.8`}
-                              fill="none"
-                              stroke="currentColor"
-                              strokeWidth="1.7"
-                              strokeLinecap="round"
-                            />
-                            {volume > 0.5 && (
-                              <path
-                                d="M18.4 6.4a8.4 8.4 0 0 1 0 11.2"
-                                fill="none"
-                                stroke="currentColor"
-                                strokeWidth="1.7"
-                                strokeLinecap="round"
-                              />
-                            )}
-                          </>
-                        )}
-                      </svg>
-                    </button>
-                    <input
-                      type="range"
-                      className="volume-slider"
-                      min={0}
-                      max={1}
-                      step={0.01}
-                      value={volume}
-                      aria-label="Volume da transmissão"
-                      onChange={(event) => setVolume(Number(event.target.value))}
-                      style={{ ['--fill' as string]: `${volume * 100}%` } as React.CSSProperties}
-                    />
-                  </div>
-                )}
-                {!isHost && !hasAudio && (
-                  <span className="stage-hint" title="O anfitrião está transmitindo sem áudio">
-                    Sem áudio
-                  </span>
-                )}
-                {/* A tela cheia vai no quadro, não no <video>: assim o som continua
-                   acessível em vez dos controles nativos desabilitados. */}
-                {!isHost && (
-                  <button className="button ghost small" onClick={toggleFullscreen}>
-                    {isFullscreen ? 'Sair da tela cheia' : 'Tela cheia'}
-                  </button>
-                )}
-              </div>
-            )}
-
           </div>
 
           <div className="controls">
@@ -705,38 +610,46 @@ function RoomView({ code, name, isHost }: { code: string; name: string; isHost: 
               {onAir ? 'Transmissão ao vivo' : 'Ninguém transmitindo'} · {peers.length + (selfId ? 1 : 0)} na sala
             </div>
 
-            {isHost ? (
-              sharing ? (
-                <button className="button danger" onClick={stopSharing}>
-                  Encerrar transmissão
-                </button>
-              ) : (
-                <button className="button primary" onClick={startSharing}>
-                  Transmitir minha tela
-                </button>
-              )
+            {sharing ? (
+              <button className="button danger" onClick={stopSharing}>
+                Encerrar transmissão
+              </button>
             ) : (
-              <button className="button ghost" onClick={copyLink}>
-                Convidar mais gente
+              <button
+                className="button primary"
+                onClick={startSharing}
+                disabled={locked && !youAreOwner}
+                title={locked && !youAreOwner ? 'Só quem criou a sala pode transmitir.' : undefined}
+              >
+                Transmitir minha tela
               </button>
             )}
+            <button className="button ghost" onClick={copyLink}>
+              Convidar mais gente
+            </button>
           </div>
 
-          {isHost && (publicUrl || lanLink) && (
+          {locked && !youAreOwner && (
+            <p className="invite">
+              O criador bloqueou a transmissão: só ele pode transmitir. Você continua assistindo normalmente.
+            </p>
+          )}
+
+          {youAreOwner && (publicUrl || lanLink) && (
             <p className="invite">
               {publicUrl ? 'Link para convidados' : 'Na mesma rede'}: <code>{viewerLink}</code>
             </p>
           )}
 
-          {isHost && publicUrl && lanLink && (
+          {youAreOwner && publicUrl && lanLink && (
             <p className="invite">
               Na mesma rede: <code>{lanLink}</code>
             </p>
           )}
 
           {shareError && <p className="field-error pad">{shareError}</p>}
-          {isHost && audioWarning && <p className="field-error pad">{audioWarning}</p>}
-          {isHost && sharing && frozen && (
+          {sharing && audioWarning && <p className="field-error pad">{audioWarning}</p>}
+          {sharing && frozen && (
             <p className="field-error pad">
               Quem está assistindo parou de receber imagem. Se o jogo está em{' '}
               <strong>tela cheia exclusiva</strong>, o Windows não entrega essa imagem para a captura de
@@ -754,22 +667,29 @@ function RoomView({ code, name, isHost }: { code: string; name: string; isHost: 
             </header>
             <ul className="people">
               <Person
-                tag={isHost && sharing ? 'transmitindo' : 'você'}
                 name={`${name} (você)`}
-                role={isHost ? 'host' : 'viewer'}
+                live={sharing}
+                tag={sharing ? 'transmitindo' : youAreOwner ? 'criador' : 'você'}
               />
               {peers.map((peer) => (
                 <Person
                   key={peer.id}
                   name={peer.name}
-                  role={peer.role}
-                  tag={peer.role === 'host' && onAir ? 'transmitindo' : 'espectador'}
+                  live={peer.live}
+                  tag={peer.live ? 'transmitindo' : 'espectador'}
                 />
               ))}
             </ul>
+
+            {youAreOwner && (
+              <label className="checkbox lock-row">
+                <input type="checkbox" checked={locked} onChange={(event) => setLocked(event.target.checked)} />
+                <span>Só quem criou a sala pode transmitir</span>
+              </label>
+            )}
           </section>
 
-          {isHost && live && (
+          {sharing && (
             <section className="panel">
               <header className="panel-head">
                 <span>Transmissão</span>
@@ -944,14 +864,170 @@ function formatRate(kbps: number) {
   return kbps >= 1000 ? `${(kbps / 1000).toFixed(1)} Mb/s` : `${kbps} kb/s`
 }
 
-function Person({ name, role, tag }: { name: string; role: 'host' | 'viewer'; tag: string }) {
+function Person({ name, tag, live }: { name: string; tag: string; live: boolean }) {
   return (
     <li className="person">
       <span className="avatar" aria-hidden="true">
         {name.slice(0, 1).toUpperCase()}
       </span>
       <span className="person-name">{name}</span>
-      <span className={`tag${role === 'host' && tag === 'transmitindo' ? ' live' : ''}`}>{tag}</span>
+      <span className={`tag${live ? ' live' : ''}`}>{tag}</span>
     </li>
+  )
+}
+
+// Um transmissor no palco. O volume e a tela cheia são do próprio tile: com mais de
+// uma transmissão no ar, cada uma tem o seu som e o seu enquadramento.
+function StageTile({
+  stream,
+  name,
+  self,
+  videoRef,
+}: {
+  stream: MediaStream
+  name: string
+  self: boolean
+  // Só o tile do preview alimenta a checagem de proporção da captura (refit).
+  videoRef?: React.RefObject<HTMLVideoElement>
+}) {
+  const ownRef = useRef<HTMLVideoElement>(null)
+  const elementRef = videoRef ?? ownRef
+  const frameRef = useRef<HTMLDivElement>(null)
+  const [volume, setVolume] = useState(1)
+  const lastVolumeRef = useRef(1)
+  const [hasAudio, setHasAudio] = useState(false)
+  const [isFullscreen, setIsFullscreen] = useState(false)
+
+  useEffect(() => {
+    if (elementRef.current) elementRef.current.srcObject = stream
+  }, [elementRef, stream])
+
+  // O volume vive no elemento de vídeo e não sobrevive à troca de stream: sem
+  // reaplicar, um <video> recém-criado voltaria a tocar a 100%.
+  useEffect(() => {
+    if (elementRef.current) elementRef.current.volume = volume
+  }, [elementRef, volume, stream])
+
+  // A track de áudio chega em um evento separado do vídeo e pode nem existir: sem
+  // isso o botão de som ficava ativo sem nada para silenciar.
+  useEffect(() => {
+    const sync = () => setHasAudio(stream.getAudioTracks().length > 0)
+    sync()
+    stream.addEventListener('addtrack', sync)
+    stream.addEventListener('removetrack', sync)
+    return () => {
+      stream.removeEventListener('addtrack', sync)
+      stream.removeEventListener('removetrack', sync)
+    }
+  }, [stream])
+
+  useEffect(() => {
+    const onChange = () => setIsFullscreen(document.fullscreenElement === frameRef.current)
+    document.addEventListener('fullscreenchange', onChange)
+    return () => document.removeEventListener('fullscreenchange', onChange)
+  }, [])
+
+  function toggleFullscreen() {
+    if (document.fullscreenElement) {
+      void document.exitFullscreen().catch(() => {})
+      return
+    }
+    void frameRef.current?.requestFullscreen?.().catch(() => {})
+  }
+
+  // Clicar no ícone alterna mudo e o último volume usado, como no player do YouTube.
+  function toggleMute() {
+    setVolume((current) => {
+      if (current > 0) {
+        lastVolumeRef.current = current
+        return 0
+      }
+      return lastVolumeRef.current > 0 ? lastVolumeRef.current : 1
+    })
+  }
+
+  return (
+    <div ref={frameRef} className="video-frame is-live">
+      {/* Quem transmite já ouve o próprio áudio direto no sistema: tocar o preview
+          aqui fazia o loopback recapturar esse som em laço (o retorno). */}
+      <video
+        ref={elementRef}
+        autoPlay
+        playsInline
+        muted={self || volume === 0}
+      />
+
+      <span className={`tile-name${self ? '' : ' live'}`}>{name}</span>
+
+      <div className="stage-tools">
+        {/* Sem track de áudio não há o que silenciar: um botão ativo aqui só confundia. */}
+        {!self && hasAudio && (
+          <div className={`volume${volume === 0 ? ' is-muted' : ''}`}>
+            <button
+              type="button"
+              className="volume-icon"
+              onClick={toggleMute}
+              title={volume === 0 ? 'Ativar som' : 'Silenciar'}
+              aria-label={volume === 0 ? 'Ativar som' : 'Silenciar'}
+            >
+              <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+                <path d="M4 9.6h3.3L12 5.6v12.8L7.3 14.4H4z" fill="currentColor" />
+                {volume === 0 ? (
+                  <path
+                    d="M16 9.5l4.5 5M20.5 9.5L16 14.5"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.7"
+                    strokeLinecap="round"
+                  />
+                ) : (
+                  <>
+                    <path
+                      d={`M15.6 9.1a4.3 4.3 0 0 1 0 5.8`}
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.7"
+                      strokeLinecap="round"
+                    />
+                    {volume > 0.5 && (
+                      <path
+                        d="M18.4 6.4a8.4 8.4 0 0 1 0 11.2"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="1.7"
+                        strokeLinecap="round"
+                      />
+                    )}
+                  </>
+                )}
+              </svg>
+            </button>
+            <input
+              type="range"
+              className="volume-slider"
+              min={0}
+              max={1}
+              step={0.01}
+              value={volume}
+              aria-label="Volume da transmissão"
+              onChange={(event) => setVolume(Number(event.target.value))}
+              style={{ ['--fill' as string]: `${volume * 100}%` } as React.CSSProperties}
+            />
+          </div>
+        )}
+        {!self && !hasAudio && (
+          <span className="stage-hint" title="Quem transmite está sem áudio">
+            Sem áudio
+          </span>
+        )}
+        {/* A tela cheia vai no quadro, não no <video>: assim o som continua
+            acessível em vez dos controles nativos desabilitados. */}
+        {!self && (
+          <button className="button ghost small" onClick={toggleFullscreen}>
+            {isFullscreen ? 'Sair da tela cheia' : 'Tela cheia'}
+          </button>
+        )}
+      </div>
+    </div>
   )
 }

@@ -80,24 +80,32 @@ function rtcConfig(): RTCConfiguration {
 
 type SignalPayload = {
   kind: 'offer' | 'answer' | 'candidate' | 'request'
+  // Direção da conexão (não do payload): 'out' = nós transmitimos para o peer,
+  // 'in' = o peer transmite para nós. O mesmo par pode ter as duas ao mesmo tempo,
+  // e sem essa marca as candidatas de uma conexão cairiam na outra.
+  pc?: 'out' | 'in'
   sdp?: RTCSessionDescriptionInit
   candidate?: RTCIceCandidateInit
 }
 
-export function useRoom(room: string, name: string, isHost: boolean) {
+const connKey = (dir: 'out' | 'in', id: string) => `${dir}:${id}`
+const dirOf = (key: string) => (key.startsWith('in:') ? 'in' : 'out')
+const peerOf = (key: string) => key.slice(key.indexOf(':') + 1)
+
+export function useRoom(room: string, name: string, isOwner: boolean) {
   const [state, setState] = useState<RoomState>('connecting')
   const [error, setError] = useState<string | null>(null)
   const [selfId, setSelfId] = useState<string | null>(null)
   const [peers, setPeers] = useState<Peer[]>([])
-  const [live, setLive] = useState(false)
-  // A transmissão pode parar sem aviso (ver o efeito abaixo): o espectador fica com
-  // o último quadro congelado. stalled separa "a sala está ao vivo" do "a imagem
-  // está chegando de verdade".
-  const [stalled, setStalled] = useState(false)
+  const [ownerId, setOwnerId] = useState<string | null>(null)
+  const [locked, setLocked] = useState(false)
+  // Cada transmissor tem o seu stream: a sala pode estar com até três no ar.
+  const [remoteStreams, setRemoteStreams] = useState<Map<string, MediaStream>>(new Map())
+  // Ids de quem está no ar mas parou de mandar frame (captura morreu, tela cheia
+  // exclusiva etc.): o tile some sem derrubar as outras transmissões.
+  const [stalled, setStalled] = useState<string[]>([])
   const [messages, setMessages] = useState<ChatMessage[]>([])
-  const [remoteStream, setRemoteStream] = useState<MediaStream | null>(null)
   const [localStream, setLocalStream] = useState<MediaStream | null>(null)
-  const [hostId, setHostId] = useState<string | null>(null)
   const [stats, setStats] = useState<StreamStats>(EMPTY_STATS)
 
   const sigRef = useRef<Signaling | null>(null)
@@ -107,8 +115,8 @@ export function useRoom(room: string, name: string, isHost: boolean) {
   const localStreamRef = useRef<MediaStream | null>(null)
   const candidateQueue = useRef<Map<string, RTCIceCandidateInit[]>>(new Map())
   const unpublishRef = useRef<() => void>(() => {})
-  const hostIdRef = useRef<string | null>(null)
-  const retriesRef = useRef(0)
+  const ownerIdRef = useRef<string | null>(null)
+  const retriesRef = useRef<Map<string, number>>(new Map())
 
   const send = useCallback((message: Record<string, unknown>) => {
     sigRef.current?.send(message)
@@ -121,9 +129,38 @@ export function useRoom(room: string, name: string, isHost: boolean) {
     ])
   }, [])
 
-  const flushCandidates = useCallback(async (peerId: string, pc: RTCPeerConnection) => {
-    const queued = candidateQueue.current.get(peerId) ?? []
-    candidateQueue.current.delete(peerId)
+  const upsertPeer = useCallback((peer: Peer) => {
+    peersRef.current.set(peer.id, peer)
+    setPeers([...peersRef.current.values()])
+  }, [])
+
+  const setStreamFor = useCallback((peerId: string, stream: MediaStream | null) => {
+    setRemoteStreams((prev) => {
+      const next = new Map(prev)
+      if (stream) next.set(peerId, stream)
+      else next.delete(peerId)
+      return next
+    })
+  }, [])
+
+  const closePc = useCallback((key: string) => {
+    const pc = pcsRef.current.get(key)
+    if (!pc) return
+    pcsRef.current.delete(key)
+    candidateQueue.current.delete(key)
+    pc.close()
+  }, [])
+
+  // Só as conexões em que nós transmitimos ocupam upload e entram nas estatísticas.
+  const outCount = useCallback(() => {
+    let count = 0
+    for (const key of pcsRef.current.keys()) if (dirOf(key) === 'out') count += 1
+    return count
+  }, [])
+
+  const flushCandidates = useCallback(async (key: string, pc: RTCPeerConnection) => {
+    const queued = candidateQueue.current.get(key) ?? []
+    candidateQueue.current.delete(key)
     for (const candidate of queued) {
       await pc.addIceCandidate(candidate).catch(() => {})
     }
@@ -151,13 +188,14 @@ export function useRoom(room: string, name: string, isHost: boolean) {
   }, [])
 
   const retune = useCallback(() => {
-    const viewers = Math.max(1, pcsRef.current.size)
-    for (const pc of pcsRef.current.values()) {
+    const viewers = Math.max(1, outCount())
+    for (const [key, pc] of pcsRef.current) {
+      if (dirOf(key) !== 'out') continue
       for (const sender of pc.getSenders()) {
         if (sender.track?.kind === 'video') void tuneSender(sender, viewers)
       }
     }
-  }, [tuneSender])
+  }, [outCount, tuneSender])
 
   const offerTo = useCallback(
     async (peerId: string) => {
@@ -165,34 +203,31 @@ export function useRoom(room: string, name: string, isHost: boolean) {
       if (!stream) return
       if (peerId === selfIdRef.current) return
 
-      const previous = pcsRef.current.get(peerId)
-      if (previous) {
-        previous.close()
-        pcsRef.current.delete(peerId)
-      }
+      const key = connKey('out', peerId)
+      closePc(key)
 
       const pc = new RTCPeerConnection(rtcConfig())
-      pcsRef.current.set(peerId, pc)
+      pcsRef.current.set(key, pc)
 
       for (const track of stream.getTracks()) pc.addTrack(track, stream)
 
       pc.onicecandidate = (event) => {
         if (!event.candidate) return
-        send({ type: 'signal', to: peerId, data: { kind: 'candidate', candidate: event.candidate.toJSON() } })
+        send({ type: 'signal', to: peerId, data: { kind: 'candidate', pc: 'out', candidate: event.candidate.toJSON() } })
       }
 
       const offer = await pc.createOffer()
       await pc.setLocalDescription(offer)
 
       const videoSender = pc.getSenders().find((item) => item.track?.kind === 'video')
-      if (videoSender) await tuneSender(videoSender, Math.max(1, pcsRef.current.size))
+      if (videoSender) await tuneSender(videoSender, Math.max(1, outCount()))
 
       const audioSender = pc.getSenders().find((item) => item.track?.kind === 'audio')
       if (audioSender) tuneAudioSender(audioSender)
 
-      send({ type: 'signal', to: peerId, data: { kind: 'offer', sdp: pc.localDescription } })
+      send({ type: 'signal', to: peerId, data: { kind: 'offer', pc: 'out', sdp: pc.localDescription } })
     },
-    [send, tuneSender],
+    [closePc, outCount, send, tuneSender],
   )
 
   const handleSignal = useCallback(
@@ -207,83 +242,88 @@ export function useRoom(room: string, name: string, isHost: boolean) {
       }
 
       if (payload.kind === 'offer' && payload.sdp) {
-        const previous = pcsRef.current.get(from)
-        if (previous) {
-          previous.close()
-          pcsRef.current.delete(from)
-        }
+        const key = connKey('in', from)
+        closePc(key)
 
         const pc = new RTCPeerConnection(rtcConfig())
-        pcsRef.current.set(from, pc)
+        pcsRef.current.set(key, pc)
 
         pc.onicecandidate = (event) => {
           if (!event.candidate) return
-          send({ type: 'signal', to: from, data: { kind: 'candidate', candidate: event.candidate.toJSON() } })
+          send({ type: 'signal', to: from, data: { kind: 'candidate', pc: 'in', candidate: event.candidate.toJSON() } })
         }
 
         pc.ontrack = (event) => {
-          const stream = event.streams[0]
-          if (!stream) return
-          // Áudio e vídeo chegam em eventos separados; trocar o srcObject a cada
-          // track reinicia o elemento de vídeo no meio da transmissão.
-          setRemoteStream((prev) => (prev && prev.id === stream.id ? prev : stream))
+          const remote = event.streams[0]
+          if (!remote) return
+          // Oferta de quem não está marcado como ao vivo é transmissão recusada pelo
+          // servidor (cadeado ou limite): não vale gastar banda com ela.
+          if (!peersRef.current.get(from)?.live) return
+          setStreamFor(from, remote)
+          setStalled((prev) => (prev.includes(from) ? prev.filter((id) => id !== from) : prev))
         }
 
         pc.onconnectionstatechange = () => {
           if (pc.connectionState === 'connected') {
-            retriesRef.current = 0
+            retriesRef.current.delete(from)
             return
           }
           if (pc.connectionState !== 'failed') return
-          if (isHost || !hostIdRef.current || retriesRef.current >= 3) return
-          retriesRef.current += 1
-          send({ type: 'signal', to: hostIdRef.current, data: { kind: 'request' } })
+          // Quem recebe pede uma oferta nova, até 3 vezes por transmissor.
+          const tries = retriesRef.current.get(from) ?? 0
+          if (tries >= 3) return
+          retriesRef.current.set(from, tries + 1)
+          send({ type: 'signal', to: from, data: { kind: 'request' } })
         }
 
         await pc.setRemoteDescription(payload.sdp)
-        await flushCandidates(from, pc)
+        await flushCandidates(key, pc)
 
         const answer = await pc.createAnswer()
         await pc.setLocalDescription(answer)
-        send({ type: 'signal', to: from, data: { kind: 'answer', sdp: pc.localDescription } })
+        send({ type: 'signal', to: from, data: { kind: 'answer', pc: 'in', sdp: pc.localDescription } })
         return
       }
 
-      const pc = pcsRef.current.get(from)
-      if (!pc) return
-
       if (payload.kind === 'answer' && payload.sdp) {
+        const key = connKey('out', from)
+        const pc = pcsRef.current.get(key)
+        if (!pc) return
         await pc.setRemoteDescription(payload.sdp)
-        await flushCandidates(from, pc)
+        await flushCandidates(key, pc)
         return
       }
 
       if (payload.kind === 'candidate' && payload.candidate) {
+        const key = connKey(payload.pc === 'in' ? 'in' : 'out', from)
+        const pc = pcsRef.current.get(key)
+        if (!pc) return
         if (pc.remoteDescription) {
           await pc.addIceCandidate(payload.candidate).catch(() => {})
         } else {
-          const queued = candidateQueue.current.get(from) ?? []
+          const queued = candidateQueue.current.get(key) ?? []
           queued.push(payload.candidate)
-          candidateQueue.current.set(from, queued)
+          candidateQueue.current.set(key, queued)
         }
       }
     },
-    [flushCandidates, offerTo, send, isHost],
+    [closePc, flushCandidates, offerTo, send, setStreamFor],
   )
 
   const unpublish = useCallback(() => {
-    for (const pc of pcsRef.current.values()) pc.close()
-    pcsRef.current.clear()
-    candidateQueue.current.clear()
+    // Só as conexões de saída são nossas: as de entrada são de quem transmite para
+    // nós e continuam de pé quando a nossa transmissão acaba.
+    for (const key of [...pcsRef.current.keys()]) {
+      if (dirOf(key) === 'out') closePc(key)
+    }
 
     const stream = localStreamRef.current
     localStreamRef.current = null
     stream?.getTracks().forEach((track) => track.stop())
 
     setLocalStream(null)
-    setLive(false)
     send({ type: 'live', live: false })
-  }, [send])
+  }, [closePc, send])
 
   useEffect(() => {
     unpublishRef.current = unpublish
@@ -301,8 +341,9 @@ export function useRoom(room: string, name: string, isHost: boolean) {
       stream.getAudioTracks().forEach((track) => {
         track.contentHint = 'music'
       })
+      // O servidor confirma com um `live`; se recusar (cadeado ou teto de três), manda
+      // um aviso e a captura é desfeita.
       send({ type: 'live', live: true })
-      setLive(true)
       for (const peerId of peersRef.current.keys()) void offerTo(peerId)
     },
     [offerTo, send],
@@ -330,8 +371,9 @@ export function useRoom(room: string, name: string, isHost: boolean) {
       localStreamRef.current = stream
       setLocalStream(stream)
 
-      // Troca a track sem renegociar: o espectador não vê o vídeo parar.
-      for (const pc of pcsRef.current.values()) {
+      // Troca a track sem renegociar: os espectadores não veem o vídeo parar.
+      for (const [key, pc] of pcsRef.current) {
+        if (dirOf(key) !== 'out') continue
         for (const sender of pc.getSenders()) {
           if (sender.track?.kind === 'video' && video) void sender.replaceTrack(video).catch(() => {})
           if (sender.track?.kind === 'audio' && audio) void sender.replaceTrack(audio).catch(() => {})
@@ -357,6 +399,14 @@ export function useRoom(room: string, name: string, isHost: boolean) {
     [send],
   )
 
+  // Cadeado: só o criador alterna, e o servidor é quem garante isso.
+  const setLockedRoom = useCallback(
+    (next: boolean) => {
+      send({ type: 'lock', locked: next })
+    },
+    [send],
+  )
+
   useEffect(() => {
     const signaling = new Signaling(
       signalingUrl(),
@@ -369,12 +419,12 @@ export function useRoom(room: string, name: string, isHost: boolean) {
 
             selfIdRef.current = message.self.id
             setSelfId(message.self.id)
-            setHostId(message.room.hostId)
-            hostIdRef.current = message.room.hostId
+            setOwnerId(message.room.ownerId)
+            ownerIdRef.current = message.room.ownerId
+            setLocked(message.room.locked)
             const others = message.peers.filter((peer) => peer.id !== message.self.id)
             peersRef.current = new Map(others.map((peer) => [peer.id, peer]))
             setPeers(others)
-            setLive(message.room.live)
             setState('joined')
             logSystem(
               reconnected
@@ -385,35 +435,28 @@ export function useRoom(room: string, name: string, isHost: boolean) {
             if (reconnected) {
               // Todo mundo chegou com id novo e as conexões antigas ainda estariam
               // mandando vídeo em duplicidade: refaz a malha do zero.
-              for (const pc of pcsRef.current.values()) pc.close()
-              pcsRef.current.clear()
-              candidateQueue.current.clear()
-              retriesRef.current = 0
-              setRemoteStream(null)
-              setStalled(false)
+              for (const key of [...pcsRef.current.keys()]) closePc(key)
+              setRemoteStreams(new Map())
+              setStalled([])
+              retriesRef.current.clear()
 
               if (localStreamRef.current) {
-                // O anfitrião volta a anunciar que está no ar e chama os presentes.
+                // Transmissor que voltou: reanuncia e chama cada presente.
                 send({ type: 'live', live: true })
-                setLive(true)
                 for (const peer of others) void offerTo(peer.id)
-              } else if (message.room.hostId) {
-                // Quem assiste pede uma oferta nova para o anfitrião reconectado.
-                send({ type: 'signal', to: message.room.hostId, data: { kind: 'request' } })
+              } else {
+                // Quem assiste pede uma oferta nova a cada transmissor que continua
+                // no ar — sem isso a tela ficaria na espera até alguém reofertar.
+                for (const peer of others) {
+                  if (peer.live) send({ type: 'signal', to: peer.id, data: { kind: 'request' } })
+                }
               }
             }
             break
           }
 
           case 'peer-joined':
-            // O anfitrião pode ter voltado com id novo: guarda o atual, senão os
-            // pedidos de recuperação de vídeo iriam para um id que não existe mais.
-            if (message.peer.role === 'host') {
-              setHostId(message.peer.id)
-              hostIdRef.current = message.peer.id
-            }
-            peersRef.current.set(message.peer.id, message.peer)
-            setPeers([...peersRef.current.values()])
+            upsertPeer(message.peer)
             logSystem(`${message.peer.name} entrou na sala.`)
             if (localStreamRef.current) {
               void offerTo(message.peer.id)
@@ -423,17 +466,12 @@ export function useRoom(room: string, name: string, isHost: boolean) {
 
           case 'peer-left': {
             const gone = peersRef.current.get(message.id)
-            if (hostIdRef.current === message.id) {
-              setHostId(null)
-              hostIdRef.current = null
-            }
             peersRef.current.delete(message.id)
             setPeers([...peersRef.current.values()])
-            const pc = pcsRef.current.get(message.id)
-            if (pc) {
-              pc.close()
-              pcsRef.current.delete(message.id)
-            }
+            closePc(connKey('in', message.id))
+            closePc(connKey('out', message.id))
+            setStreamFor(message.id, null)
+            setStalled((prev) => prev.filter((id) => id !== message.id))
             if (gone) logSystem(`${gone.name} saiu da sala.`)
             retune()
             break
@@ -452,22 +490,44 @@ export function useRoom(room: string, name: string, isHost: boolean) {
             ])
             break
 
-          case 'live':
-            setLive(message.live)
-            setStalled(false)
+          case 'live': {
+            if (message.from === selfIdRef.current) break
+            const peer = peersRef.current.get(message.from)
+            if (!peer || peer.live === message.live) break
+            upsertPeer({ ...peer, live: message.live })
+            logSystem(
+              message.live ? `${peer.name} começou a transmitir.` : `${peer.name} parou de transmitir.`,
+            )
             if (!message.live) {
-              setRemoteStream(null)
-              for (const pc of pcsRef.current.values()) pc.close()
-              pcsRef.current.clear()
+              closePc(connKey('in', message.from))
+              setStreamFor(message.from, null)
+              setStalled((prev) => prev.filter((id) => id !== message.from))
             }
+            break
+          }
+
+          case 'lock':
+            setLocked(message.locked)
+            setOwnerId(message.ownerId)
+            ownerIdRef.current = message.ownerId
+            logSystem(
+              message.reason === 'owner-left'
+                ? 'Quem criou a sala saiu: o bloqueio de transmissão foi desligado.'
+                : message.locked
+                  ? 'Transmissão bloqueada: só quem criou a sala pode transmitir.'
+                  : 'Qualquer pessoa na sala pode transmitir agora.',
+            )
+            break
+
+          case 'notice':
+            logSystem(message.message)
+            // A captura já tinha começado: desfaz para não ficar um preview local de
+            // uma transmissão que o servidor não aceitou.
+            if (message.code === 'publish-denied' || message.code === 'limit') unpublishRef.current()
             break
 
           case 'signal':
             void handleSignal(message.from, message.data)
-            break
-
-          case 'room-closed':
-            setState('closed')
             break
 
           case 'error':
@@ -478,7 +538,8 @@ export function useRoom(room: string, name: string, isHost: boolean) {
       },
       (status) => {
         if (status === 'open') {
-          sigRef.current?.send({ type: 'join', room, name, role: isHost ? 'host' : 'viewer' })
+          // create=true marca a posse da sala para quem clicou em "Criar uma sala".
+          sigRef.current?.send({ type: 'join', room, name, create: isOwner })
         }
       },
     )
@@ -493,11 +554,11 @@ export function useRoom(room: string, name: string, isHost: boolean) {
       localStreamRef.current = null
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [room, name, isHost])
+  }, [room, name, isOwner])
 
   // Amostra a cada segundo o que está saindo de verdade para cada espectador.
   useEffect(() => {
-    if (!live) {
+    if (!localStream) {
       setStats(EMPTY_STATS)
       return
     }
@@ -510,8 +571,8 @@ export function useRoom(room: string, name: string, isHost: boolean) {
       let total = 0
       let sent = 0
 
-      for (const [peerId, pc] of pcsRef.current) {
-        if (pc.connectionState !== 'connected') continue
+      for (const [key, pc] of pcsRef.current) {
+        if (dirOf(key) !== 'out' || pc.connectionState !== 'connected') continue
         let report: RTCStatsReport
         try {
           report = await pc.getStats()
@@ -524,6 +585,7 @@ export function useRoom(room: string, name: string, isHost: boolean) {
         const video = [...byId.values()].find((entry) => entry.type === 'outbound-rtp' && entry.kind === 'video')
         if (!video) continue
 
+        const peerId = peerOf(key)
         const bytes = Number(video.bytesSent ?? 0)
         const at = Number(video.timestamp ?? performance.now())
         const last = previous.get(peerId)
@@ -567,59 +629,54 @@ export function useRoom(room: string, name: string, isHost: boolean) {
       stopped = true
       window.clearInterval(timer)
     }
-  }, [live])
+  }, [localStream])
 
   // A captura de quem transmite pode parar sem aviso: a janela compartilhada fecha,
   // o jogo pausa ou a captura é encerrada no sistema. A track remota continua "viva",
-  // mas sem frame novo, e quem assiste fica com o último quadro congelado — com o
-  // selo TRANSMITINDO e o "Transmissão ao vivo" mentindo. O contador de bytes que
-  // chegam é o sinal que sobra: parado, a transmissão parou; voltando a subir, a
-  // imagem volta sozinha.
+  // mas sem frame novo, e quem assiste fica com o último quadro congelado. O contador
+  // de bytes que chegam é o sinal que sobra — por transmissor, para um não esconder o
+  // outro. Parado, o tile sai; voltando a subir, a imagem volta sozinha.
   useEffect(() => {
-    if (isHost || !live || !remoteStream) {
-      setStalled(false)
-      return
-    }
-
     let stopped = false
-    let started = false
-    let lastBytes = 0
-    let lastChange = performance.now()
+    const track = new Map<string, { bytes: number; changedAt: number; started: boolean }>()
 
     const sample = async () => {
-      let bytes = 0
-      for (const pc of pcsRef.current.values()) {
-        if (pc.connectionState !== 'connected') continue
+      const next = new Map<string, boolean>()
+
+      for (const [key, pc] of pcsRef.current) {
+        if (dirOf(key) !== 'in' || pc.connectionState !== 'connected') continue
+        const peerId = peerOf(key)
+
+        let bytes = 0
         try {
           const report = await pc.getStats()
           report.forEach((entry: any) => {
             if (entry.type === 'inbound-rtp' && entry.kind === 'video') bytes += Number(entry.bytesReceived ?? 0)
           })
         } catch {
-          /* sem estatística agora: o próximo segundo tenta de novo */
+          continue
         }
+
+        const prev = track.get(peerId)
+        // Antes do primeiro frame chegar não há o que comparar: o vídeo ainda está
+        // conectando, não parado.
+        if (!prev) {
+          track.set(peerId, { bytes, changedAt: performance.now(), started: bytes > 0 })
+          continue
+        }
+        if (bytes > prev.bytes) {
+          prev.bytes = bytes
+          prev.changedAt = performance.now()
+          prev.started = true
+          continue
+        }
+        prev.bytes = bytes
+        if (prev.started) next.set(peerId, performance.now() - prev.changedAt > 4000)
       }
 
       if (stopped) return
-
-      // Antes do primeiro frame chegar não há o que comparar: o vídeo ainda está
-      // conectando, não parado.
-      if (!started) {
-        if (bytes <= 0) return
-        started = true
-        lastBytes = bytes
-        lastChange = performance.now()
-        return
-      }
-
-      if (bytes > lastBytes) {
-        lastBytes = bytes
-        lastChange = performance.now()
-        setStalled(false)
-        return
-      }
-
-      setStalled(performance.now() - lastChange > 4000)
+      const list = [...next.entries()].filter(([, on]) => on).map(([id]) => id)
+      setStalled((prev) => (prev.length === list.length && prev.every((id, index) => id === list[index]) ? prev : list))
     }
 
     void sample()
@@ -628,23 +685,27 @@ export function useRoom(room: string, name: string, isHost: boolean) {
       stopped = true
       window.clearInterval(timer)
     }
-  }, [isHost, live, remoteStream])
+  }, [remoteStreams.size])
+
+  const live = localStream !== null || peers.some((peer) => peer.live)
 
   return {
     state,
     error,
     selfId,
-    hostId,
+    ownerId,
+    locked,
     peers,
     live,
     stalled,
     messages,
-    remoteStream,
+    remoteStreams,
     localStream,
     stats,
     publish,
     unpublish,
     replaceCapture,
     sendChat,
+    setLocked: setLockedRoom,
   }
 }

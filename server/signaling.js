@@ -23,7 +23,7 @@ const MIME = {
   '.map': 'application/json; charset=utf-8',
 }
 
-/** @type {Map<string, {code: string, hostId: string | null, live: boolean, peers: Map<string, {id: string, name: string, role: string, ws: any}>}>} */
+/** @type {Map<string, {code: string, ownerId: string | null, locked: boolean, peers: Map<string, {id: string, name: string, live: boolean, ws: any}>}>} */
 const rooms = new Map()
 let counter = 0
 
@@ -40,25 +40,38 @@ function broadcast(room, payload, exceptWs) {
   }
 }
 
-function hostOf(room) {
-  if (!room.hostId) return null
-  return room.peers.get(room.hostId) || null
+// Quantas transmissões simultâneas a sala aceita. Cada uma custa um upload completo
+// por espectador (malha P2P), então o teto existe para a banda não estourar.
+const MAX_LIVE = 3
+
+function liveCount(room) {
+  let count = 0
+  for (const peer of room.peers.values()) if (peer.live) count += 1
+  return count
 }
+
+const peerView = (peer) => ({ id: peer.id, name: peer.name, live: peer.live })
 
 function leave(ws) {
   const room = ws.room ? rooms.get(ws.room) : null
   if (!room) return
   ws.room = null
 
+  const peer = room.peers.get(ws.id)
   room.peers.delete(ws.id)
 
-  // A sala não morre com o anfitrião: o app dele reconecta e retoma o comando, e
-  // apagar a sala aqui transformaria o link de quem ficou em "não encontrada".
-  // Só a queda do último participante encerra a sala.
-  if (room.hostId === ws.id) {
-    room.hostId = null
-    room.live = false
-    broadcast(room, { type: 'live', live: false, from: ws.id })
+  // Quem transmitia pode sumir sem avisar: os outros precisam soltar o vídeo dele
+  // sem que isso derrube as transmissões dos demais.
+  if (peer?.live) broadcast(room, { type: 'live', live: false, from: ws.id, name: peer.name }, ws)
+
+  // O bloqueio é do criador; com ele fora, ninguém mais conseguiria desligá-lo. A
+  // sala continua aberta e destravada, e ele retoma a posse quando volta.
+  if (room.ownerId === ws.id) {
+    room.ownerId = null
+    if (room.locked) {
+      room.locked = false
+      broadcast(room, { type: 'lock', locked: false, ownerId: null, reason: 'owner-left' })
+    }
   }
 
   broadcast(room, { type: 'peer-left', id: ws.id }, ws)
@@ -74,7 +87,7 @@ function handle(ws, msg) {
 
       const code = clean(msg.room, 12).toUpperCase()
       const name = clean(msg.name, 24) || 'Convidado'
-      const role = msg.role === 'host' ? 'host' : 'viewer'
+      const create = msg.create === true
       if (!/^[A-Z0-9]{4,8}$/.test(code)) {
         send(ws, { type: 'error', message: 'Código de sala inválido.' })
         return
@@ -82,33 +95,31 @@ function handle(ws, msg) {
 
       let room = rooms.get(code)
 
-      // As salas vivem só na memória: um restart do servidor apagava todas e o link
-      // de quem já estava transmitindo passava a dar "Sala não encontrada". Agora
-      // qualquer participante reabre a sala com o mesmo código e ela espera pelo
-      // anfitrião, que se reconecta e retoma o comando.
+      // As salas vivem só na memória: um restart apagava todas e o link de quem já
+      // estava na sala virava "Sala não encontrada". Qualquer participante reabre a
+      // sala com o mesmo código, e é o criador quem retoma a posse.
       if (!room) {
-        room = { code, hostId: null, live: false, peers: new Map() }
+        room = { code, ownerId: null, locked: false, peers: new Map() }
         rooms.set(code, room)
-      } else if (role === 'host' && hostOf(room)) {
-        send(ws, { type: 'error', message: 'Já existe alguém transmitindo nesta sala.' })
-        return
       }
 
-      const peer = { id: ws.id, name, role, ws }
+      // "Dono" é quem clicou em "Criar uma sala" — a URL dele leva create=true.
+      // Depois de um restart (sala sem dono) ou de uma reconexão (id novo, dono
+      // antigo fora), ele reassume a posse.
+      if (create && (!room.ownerId || !room.peers.has(room.ownerId))) room.ownerId = ws.id
+
+      const peer = { id: ws.id, name, live: false, ws }
       room.peers.set(ws.id, peer)
-      if (role === 'host') room.hostId = ws.id
       ws.room = code
 
       send(ws, {
         type: 'joined',
-        self: { id: peer.id, name: peer.name, role: peer.role },
-        room: { code, hostId: room.hostId, live: room.live },
-        peers: [...room.peers.values()]
-          .filter((p) => p.id !== peer.id)
-          .map((p) => ({ id: p.id, name: p.name, role: p.role })),
+        self: peerView(peer),
+        room: { code, ownerId: room.ownerId, locked: room.locked },
+        peers: [...room.peers.values()].filter((p) => p.id !== peer.id).map(peerView),
       })
 
-      broadcast(room, { type: 'peer-joined', peer: { id: peer.id, name: peer.name, role: peer.role } }, ws)
+      broadcast(room, { type: 'peer-joined', peer: peerView(peer) }, ws)
       return
     }
 
@@ -133,9 +144,48 @@ function handle(ws, msg) {
 
     case 'live': {
       const room = ws.room ? rooms.get(ws.room) : null
-      if (!room || room.hostId !== ws.id) return
-      room.live = Boolean(msg.live)
-      broadcast(room, { type: 'live', live: room.live, from: ws.id })
+      const me = room ? room.peers.get(ws.id) : null
+      if (!room || !me) return
+
+      const live = Boolean(msg.live)
+      if (live && !me.live) {
+        if (room.locked && room.ownerId !== ws.id) {
+          send(ws, {
+            type: 'notice',
+            code: 'publish-denied',
+            message: 'Só quem criou a sala pode transmitir agora.',
+          })
+          return
+        }
+        if (liveCount(room) >= MAX_LIVE) {
+          send(ws, {
+            type: 'notice',
+            code: 'limit',
+            message: `A sala já tem ${MAX_LIVE} transmissões ao mesmo tempo. Encerre uma para começar outra.`,
+          })
+          return
+        }
+      }
+
+      if (me.live === live) return
+      me.live = live
+      broadcast(room, { type: 'live', live, from: ws.id, name: me.name })
+      return
+    }
+
+    // Bloqueio de transmissão: só o criador da sala liga e desliga. Quem já está
+    // transmitindo continua no ar; o cadeado vale para quem for começar.
+    case 'lock': {
+      const room = ws.room ? rooms.get(ws.room) : null
+      if (!room) return
+      if (room.ownerId !== ws.id) {
+        send(ws, { type: 'notice', message: 'Só quem criou a sala pode mudar essa opção.' })
+        return
+      }
+      const locked = Boolean(msg.locked)
+      if (room.locked === locked) return
+      room.locked = locked
+      broadcast(room, { type: 'lock', locked, ownerId: room.ownerId })
       return
     }
 
