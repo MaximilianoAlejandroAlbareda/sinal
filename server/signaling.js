@@ -244,6 +244,12 @@ function startServer(options = {}) {
 
   const server = http.createServer(serveStatic)
   const wss = new WebSocketServer({ server })
+  // O WebSocketServer repassa o 'error' do servidor: com a porta ocupada, esse evento
+  // não tinha handler e derrubava o processo antes de a promessa rejeitar — o app
+  // "não abria" e a instância antiga continuava no ar, sem nenhuma das correções.
+  wss.on('error', (err) => {
+    console.error('Falha no servidor de sinalização:', err.message)
+  })
 
   wss.on('connection', (ws) => {
     ws.id = nextId()
@@ -277,7 +283,14 @@ function startServer(options = {}) {
   }, 30000)
 
   return new Promise((resolve, reject) => {
-    const onError = (err) => reject(err)
+    const onError = (err) => {
+      try {
+        wss.close()
+      } catch {
+        /* já fechado */
+      }
+      reject(err)
+    }
     server.once('error', onError)
     server.listen(port, host, () => {
       server.off('error', onError)

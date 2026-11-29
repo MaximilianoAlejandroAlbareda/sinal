@@ -13,7 +13,9 @@ const PORT = Number.isInteger(requestedPort) && requestedPort > 0 ? requestedPor
 // local; a janela do app continua abrindo pelo loopback.
 const HOST = '0.0.0.0'
 const LOCAL = '127.0.0.1'
-const APP_URL = `http://${LOCAL}:${PORT}/`
+// Preenchida no boot: se a porta padrão estiver ocupada por outra instância, a janela
+// sobe em outra porta em vez de carregar a página daquela instância.
+let activePort = PORT
 
 /** IPv4 desta máquina na rede local, usado no link que os convidados abrem. */
 function lanAddresses() {
@@ -98,8 +100,28 @@ function createWindow() {
     },
   })
 
-  win.loadURL(APP_URL)
+  win.loadURL(`http://${LOCAL}:${activePort}/`)
   return win
+}
+
+/**
+ * Sobe a sala na primeira porta livre a partir de PORT. A versão anterior reaproveitava
+ * o servidor de quem já estava rodando, e a janela nova carregava a página daquela
+ * instância: quem abria a versão atualizada via o código velho — sem as correções —
+ * quando uma instância anterior (instalador ou portable) ainda estava aberta.
+ */
+async function listenOnFreePort() {
+  for (let offset = 0; offset < 10; offset += 1) {
+    const port = PORT + offset
+    try {
+      await startServer({ port, host: HOST })
+      return port
+    } catch (err) {
+      if (err.code !== 'EADDRINUSE') throw err
+      console.warn(`Porta ${port} em uso — tentando a ${port + 1}.`)
+    }
+  }
+  throw new Error(`nenhuma porta livre entre ${PORT} e ${PORT + 9}`)
 }
 
 app.whenReady().then(async () => {
@@ -114,17 +136,14 @@ app.whenReady().then(async () => {
   }
 
   try {
-    await startServer({ port: PORT, host: HOST })
-  }   catch (err) {
-    if (err.code !== 'EADDRINUSE') {
-      dialog.showErrorBox('Falha ao abrir a sala', `Não foi possível abrir a porta ${PORT}: ${err.message}`)
-      app.quit()
-      return
-    }
-    console.warn(`Porta ${PORT} em uso — reaproveitando o servidor já em execução (pode não aceitar convidados da rede).`)
+    activePort = await listenOnFreePort()
+  } catch (err) {
+    dialog.showErrorBox('Falha ao abrir a sala', `Não foi possível abrir a porta: ${err.message}`)
+    app.quit()
+    return
   }
 
-  for (const address of lanAddresses()) console.log(`Sala acessível na rede em http://${address}:${PORT}/`)
+  for (const address of lanAddresses()) console.log(`Sala acessível na rede em http://${address}:${activePort}/`)
 
   ipcMain.handle('audio:list', () => {
     const capture = getAudioCapture()
@@ -229,7 +248,7 @@ app.whenReady().then(async () => {
     pendingCapture = null
   })
 
-  ipcMain.handle('app:lan', () => ({ port: PORT, addresses: lanAddresses() }))
+  ipcMain.handle('app:lan', () => ({ port: activePort, addresses: lanAddresses() }))
 
   Menu.setApplicationMenu(null)
   createWindow()
