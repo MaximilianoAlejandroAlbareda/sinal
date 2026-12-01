@@ -287,8 +287,10 @@ app.whenReady().then(async () => {
     win.setFullScreen(target)
   })
 
-  // Auto-update (Velopack). Falhas são reportadas ao renderer como null/erro e não
-  // derrubam o app — a checagem é não-bloqueante e tolera ausência de rede.
+  // Auto-update (Velopack). Falhas são reportadas ao renderer como { ok: false } e
+  // não derrubam o app — a checagem é não-bloqueante e tolera ausência de rede. O
+  // renderer diferencia isso de "não há versão nova" (que vem como ok + update null)
+  // para saber quando vale retentar.
   ipcMain.handle('velopack:get-version', () => {
     try {
       return new UpdateManager(UPDATE_SOURCE).getCurrentVersion()
@@ -299,10 +301,11 @@ app.whenReady().then(async () => {
   ipcMain.handle('velopack:check-for-update', async () => {
     try {
       const manager = new UpdateManager(UPDATE_SOURCE)
-      return await manager.checkForUpdatesAsync()
+      return { ok: true, update: await manager.checkForUpdatesAsync() }
     } catch (err) {
-      console.error('Falha ao checar atualizações:', err && err.message ? err.message : err)
-      return null
+      const message = err && err.message ? err.message : String(err)
+      console.error('Falha ao checar atualizações:', message)
+      return { ok: false, error: message }
     }
   })
   ipcMain.handle('velopack:download-update', async (_event, updateInfo) => {

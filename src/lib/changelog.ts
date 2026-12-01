@@ -44,6 +44,7 @@ export const RELEASES: Release[] = [
           'A janela sem moldura agora arrasta pela faixa do topo, na tela inicial e na sala.',
           'Botões de minimizar, maximizar e fechar também na tela inicial.',
           'A pílula da sala copia o link com um clique e confirma na tela.',
+          'O aviso de nova versão confere o servidor a cada 30 minutos e ao voltar ao app, em vez de só na abertura.',
         ],
       },
     ],

@@ -1,5 +1,14 @@
 import { useEffect, useState } from 'react'
 
+// Rechecagem: o app pode ficar horas aberto, então uma versão publicada depois do
+// lançamento não pode esperar a próxima abertura para aparecer.
+const CHECK_EVERY = 30 * 60 * 1000
+// Depois de uma falha (rede fora, app rodando fora do instalador): 1 min, 5 min,
+// 15 min. Passando disso volta ao ritmo normal, para não martelar o servidor.
+const RETRY_DELAYS = [60_000, 5 * 60_000, 15 * 60_000]
+// Evita uma checagem por alt-tab: foco dentro desse intervalo é ignorado.
+const FOCUS_THROTTLE = 60_000
+
 export default function UpdateBanner() {
   const api = (window as any).velopackApi
   const [update, setUpdate] = useState<any>(null)
@@ -9,16 +18,67 @@ export default function UpdateBanner() {
   useEffect(() => {
     if (!api) return
     let cancelled = false
-    ;(async () => {
-      try {
-        const info = await api.checkForUpdates()
-        if (!cancelled && info) setUpdate(info)
-      } catch {
-        /* rede indisponível ou app não instalado via Velopack — silencioso */
+    let timer: number | undefined
+    let busy = false
+    let failures = 0
+    let lastCheck = 0
+
+    const schedule = (delay: number) => {
+      if (timer !== undefined) window.clearTimeout(timer)
+      timer = window.setTimeout(() => void check(), delay)
+    }
+
+    async function check() {
+      if (cancelled || busy) return
+      busy = true
+      lastCheck = Date.now()
+      if (timer !== undefined) {
+        window.clearTimeout(timer)
+        timer = undefined
       }
-    })()
+
+      try {
+        // O handler devolve { ok, update } para separar falha de "não há versão
+        // nova" (neste caso `update` é null). O formato antigo, que devolvia o info
+        // direto, continua aceito.
+        const raw = await api.checkForUpdates()
+        if (cancelled) return
+        const wrapped = raw && typeof raw === 'object' && 'ok' in raw
+        if (wrapped && !raw.ok) throw new Error(raw.error || 'falha na checagem')
+        const info = wrapped ? raw.update : raw
+
+        failures = 0
+        if (info) {
+          // Já há uma versão pronta para instalar: não adianta continuar checando.
+          setUpdate(info)
+          return
+        }
+        schedule(CHECK_EVERY)
+      } catch {
+        if (cancelled) return
+        const delay = failures < RETRY_DELAYS.length ? RETRY_DELAYS[failures] : CHECK_EVERY
+        failures += 1
+        schedule(delay)
+      } finally {
+        busy = false
+      }
+    }
+
+    // Voltar ao app é o momento em que a pessoa olha para ele: vale conferir na hora.
+    const wake = () => {
+      if (document.hidden) return
+      if (Date.now() - lastCheck < FOCUS_THROTTLE) return
+      void check()
+    }
+
+    void check()
+    window.addEventListener('focus', wake)
+    document.addEventListener('visibilitychange', wake)
     return () => {
       cancelled = true
+      if (timer !== undefined) window.clearTimeout(timer)
+      window.removeEventListener('focus', wake)
+      document.removeEventListener('visibilitychange', wake)
     }
   }, [api])
 
