@@ -824,7 +824,8 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
   const liveCount = tiles.length
 
   return (
-    <div className={`room${immersive ? ' immersive' : ''}`}>
+    // A classe do dock oculto desce os controles do vídeo, que ficam logo acima dele.
+    <div className={`room${immersive ? ' immersive' : ''}${dockHidden ? ' dock-hidden' : ''}`}>
       {!immersive && (
         <header className="topbar">
           <div className="topbar-left">

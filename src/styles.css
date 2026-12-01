@@ -18,6 +18,13 @@
   --radius-sm: 12px;
   --radius: 16px;
   --radius-lg: 28px;
+
+  /* Medidas do palco e do dock. A altura do dock é o cartão de 58px + os 8px de
+     folga em cima e embaixo + as duas bordas de 1px. Os controles do vídeo se
+     posicionam a partir da soma delas, então mexer no dock move os controles junto. */
+  --stage-pad: 14px;
+  --dock-height: 76px;
+  --dock-gap: 18px;
 }
 
 * {
@@ -363,9 +370,10 @@ input:focus {
   background: var(--bg);
 }
 
-/* Modo imersivo: sem topbar, sem margem — só vídeo e dock. */
-.room.immersive .stage {
-  padding: 0;
+/* Modo imersivo: sem topbar, sem margem — só vídeo e dock. A margem vira zero na
+   própria variável para os controles do vídeo descerem junto com o palco. */
+.room.immersive {
+  --stage-pad: 0px;
 }
 
 .topbar {
@@ -490,7 +498,7 @@ input:focus {
   min-height: 0;
   display: flex;
   flex-direction: column;
-  padding: 14px;
+  padding: var(--stage-pad);
 }
 
 .stage-grid {
@@ -633,7 +641,9 @@ input:focus {
   background: #000;
 }
 
+/* Em tela cheia o dock não está dentro do quadro: os controles podem descer. */
 .video-frame:fullscreen .stage-tools {
+  bottom: 16px;
   opacity: 1;
 }
 
@@ -695,11 +705,14 @@ input:focus {
   opacity: 1;
 }
 
-/* Controles do tile no topo-direito: não competem com o dock embaixo. */
+/* Controles do tile embaixo à direita, logo acima do dock: o volume fica ao lado
+   do botão de tela cheia e o topo do vídeo fica livre para o nome de quem transmite.
+   A conta sobe a altura do dock, desce a margem do palco (que some no modo imersivo)
+   e deixa 12px de respiro — assim a folga é a mesma nas duas telas. */
 .stage-tools {
   position: absolute;
-  top: 12px;
   right: 12px;
+  bottom: calc(var(--dock-height) + var(--dock-gap) - var(--stage-pad) + 12px);
   z-index: 3;
   display: flex;
   gap: 8px;
@@ -709,6 +722,11 @@ input:focus {
 
 .video-frame:hover .stage-tools {
   opacity: 1;
+}
+
+/* Dock escondido: só sobra a alça no rodapé, então os controles ocupam o canto. */
+.room.dock-hidden .stage-tools {
+  bottom: 16px;
 }
 
 .stage-tools .button {
@@ -835,7 +853,7 @@ input:focus {
 .dock {
   position: absolute;
   left: 50%;
-  bottom: 18px;
+  bottom: var(--dock-gap);
   z-index: 8;
   transform: translateX(-50%);
   display: flex;
