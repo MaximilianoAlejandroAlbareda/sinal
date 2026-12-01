@@ -103,6 +103,9 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
   const [shareError, setShareError] = useState('')
   // O painel lateral é opcional: com ele recolhido, a transmissão ocupa a janela toda.
   const [panelOpen, setPanelOpen] = useState(() => localStorage.getItem('sinal:painel') !== '0')
+  // Qual transmissão está em foco no palco (null = grade). Não persiste: recarregar
+  // ou reconectar volta para a grade, como antes.
+  const [focusedId, setFocusedId] = useState<string | null>(null)
   const [lan, setLan] = useState<{ host: string; port: number } | null>(null)
   const [audioWarning, setAudioWarning] = useState('')
   const [audioApps, setAudioApps] = useState<AudioProcess[]>([])
@@ -136,6 +139,36 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
   }
   const liveCount = (localStream ? 1 : 0) + peers.filter((peer) => peer.live).length
   const onAir = liveCount > 0
+
+  // Modo foco: a transmissão clicada ocupa a coluna da esquerda e as outras viram
+  // thumbs na direita. Só a posição na grade muda — o <video> não é remontado, então
+  // a imagem não pisca nem renegocia. `focused` deriva de `tiles`: se o tile sair,
+  // parar de transmitir ou ficar stalled, o palco volta ao grid no mesmo render.
+  const focused = focusedId && tiles.some((tile) => tile.id === focusedId) ? focusedId : null
+  const focusMode = focused !== null && tiles.length > 1
+  const secondaries = tiles.filter((tile) => tile.id !== focused)
+
+  // O layout já cai para o grid sozinho, mas o estado precisa ser limpo: sem isso o
+  // foco voltaria sozinho se aquele mesmo tile reaparecesse na sala.
+  useEffect(() => {
+    if (!focusedId) return
+    if (tiles.length < 2 || !tiles.some((tile) => tile.id === focusedId)) setFocusedId(null)
+  }, [focusedId, tiles])
+
+  // Esc sai do foco — menos em tela cheia, onde o navegador já usa o Esc para sair
+  // dela, e menos digitando no chat ou mexendo no volume.
+  useEffect(() => {
+    if (!focused) return
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      if (document.fullscreenElement) return
+      const target = event.target as HTMLElement | null
+      if (target?.closest('input, textarea, select, [contenteditable="true"]')) return
+      setFocusedId(null)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [focused])
 
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ block: 'end' })
@@ -638,16 +671,44 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
 
       <div className={`layout${panelOpen ? '' : ' panel-closed'}`}>
         <main className="stage">
-          <div className={`stage-grid${tiles.length > 1 ? ' multi' : ''}`}>
-            {tiles.map((tile) => (
-              <StageTile
-                key={tile.id}
-                stream={tile.stream}
-                name={tile.name}
-                self={tile.self}
-                videoRef={tile.self ? videoRef : undefined}
-              />
-            ))}
+          <div
+            className={`stage-grid${tiles.length > 1 ? ' multi' : ''}${focusMode ? ' focused' : ''}`}
+            style={
+              focusMode
+                ? {
+                    gridTemplateColumns: 'minmax(0, 1fr) clamp(160px, 22%, 320px)',
+                    gridTemplateRows: `repeat(${secondaries.length}, minmax(0, 1fr))`,
+                  }
+                : undefined
+            }
+          >
+            {tiles.map((tile) => {
+              const isFocused = tile.id === focused
+              return (
+                <StageTile
+                  key={tile.id}
+                  stream={tile.stream}
+                  name={tile.name}
+                  self={tile.self}
+                  videoRef={tile.self ? videoRef : undefined}
+                  focused={focusMode && isFocused}
+                  secondary={focusMode && !isFocused}
+                  focusable={tiles.length > 1}
+                  onFocus={() => setFocusedId(tile.id)}
+                  onExitFocus={() => setFocusedId(null)}
+                  style={
+                    focusMode
+                      ? isFocused
+                        ? { gridColumn: 1, gridRow: `1 / span ${secondaries.length}` }
+                        : {
+                            gridColumn: 2,
+                            gridRow: `${secondaries.findIndex((item) => item.id === tile.id) + 1}`,
+                          }
+                      : undefined
+                  }
+                />
+              )
+            })}
 
             {tiles.length === 0 && (
               <div className="video-frame">
@@ -928,12 +989,26 @@ function StageTile({
   name,
   self,
   videoRef,
+  focused = false,
+  secondary = false,
+  focusable = false,
+  onFocus,
+  onExitFocus,
+  style,
 }: {
   stream: MediaStream
   name: string
   self: boolean
   // Só o tile do preview alimenta a checagem de proporção da captura (refit).
   videoRef?: React.RefObject<HTMLVideoElement>
+  // Foco no palco: o principal ocupa a coluna da esquerda, as secundárias viram thumbs.
+  focused?: boolean
+  secondary?: boolean
+  // Com uma transmissão só não há o que focar: o tile não vira clicável.
+  focusable?: boolean
+  onFocus?: () => void
+  onExitFocus?: () => void
+  style?: React.CSSProperties
 }) {
   const ownRef = useRef<HTMLVideoElement>(null)
   const elementRef = videoRef ?? ownRef
@@ -980,6 +1055,13 @@ function StageTile({
     void frameRef.current?.requestFullscreen?.().catch(() => {})
   }
 
+  // Clicar no quadro foca a transmissão; clicar de novo na principal volta ao grid.
+  function activate() {
+    if (!focusable) return
+    if (focused) onExitFocus?.()
+    else onFocus?.()
+  }
+
   // Clicar no ícone alterna mudo e o último volume usado, como no player do YouTube.
   function toggleMute() {
     setVolume((current) => {
@@ -992,7 +1074,26 @@ function StageTile({
   }
 
   return (
-    <div ref={frameRef} className="video-frame is-live">
+    <div
+      ref={frameRef}
+      className={`video-frame is-live${focused ? ' is-focused' : ''}${secondary ? ' is-secondary' : ''}`}
+      style={style}
+      role={focusable ? 'button' : undefined}
+      tabIndex={focusable ? 0 : undefined}
+      aria-label={focusable ? (focused ? 'Voltar à grade' : `Focar a transmissão de ${name}`) : undefined}
+      onClick={focusable ? activate : undefined}
+      onKeyDown={
+        focusable
+          ? (event) => {
+              // Só o próprio quadro: Enter/Espaço num controle interno é do controle.
+              if (event.target !== event.currentTarget) return
+              if (event.key !== 'Enter' && event.key !== ' ') return
+              event.preventDefault()
+              activate()
+            }
+          : undefined
+      }
+    >
       {/* Quem transmite já ouve o próprio áudio direto no sistema: tocar o preview
           aqui fazia o loopback recapturar esse som em laço (o retorno). */}
       <video
@@ -1002,9 +1103,34 @@ function StageTile({
         muted={self || volume === 0}
       />
 
+      {/* Sair do foco: mesmo estilo dos controles, no hover, no topo-esquerdo. */}
+      {focused && (
+        <button
+          type="button"
+          className="tile-back"
+          onClick={(event) => {
+            event.stopPropagation()
+            onExitFocus?.()
+          }}
+          title="Voltar à grade"
+          aria-label="Voltar à grade"
+        >
+          <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+            <path
+              d="M15 6l-6 6 6 6"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+        </button>
+      )}
+
       <span className={`tile-name${self ? '' : ' live'}`}>{name}</span>
 
-      <div className="stage-tools">
+      <div className="stage-tools" onClick={(event) => event.stopPropagation()} onKeyDown={(event) => event.stopPropagation()}>
         {/* Sem track de áudio não há o que silenciar: um botão ativo aqui só confundia. */}
         {!self && hasAudio && (
           <div className={`volume${volume === 0 ? ' is-muted' : ''}`}>

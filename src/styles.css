@@ -473,7 +473,67 @@ input:focus {
 
 .stage-grid.multi {
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  grid-template-rows: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: minmax(0, 1fr);
+}
+
+/* Com duas transmissões, uma linha só e altura inteira para cada uma (antes sobrava
+   uma segunda linha vazia). Com três, a terceira ocupa a linha de baixo inteira. */
+.stage-grid.multi:not(.focused) > :nth-child(3):last-child {
+  grid-column: span 2;
+}
+
+/* Modo foco: clicar num tile o traz para a coluna principal; as posições vêm inline,
+   então o <video> continua no mesmo lugar da árvore e não pisca. */
+.stage-grid.multi .video-frame {
+  cursor: pointer;
+}
+
+.video-frame.is-focused {
+  border-color: rgba(139, 92, 246, 0.55);
+}
+
+/* Secundária vira thumb: nome menor e sem os controles de som/tela cheia (o áudio
+   continua tocando; para usar os controles, clique nela e ela vira a principal). */
+.video-frame.is-secondary .tile-name {
+  height: 22px;
+  font-size: 10.5px;
+}
+
+.video-frame.is-secondary .stage-tools {
+  display: none;
+}
+
+/* Sair do foco: botão no topo-esquerdo, no mesmo estilo dos controles do hover. */
+.tile-back {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 26px;
+  padding: 0;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: rgba(10, 11, 16, 0.72);
+  color: #c8cee0;
+  backdrop-filter: blur(8px);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.18s ease;
+}
+
+.video-frame:hover .tile-back,
+.tile-back:focus-visible {
+  opacity: 1;
+}
+
+/* O nome do tile principal abre espaço para o botão de voltar. */
+.video-frame.is-focused .tile-name {
+  left: 50px;
+  max-width: calc(100% - 74px);
 }
 
 .video-frame {
