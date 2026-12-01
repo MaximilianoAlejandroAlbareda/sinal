@@ -27,6 +27,24 @@ export const KIND_LABEL: Record<ChangeKind, string> = {
 // A mais recente primeiro: é o que a pessoa vê ao abrir.
 export const RELEASES: Release[] = [
   {
+    version: '0.5.1',
+    date: '2026-12-01',
+    groups: [
+      {
+        kind: 'melhoria',
+        items: [
+          'O volume e o botão de tela cheia da transmissão desceram para o canto inferior direito, logo acima do dock.',
+        ],
+      },
+      {
+        kind: 'correcao',
+        items: [
+          'Tela compartilhada com texto e planilhas parou de sair borrada: o encoder não derruba mais a resolução para segurar o framerate.',
+        ],
+      },
+    ],
+  },
+  {
     version: '0.5.0',
     date: '2026-12-01',
     groups: [
