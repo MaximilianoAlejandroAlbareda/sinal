@@ -168,8 +168,11 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
       params.encodings[0].maxBitrate = profile.maxBitrate
       params.encodings[0].maxFramerate = 60
       params.encodings[0].scaleResolutionDownBy = Math.max(1, Math.min(4, Math.round(scale * 100) / 100))
-      // Prioriza fluidez: se a rede/CPU apertar, cai a resolução e mantém o framerate.
-      params.degradationPreference = 'maintain-framerate'
+      // Tela compartilhada não é câmera: com a rede ou a CPU apertando, é melhor
+      // perder quadro do que perder pixel. Com `maintain-framerate` o Chrome
+      // derrubava a resolução para segurar 60 fps e uma planilha virava borrão;
+      // um frame a menos ninguém nota, texto ilegível todo mundo nota.
+      params.degradationPreference = 'maintain-resolution'
       await sender.setParameters(params)
     } catch {
       /* alguns navegadores recusam — segue com o padrão */
@@ -327,8 +330,10 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
       localStreamRef.current = stream
       setLocalStream(stream)
       stream.getVideoTracks().forEach((track) => {
-        // "motion" = jogo/vídeo em movimento; o encoder prefere fluidez a detalhe fino.
-        track.contentHint = 'motion'
+        // "detail" = tela/janela, com texto e bordas finas. O antigo "motion"
+        // mandava o encoder sacrificar detalhe para priorizar movimento, o que
+        // deixava justamente menus, planilhas e letras pequenas manchados.
+        track.contentHint = 'detail'
         track.addEventListener('ended', () => unpublishRef.current())
       })
       stream.getAudioTracks().forEach((track) => {
@@ -353,7 +358,7 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
       const video = stream.getVideoTracks()[0]
       const audio = stream.getAudioTracks()[0]
       if (video) {
-        video.contentHint = 'motion'
+        video.contentHint = 'detail'
         video.addEventListener('ended', () => unpublishRef.current())
       }
 
