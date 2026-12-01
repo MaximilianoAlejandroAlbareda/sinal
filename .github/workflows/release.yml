@@ -76,6 +76,9 @@ jobs:
           }
           $ErrorActionPreference = 'Stop'
 
+          # O runner usa $LASTEXITCODE como exit code do step; o probe acima deixa 1.
+          $global:LASTEXITCODE = 0
+
           Add-Content -Path $env:GITHUB_OUTPUT -Value "version=$version"
           Add-Content -Path $env:GITHUB_OUTPUT -Value "tag=$tag"
           Add-Content -Path $env:GITHUB_OUTPUT -Value "merge=$merge"
