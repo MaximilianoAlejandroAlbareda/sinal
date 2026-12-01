@@ -11,6 +11,51 @@ type Props = { code: string; isOwner: boolean }
 // Um transmissor na sala: o seu preview ou o de outra pessoa.
 type Tile = { id: string; stream: MediaStream; name: string; self: boolean }
 
+// Volume de cada transmissão, guardado por nome de quem transmite. O tile é remontado
+// quando aquela transmissão cai e volta (watchdog de stalled, reconexão com ids novos,
+// live:false/live:true); com o estado dentro dele o mudo se perdia e o som voltava a 100%.
+// Fica no sessionStorage porque o mudo é da sessão: fechar o app devolve o som ao normal.
+//   volume: o que toca agora (0 = mudo)
+//   last:   o último volume > 0 usado, para "Ativar som" voltar nele
+type Volume = { volume: number; last: number }
+type Volumes = Record<string, Volume>
+
+const VOLUME_KEY = 'sinal:volume'
+
+// O storage é entrada não confiável: um valor fora de 0..1 (ou um JSON antigo) viraria
+// NaN em <video>.volume, que lança em vez de silenciar.
+function readVolume(value: unknown): number | null {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return null
+  return Math.min(1, Math.max(0, value))
+}
+
+function readVolumes(): Volumes {
+  try {
+    const parsed: unknown = JSON.parse(sessionStorage.getItem(VOLUME_KEY) ?? '{}')
+    if (!parsed || typeof parsed !== 'object') return {}
+    const volumes: Volumes = {}
+    for (const [key, entry] of Object.entries(parsed as Record<string, unknown>)) {
+      if (!entry || typeof entry !== 'object') continue
+      const record = entry as Record<string, unknown>
+      const volume = readVolume(record.volume)
+      if (volume === null) continue
+      const last = readVolume(record.last)
+      volumes[key] = { volume, last: last ? last : 1 }
+    }
+    return volumes
+  } catch {
+    return {}
+  }
+}
+
+function writeVolumes(volumes: Volumes) {
+  try {
+    sessionStorage.setItem(VOLUME_KEY, JSON.stringify(volumes))
+  } catch {
+    // sem storage o volume continua valendo nesta montagem
+  }
+}
+
 // De onde vem o som transmitido: um aplicativo específico (o do que está sendo
 // compartilhado), a saída toda do Windows, ou nada.
 type AudioMode = { kind: 'app'; pid: number } | { kind: 'system' } | { kind: 'none' }
@@ -106,6 +151,8 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
   // Qual transmissão está em foco no palco (null = grade). Não persiste: recarregar
   // ou reconectar volta para a grade, como antes.
   const [focusedId, setFocusedId] = useState<string | null>(null)
+  // Volume por transmissão: vive aqui para sobreviver ao remount do tile.
+  const [volumes, setVolumes] = useState<Volumes>(readVolumes)
   const [lan, setLan] = useState<{ host: string; port: number } | null>(null)
   const [audioWarning, setAudioWarning] = useState('')
   const [audioApps, setAudioApps] = useState<AudioProcess[]>([])
@@ -310,6 +357,16 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
   const viewerLink = publicUrl
     ? `${publicUrl}/#/sala/${code}`
     : (lanLink ?? `${location.origin}${location.pathname}#/sala/${code}`)
+
+  // O volume muda no botão de mudo e no slider: os dois passam por aqui, que é o
+  // único lugar que grava.
+  function changeVolume(key: string, volume: number, last: number) {
+    setVolumes((current) => {
+      const next = { ...current, [key]: { volume, last } }
+      writeVolumes(next)
+      return next
+    })
+  }
 
   function togglePanel() {
     setPanelOpen((current) => {
@@ -684,12 +741,16 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
           >
             {tiles.map((tile) => {
               const isFocused = tile.id === focused
+              const saved = volumes[tile.name]
               return (
                 <StageTile
                   key={tile.id}
                   stream={tile.stream}
                   name={tile.name}
                   self={tile.self}
+                  volume={saved?.volume ?? 1}
+                  lastVolume={saved?.last ?? 1}
+                  onVolumeChange={(volume, last) => changeVolume(tile.name, volume, last)}
                   videoRef={tile.self ? videoRef : undefined}
                   focused={focusMode && isFocused}
                   secondary={focusMode && !isFocused}
@@ -982,12 +1043,15 @@ function Person({ name, tag, live }: { name: string; tag: string; live: boolean 
   )
 }
 
-// Um transmissor no palco. O volume e a tela cheia são do próprio tile: com mais de
-// uma transmissão no ar, cada uma tem o seu som e o seu enquadramento.
+// Um transmissor no palco. O volume é de cada transmissão mas mora no RoomView, para
+// sobreviver ao remount; a tela cheia é do próprio tile.
 function StageTile({
   stream,
   name,
   self,
+  volume,
+  lastVolume,
+  onVolumeChange,
   videoRef,
   focused = false,
   secondary = false,
@@ -999,6 +1063,10 @@ function StageTile({
   stream: MediaStream
   name: string
   self: boolean
+  // Volume da transmissão, vindo do RoomView (0 = mudo) e o último nível usado.
+  volume: number
+  lastVolume: number
+  onVolumeChange: (volume: number, last: number) => void
   // Só o tile do preview alimenta a checagem de proporção da captura (refit).
   videoRef?: React.RefObject<HTMLVideoElement>
   // Foco no palco: o principal ocupa a coluna da esquerda, as secundárias viram thumbs.
@@ -1013,8 +1081,6 @@ function StageTile({
   const ownRef = useRef<HTMLVideoElement>(null)
   const elementRef = videoRef ?? ownRef
   const frameRef = useRef<HTMLDivElement>(null)
-  const [volume, setVolume] = useState(1)
-  const lastVolumeRef = useRef(1)
   const [hasAudio, setHasAudio] = useState(false)
   const [isFullscreen, setIsFullscreen] = useState(false)
 
@@ -1064,13 +1130,12 @@ function StageTile({
 
   // Clicar no ícone alterna mudo e o último volume usado, como no player do YouTube.
   function toggleMute() {
-    setVolume((current) => {
-      if (current > 0) {
-        lastVolumeRef.current = current
-        return 0
-      }
-      return lastVolumeRef.current > 0 ? lastVolumeRef.current : 1
-    })
+    if (volume > 0) {
+      onVolumeChange(0, volume)
+      return
+    }
+    const restore = lastVolume > 0 ? lastVolume : 1
+    onVolumeChange(restore, restore)
   }
 
   return (
@@ -1181,7 +1246,11 @@ function StageTile({
               step={0.01}
               value={volume}
               aria-label="Volume da transmissão"
-              onChange={(event) => setVolume(Number(event.target.value))}
+              onChange={(event) => {
+                const next = Number(event.target.value)
+                // Arrastar para um nível também vira o "último volume" do unmute.
+                onVolumeChange(next, next > 0 ? next : lastVolume)
+              }}
               style={{ ['--fill' as string]: `${volume * 100}%` } as React.CSSProperties}
             />
           </div>
