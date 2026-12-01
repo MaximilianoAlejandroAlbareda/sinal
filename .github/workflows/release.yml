@@ -42,7 +42,12 @@ jobs:
       - name: Instalar dependências
         run: bun install --frozen-lockfile
 
+      # As variáveis VITE_* ficam embutidas no bundle em tempo de build e não vêm do
+      # .env (que é ignorado pelo git): sem elas o app empacotado no CI cai no
+      # servidor local e o convite fica só com o link da LAN.
       - name: Empacotar (build + electron-builder + vpk pack)
+        env:
+          VITE_SIGNALING_URL: ${{ vars.VITE_SIGNALING_URL || 'wss://sinal-hvsn.onrender.com/ws' }}
         run: bun run package
 
       - name: Definir versão, tag e modo de publicação
