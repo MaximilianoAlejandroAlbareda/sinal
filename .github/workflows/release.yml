@@ -37,7 +37,7 @@ jobs:
         run: |
           dotnet tool install --global vpk --version 1.2.161
           "$env:USERPROFILE\.dotnet\tools" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
-          vpk --version
+          Get-Command vpk | Select-Object -ExpandProperty Source
 
       - name: Instalar dependências
         run: bun install --frozen-lockfile
