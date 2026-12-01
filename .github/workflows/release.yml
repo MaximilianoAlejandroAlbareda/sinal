@@ -111,6 +111,15 @@ jobs:
             '--publish'
           )
           if ($env:MERGE -eq '1') {
+            # O --merge do vpk reaproveita o release, mas não troca um asset de mesmo nome:
+            # se uma execução anterior caiu no meio do upload, o arquivo já está lá e a
+            # próxima falha com "Validation Failed / already_exists". Limpar antes deixa a
+            # reexecução possível (e o feed só fica sem assets durante o novo upload).
+            $existing = gh release view $env:TAG --json assets --jq '.assets[].name'
+            foreach ($asset in $existing) {
+              Write-Host "Removendo asset existente: $asset"
+              gh release delete-asset $env:TAG $asset --yes
+            }
             $vpkArgs += '--merge'
           }
 
