@@ -23,7 +23,7 @@ const MIME = {
   '.map': 'application/json; charset=utf-8',
 }
 
-/** @type {Map<string, {code: string, ownerId: string | null, locked: boolean, peers: Map<string, {id: string, name: string, live: boolean, ws: any}>}>} */
+/** @type {Map<string, {code: string, ownerId: string | null, locked: boolean, peers: Map<string, {id: string, client: string, name: string, live: boolean, ws: any}>}>} */
 const rooms = new Map()
 let counter = 0
 
@@ -50,7 +50,10 @@ function liveCount(room) {
   return count
 }
 
-const peerView = (peer) => ({ id: peer.id, name: peer.name, live: peer.live })
+// O client vem de quem entra e é o que sobrevive a reconexão e troca de nome: é por
+// ele que o espectador guarda o volume de cada transmissão. Cliente antigo não manda
+// nada e cai no id da conexão, que é o que ele já teria de qualquer forma.
+const peerView = (peer) => ({ id: peer.id, client: peer.client, name: peer.name, live: peer.live })
 
 function leave(ws) {
   const room = ws.room ? rooms.get(ws.room) : null
@@ -108,7 +111,8 @@ function handle(ws, msg) {
       // antigo fora), ele reassume a posse.
       if (create && (!room.ownerId || !room.peers.has(room.ownerId))) room.ownerId = ws.id
 
-      const peer = { id: ws.id, name, live: false, ws }
+      const client = clean(msg.clientId, 64) || ws.id
+      const peer = { id: ws.id, client, name, live: false, ws }
       room.peers.set(ws.id, peer)
       ws.room = code
 

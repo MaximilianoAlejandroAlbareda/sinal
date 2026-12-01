@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Signaling, signalingUrl, type Peer, type ServerMessage } from './signaling'
+import { Signaling, localClientId, signalingUrl, type Peer, type ServerMessage } from './signaling'
 
 export type ChatMessage = {
   id: string
@@ -97,6 +97,10 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
   const [state, setState] = useState<RoomState>('connecting')
   const [error, setError] = useState<string | null>(null)
   const [selfId, setSelfId] = useState<string | null>(null)
+  // Identificador estável de quem está nesta aba: o volume por transmissão é indexado
+  // por ele, para duas pessoas de mesmo nome não dividirem o som nem o ajuste se
+  // perder quando alguém troca de nome.
+  const [selfClient, setSelfClient] = useState<string | null>(null)
   const [peers, setPeers] = useState<Peer[]>([])
   const [ownerId, setOwnerId] = useState<string | null>(null)
   const [locked, setLocked] = useState(false)
@@ -424,6 +428,7 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
 
             selfIdRef.current = message.self.id
             setSelfId(message.self.id)
+            setSelfClient(message.self.client ?? message.self.id)
             setOwnerId(message.room.ownerId)
             ownerIdRef.current = message.room.ownerId
             setLocked(message.room.locked)
@@ -544,7 +549,7 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
       (status) => {
         if (status === 'open') {
           // create=true marca a posse da sala para quem clicou em "Criar uma sala".
-          sigRef.current?.send({ type: 'join', room, name, create: isOwner })
+          sigRef.current?.send({ type: 'join', room, name, create: isOwner, clientId: localClientId() })
         }
       },
     )
@@ -698,6 +703,7 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
     state,
     error,
     selfId,
+    selfClient,
     ownerId,
     locked,
     peers,

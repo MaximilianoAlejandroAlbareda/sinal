@@ -9,12 +9,17 @@ import { Logo } from './Home'
 type Props = { code: string; isOwner: boolean }
 
 // Um transmissor na sala: o seu preview ou o de outra pessoa.
-type Tile = { id: string; stream: MediaStream; name: string; self: boolean }
+// client é o identificador estável de quem transmite (o do localStorage), não o id da
+// conexão: é ele que indexa o volume.
+type Tile = { id: string; stream: MediaStream; name: string; client: string; self: boolean }
 
-// Volume de cada transmissão, guardado por nome de quem transmite. O tile é remontado
-// quando aquela transmissão cai e volta (watchdog de stalled, reconexão com ids novos,
-// live:false/live:true); com o estado dentro dele o mudo se perdia e o som voltava a 100%.
-// Fica no sessionStorage porque o mudo é da sessão: fechar o app devolve o som ao normal.
+// Volume de cada transmissão, guardado pelo identificador estável de quem transmite.
+// O id da conexão não serve: muda a cada reconexão. O nome também não: duas pessoas
+// podem escolher o mesmo (dividindo o som) e quem troca de nome perdia o ajuste.
+// O tile é remontado quando aquela transmissão cai e volta (watchdog de stalled,
+// reconexão com ids novos, live:false/live:true); com o estado dentro dele o mudo se
+// perdia e o som voltava a 100%. Fica no sessionStorage porque o mudo é da sessão:
+// fechar o app devolve o som ao normal.
 //   volume: o que toca agora (0 = mudo)
 //   last:   o último volume > 0 usado, para "Ativar som" voltar nele
 type Volume = { volume: number; last: number }
@@ -136,6 +141,7 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
     replaceCapture,
     sendChat,
     selfId,
+    selfClient,
     stats,
     setLocked,
   } = useRoom(code, name, isOwner)
@@ -178,11 +184,15 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
   const sharing = Boolean(localStream)
   const youAreOwner = selfId !== null && ownerId === selfId
   const tiles: Tile[] = []
-  if (localStream) tiles.push({ id: 'self', stream: localStream, name: `${name} (você)`, self: true })
+  if (localStream) {
+    tiles.push({ id: 'self', stream: localStream, name: `${name} (você)`, client: selfClient ?? name, self: true })
+  }
   for (const peer of peers) {
     if (!peer.live || stalled.includes(peer.id)) continue
     const remote = remoteStreams.get(peer.id)
-    if (remote) tiles.push({ id: peer.id, stream: remote, name: peer.name, self: false })
+    if (remote) {
+      tiles.push({ id: peer.id, stream: remote, name: peer.name, client: peer.client ?? peer.name, self: false })
+    }
   }
   const liveCount = (localStream ? 1 : 0) + peers.filter((peer) => peer.live).length
   const onAir = liveCount > 0
@@ -359,7 +369,7 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
     : (lanLink ?? `${location.origin}${location.pathname}#/sala/${code}`)
 
   // O volume muda no botão de mudo e no slider: os dois passam por aqui, que é o
-  // único lugar que grava.
+  // único lugar que grava. A chave é o client de quem transmite.
   function changeVolume(key: string, volume: number, last: number) {
     setVolumes((current) => {
       const next = { ...current, [key]: { volume, last } }
@@ -741,7 +751,7 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
           >
             {tiles.map((tile) => {
               const isFocused = tile.id === focused
-              const saved = volumes[tile.name]
+              const saved = volumes[tile.client]
               return (
                 <StageTile
                   key={tile.id}
@@ -750,7 +760,7 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
                   self={tile.self}
                   volume={saved?.volume ?? 1}
                   lastVolume={saved?.last ?? 1}
-                  onVolumeChange={(volume, last) => changeVolume(tile.name, volume, last)}
+                  onVolumeChange={(volume, last) => changeVolume(tile.client, volume, last)}
                   videoRef={tile.self ? videoRef : undefined}
                   focused={focusMode && isFocused}
                   secondary={focusMode && !isFocused}

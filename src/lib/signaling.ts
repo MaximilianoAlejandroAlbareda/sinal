@@ -1,5 +1,9 @@
 // live: a pessoa está transmitindo agora (cada participante pode transmitir).
-export type Peer = { id: string; name: string; live: boolean }
+// client: identificador estável do participante, não da conexão. O id muda a cada
+// reconexão e o nome é escolhido por quem entra (duas pessoas podem escolher o mesmo),
+// então é o client que serve de chave para o volume de cada transmissão. Servidor
+// antigo não manda o campo: quem usa precisa cair no nome.
+export type Peer = { id: string; client?: string; name: string; live: boolean }
 
 export type ServerMessage =
   | { type: 'joined'; self: Peer; room: { code: string; ownerId: string | null; locked: boolean }; peers: Peer[] }
@@ -15,6 +19,31 @@ export type ServerMessage =
   | { type: 'error'; message: string }
 
 export type ConnStatus = 'open' | 'closed'
+
+const CLIENT_KEY = 'sinal:cliente'
+
+function freshClientId() {
+  return typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+    ? crypto.randomUUID()
+    : `c${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`
+}
+
+/**
+ * Identificador do participante (não da conexão), guardado no localStorage para
+ * seguir a mesma pessoa entre reconexões e trocas de nome. Sem storage (modo privado
+ * restrito) ele vale só para esta conexão — o volume continua certo, mas por sessão.
+ */
+export function localClientId(): string {
+  try {
+    const saved = localStorage.getItem(CLIENT_KEY)
+    if (saved) return saved
+    const made = freshClientId()
+    localStorage.setItem(CLIENT_KEY, made)
+    return made
+  } catch {
+    return freshClientId()
+  }
+}
 
 /**
  * Endereço da página publicada, deduzido de VITE_SIGNALING_URL
