@@ -1,17 +1,23 @@
 :root {
-  --bg: #0a0b10;
-  --bg-soft: #0e1018;
-  --panel: #12141f;
-  --panel-2: #171a27;
-  --line: rgba(255, 255, 255, 0.08);
-  --line-strong: rgba(255, 255, 255, 0.14);
-  --text: #e9edf7;
-  --muted: #8a93aa;
+  /* Paleta tirada do mockup: preto puro, superfícies quase pretas, lavanda no botão
+     primário e violeta como acento. Nada de gradiente roxo/ciano na interface. */
+  --bg: #000000;
+  --surface: #0a0c0e;
+  --surface-2: #0d0d0d;
+  --dock: #101213;
+  --line: rgba(255, 255, 255, 0.06);
+  --line-strong: rgba(255, 255, 255, 0.12);
+  --text: #f5f5f7;
+  --muted: #8a8a93;
+  --primary: #f0ecfb;
+  --primary-text: #1b1526;
   --accent: #8b5cf6;
-  --accent-2: #22d3ee;
-  --live: #ff3b5c;
-  --green: #2ee6a8;
-  --radius: 14px;
+  --accent-soft: #c4b5fd;
+  --green: #4ade80;
+  --danger: #f87171;
+  --radius-sm: 12px;
+  --radius: 16px;
+  --radius-lg: 28px;
 }
 
 * {
@@ -35,7 +41,8 @@ body {
 }
 
 button,
-input {
+input,
+select {
   font: inherit;
   color: inherit;
 }
@@ -50,31 +57,22 @@ input {
   display: inline-flex;
   align-items: center;
   gap: 10px;
+  -webkit-app-region: no-drag;
 }
 
+/* A marca é o SVG de barras: sem fundo, herdando a cor do texto. */
 .logo-mark {
-  position: relative;
-  display: grid;
-  place-items: center;
-  width: 30px;
-  height: 30px;
-  border-radius: 10px;
-  background: linear-gradient(140deg, var(--accent), var(--accent-2));
-  box-shadow: 0 8px 22px rgba(139, 92, 246, 0.35);
-}
-
-.logo-mark span {
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: #0a0b10;
-  box-shadow: 0 0 0 4px rgba(10, 11, 16, 0.35);
+  width: 26px;
+  height: 26px;
+  flex: none;
+  color: var(--text);
 }
 
 .logo-text {
-  font-weight: 800;
-  letter-spacing: 0.22em;
-  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.24em;
+  font-size: 13px;
+  color: var(--text);
 }
 
 .button {
@@ -82,20 +80,21 @@ input {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  height: 40px;
-  padding: 0 18px;
-  border-radius: 11px;
+  height: 38px;
+  padding: 0 16px;
+  border-radius: 10px;
   border: 1px solid var(--line-strong);
-  background: var(--panel-2);
+  background: var(--surface-2);
   color: var(--text);
   font-weight: 600;
   cursor: pointer;
-  transition: transform 0.12s ease, background 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
+  white-space: nowrap;
+  transition: background 0.15s ease, border-color 0.15s ease, opacity 0.15s ease, transform 0.12s ease;
 }
 
 .button:hover {
-  background: #1d2130;
-  border-color: rgba(255, 255, 255, 0.22);
+  background: #16181a;
+  border-color: rgba(255, 255, 255, 0.2);
 }
 
 .button:active {
@@ -108,37 +107,29 @@ input {
 }
 
 .button.primary {
-  background: linear-gradient(140deg, #7c4dff, #a855f7 55%, #22d3ee 130%);
+  background: var(--primary);
   border-color: transparent;
-  color: #fff;
-  box-shadow: 0 10px 26px rgba(124, 77, 255, 0.35);
+  color: var(--primary-text);
 }
 
 .button.primary:hover {
-  filter: brightness(1.08);
-}
-
-.button.danger {
-  background: rgba(255, 59, 92, 0.12);
-  border-color: rgba(255, 59, 92, 0.45);
-  color: #ff809a;
-}
-
-.button.danger:hover {
-  background: rgba(255, 59, 92, 0.2);
+  background: #ffffff;
+  border-color: transparent;
 }
 
 .button.ghost {
   background: transparent;
   border-color: var(--line);
+  color: #cfcfd6;
 }
 
 .button.ghost:hover {
   background: rgba(255, 255, 255, 0.05);
+  border-color: var(--line-strong);
 }
 
 .button.large {
-  height: 48px;
+  height: 46px;
   font-size: 15px;
   width: 100%;
 }
@@ -150,24 +141,28 @@ input {
   border-radius: 9px;
 }
 
+.button svg {
+  flex: none;
+}
+
 input {
   width: 100%;
   height: 44px;
   padding: 0 14px;
   border-radius: 11px;
   border: 1px solid var(--line);
-  background: rgba(8, 9, 14, 0.6);
+  background: var(--surface);
   outline: none;
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
 input::placeholder {
-  color: #5d6478;
+  color: #55555c;
 }
 
 input:focus {
-  border-color: rgba(139, 92, 246, 0.65);
-  box-shadow: 0 0 0 3px rgba(139, 92, 246, 0.16);
+  border-color: rgba(196, 181, 253, 0.55);
+  box-shadow: 0 0 0 3px rgba(139, 92, 246, 0.14);
 }
 
 .muted {
@@ -175,21 +170,17 @@ input:focus {
 }
 
 .field-error {
-  color: #ff809a;
+  color: var(--danger);
   font-size: 12.5px;
   margin: 0;
 }
 
-.pad {
-  padding: 0 4px 4px;
-}
-
 .card {
-  background: linear-gradient(180deg, rgba(23, 26, 39, 0.95), rgba(16, 18, 27, 0.95));
+  background: var(--surface-2);
   border: 1px solid var(--line);
-  border-radius: 18px;
-  padding: 26px;
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+  border-radius: var(--radius);
+  padding: 24px;
+  box-shadow: 0 28px 70px rgba(0, 0, 0, 0.6);
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -218,39 +209,60 @@ input:focus {
   display: grid;
   place-items: center;
   overflow: auto;
-  padding: 40px 20px;
+  padding: 44px 20px;
 }
 
-.home-glow {
+/* Área de arrasto das telas sem topbar (início e entrada na sala). A janela do
+   desktop não tem barra de título, então sem esta faixa só era possível mover o
+   app depois de entrar numa sala. Fica sobre o padding do topo, longe dos campos. */
+.home-drag {
   position: fixed;
-  inset: -20% -10% auto -10%;
-  height: 70vh;
-  background:
-    radial-gradient(46% 60% at 24% 30%, rgba(124, 77, 255, 0.28), transparent 70%),
-    radial-gradient(38% 52% at 78% 18%, rgba(34, 211, 238, 0.16), transparent 72%);
-  filter: blur(10px);
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 40px;
+  -webkit-app-region: drag;
+  z-index: 5;
+}
+
+/* Fundo da tela inicial: preto com um brilho lavanda no alto e uma vinheta fraca.
+   Fica atrás de tudo e não recebe clique. */
+.home-bg {
+  position: fixed;
+  inset: 0;
   pointer-events: none;
+  background:
+    radial-gradient(46% 42% at 22% 8%, rgba(139, 92, 246, 0.18), transparent 70%),
+    radial-gradient(34% 34% at 84% 22%, rgba(196, 181, 253, 0.08), transparent 72%),
+    radial-gradient(80% 60% at 50% 120%, rgba(139, 92, 246, 0.08), transparent 70%),
+    #000000;
+}
+
+.home-bg::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(70% 50% at 50% 45%, transparent 40%, rgba(0, 0, 0, 0.72) 100%);
 }
 
 .home-inner {
   position: relative;
-  width: min(520px, 100%);
+  width: min(560px, 100%);
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
-  gap: 18px;
+  gap: 20px;
 }
 
 .home-title {
-  margin: 6px 0 0;
-  font-size: clamp(30px, 5vw, 44px);
+  margin: 14px 0 0;
+  font-size: clamp(32px, 5vw, 44px);
   line-height: 1.08;
-  letter-spacing: -0.02em;
-  font-weight: 800;
+  letter-spacing: -0.03em;
+  font-weight: 700;
 }
 
 .home-title span {
-  background: linear-gradient(100deg, #a78bfa, #22d3ee);
+  background: linear-gradient(92deg, #ffffff 10%, var(--accent-soft) 60%, #9b8bff 100%);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
@@ -258,14 +270,10 @@ input:focus {
 
 .home-subtitle {
   margin: 0;
+  max-width: 46ch;
   color: var(--muted);
   line-height: 1.6;
-  max-width: 44ch;
-}
-
-.home .card {
-  width: 100%;
-  margin-top: 6px;
+  font-size: 13.5px;
 }
 
 .field {
@@ -276,19 +284,20 @@ input:focus {
 
 .field > span {
   font-size: 12px;
-  text-transform: uppercase;
-  letter-spacing: 0.12em;
-  color: var(--muted);
   font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
 }
 
 .divider {
   position: relative;
-  text-align: center;
-  color: #5d6478;
-  font-size: 12px;
+  display: grid;
+  place-items: center;
+  font-size: 11px;
   text-transform: uppercase;
   letter-spacing: 0.14em;
+  color: #5b5b63;
 }
 
 .divider::before {
@@ -296,14 +305,13 @@ input:focus {
   position: absolute;
   left: 0;
   right: 0;
-  top: 50%;
   height: 1px;
   background: var(--line);
 }
 
 .divider span {
   position: relative;
-  background: #14161f;
+  background: var(--surface-2);
   padding: 0 10px;
 }
 
@@ -332,7 +340,7 @@ input:focus {
 .features li::before {
   content: '·';
   margin-right: 8px;
-  color: var(--accent-2);
+  color: var(--accent-soft);
 }
 
 .features strong {
@@ -341,6 +349,7 @@ input:focus {
 }
 
 .gate {
+  position: relative;
   width: min(420px, 92vw);
   margin: auto;
 }
@@ -351,96 +360,221 @@ input:focus {
   height: 100%;
   display: flex;
   flex-direction: column;
-  background: radial-gradient(120% 90% at 50% -30%, rgba(124, 77, 255, 0.14), transparent 60%), var(--bg);
+  background: var(--bg);
+}
+
+/* Modo imersivo: sem topbar, sem margem — só vídeo e dock. */
+.room.immersive .stage {
+  padding: 0;
 }
 
 .topbar {
+  -webkit-app-region: drag;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding: 12px 18px;
+  height: 56px;
+  padding: 0 10px 0 16px;
   border-bottom: 1px solid var(--line);
-  background: rgba(10, 11, 16, 0.7);
-  backdrop-filter: blur(12px);
+  background: var(--surface);
+  flex: none;
 }
 
 .topbar-left,
 .topbar-right {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
+  min-width: 0;
 }
 
 .topbar-right {
-  flex-wrap: wrap;
-  justify-content: flex-end;
+  -webkit-app-region: no-drag;
+}
+
+.topbar button,
+.topbar .room-pill {
+  -webkit-app-region: no-drag;
+}
+
+/* O código da sala é o botão de convite: clicar copia o link e avisa num toast. */
+.room-pill {
+  display: inline-flex;
+  align-items: center;
   gap: 8px;
-}
-
-/* Estado da sala no cabeçalho: a antiga barra de controles embaixo do vídeo
-   ocupava altura do palco. */
-.topbar-status {
-  display: inline-flex;
-  align-items: center;
-  gap: 9px;
-  font-size: 12.5px;
-  color: var(--muted);
-  white-space: nowrap;
-}
-
-.panel-toggle {
-  gap: 6px;
-}
-
-.panel-toggle svg {
-  flex: none;
-}
-
-.chip {
-  display: inline-flex;
-  align-items: center;
-  height: 26px;
-  padding: 0 10px;
-  border-radius: 8px;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 999px;
   border: 1px solid var(--line);
-  background: var(--panel);
-  font-size: 11.5px;
+  background: var(--surface-2);
+  color: var(--text);
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.room-pill:hover {
+  background: #15171a;
+  border-color: rgba(196, 181, 253, 0.4);
+}
+
+.room-pill-label {
+  font-size: 10.5px;
   font-weight: 700;
-  letter-spacing: 0.16em;
-  color: #b9c0d4;
+  letter-spacing: 0.18em;
+  color: var(--muted);
 }
 
-.layout {
-  flex: 1;
-  min-height: 0;
+.room-pill-code {
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: var(--accent-soft);
+}
+
+.window-controls {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: 4px;
+}
+
+.window-controls button {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 330px;
-  gap: 16px;
-  padding: 16px;
+  place-items: center;
+  width: 34px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #b6b6bd;
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease;
 }
 
-.layout.panel-closed {
-  grid-template-columns: minmax(0, 1fr);
+.window-controls button:hover {
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--text);
 }
+
+.window-controls .window-close:hover {
+  background: #e5484d;
+  color: #fff;
+}
+
+.window-controls svg {
+  width: 12px;
+  height: 12px;
+}
+
+/* Controles da janela na tela inicial: fixos no canto superior direito, centrados na
+   mesma faixa de 40px que serve para arrastar a janela. */
+.home-controls {
+  position: fixed;
+  top: 5px;
+  right: 8px;
+  z-index: 6;
+  -webkit-app-region: no-drag;
+}
+
+.home-controls button {
+  -webkit-app-region: no-drag;
+}
+
+/* ---------- stage ---------- */
 
 .stage {
   position: relative;
+  flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  min-width: 0;
+  padding: 14px;
+}
+
+.stage-grid {
+  flex: 1;
   min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+
+/* A partir de duas transmissões o palco se divide em duas colunas. */
+.stage-grid.multi {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: minmax(0, 1fr);
+}
+
+/* Com três transmissões, a terceira ocupa a linha de baixo inteira. */
+.stage-grid.multi:not(.focused) > :nth-child(3):last-child {
+  grid-column: span 2;
+}
+
+.stage-grid.multi .video-frame {
+  cursor: pointer;
+}
+
+/* No foco só existe um tile na árvore: ele ocupa o palco inteiro. */
+.stage-grid.focused {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* Tela de espera: sem transmissão, o palco mostra a mensagem e o dock segue embaixo. */
+.waiting {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  text-align: center;
+  padding: 40px;
+}
+
+.waiting h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.waiting p {
+  margin: 0;
+  max-width: 46ch;
+  color: var(--muted);
+  line-height: 1.6;
+}
+
+.waiting-pulse {
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  border: 1px solid rgba(196, 181, 253, 0.35);
+  box-shadow: 0 0 0 0 rgba(139, 92, 246, 0.35);
+  animation: waiting 3s ease-out infinite;
+}
+
+@keyframes waiting {
+  0% {
+    box-shadow: 0 0 0 0 rgba(139, 92, 246, 0.35);
+  }
+  70% {
+    box-shadow: 0 0 0 22px rgba(139, 92, 246, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(139, 92, 246, 0);
+  }
 }
 
 /* Avisos (erro de captura, áudio mudo, imagem parada) por cima do vídeo. */
 .stage-alerts {
   position: absolute;
-  left: 16px;
-  bottom: 16px;
-  z-index: 5;
-  width: min(560px, calc(100% - 32px));
-  max-height: calc(100% - 32px);
+  left: 26px;
+  bottom: 96px;
+  z-index: 6;
+  width: min(560px, calc(100% - 52px));
+  max-height: calc(100% - 130px);
   overflow: auto;
   display: flex;
   flex-direction: column;
@@ -451,136 +585,35 @@ input:focus {
 .stage-alert {
   margin: 0;
   padding: 10px 12px;
-  border-radius: 10px;
-  border: 1px solid rgba(255, 59, 92, 0.45);
-  background: rgba(12, 8, 14, 0.88);
+  border-radius: var(--radius-sm);
+  border: 1px solid rgba(248, 113, 113, 0.4);
+  background: rgba(12, 12, 14, 0.92);
   backdrop-filter: blur(10px);
-  color: #ff9bb0;
+  color: #fca5a5;
   font-size: 12.5px;
   line-height: 1.45;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
 }
 
-/* Palco com uma transmissão por tile. Com uma só, o quadro ocupa tudo como antes;
-   a partir de duas, os tiles se dividem em duas colunas. */
-.stage-grid {
-  flex: 1;
-  min-height: 0;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 12px;
-}
-
-.stage-grid.multi {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  grid-auto-rows: minmax(0, 1fr);
-}
-
-/* Com duas transmissões, uma linha só e altura inteira para cada uma (antes sobrava
-   uma segunda linha vazia). Com três, a terceira ocupa a linha de baixo inteira. */
-.stage-grid.multi:not(.focused) > :nth-child(3):last-child {
-  grid-column: span 2;
-}
-
-/* Modo foco: clicar num tile o traz para a coluna principal; as posições vêm inline,
-   então o <video> continua no mesmo lugar da árvore e não pisca. */
-.stage-grid.multi .video-frame {
-  cursor: pointer;
-}
-
-.video-frame.is-focused {
-  border-color: rgba(139, 92, 246, 0.55);
-}
-
-/* Secundária vira thumb: nome menor e sem os controles de som/tela cheia (o áudio
-   continua tocando; para usar os controles, clique nela e ela vira a principal). */
-.video-frame.is-secondary .tile-name {
-  height: 22px;
-  font-size: 10.5px;
-}
-
-.video-frame.is-secondary .stage-tools {
-  display: none;
-}
-
-/* Sair do foco: botão no topo-esquerdo, no mesmo estilo dos controles do hover. */
-.tile-back {
-  position: absolute;
-  top: 12px;
-  left: 12px;
-  z-index: 3;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 30px;
-  height: 26px;
-  padding: 0;
-  border-radius: 8px;
-  border: 1px solid var(--line);
-  background: rgba(10, 11, 16, 0.72);
-  color: #c8cee0;
-  backdrop-filter: blur(8px);
-  cursor: pointer;
-  opacity: 0;
-  transition: opacity 0.18s ease;
-}
-
-.video-frame:hover .tile-back,
-.tile-back:focus-visible {
-  opacity: 1;
-}
-
-/* O nome do tile principal abre espaço para o botão de voltar. */
-.video-frame.is-focused .tile-name {
-  left: 50px;
-  max-width: calc(100% - 74px);
-}
+/* ---------- tile ---------- */
 
 .video-frame {
   position: relative;
-  flex: 1;
   min-height: 0;
   border-radius: var(--radius);
   border: 1px solid var(--line);
-  background: #06070b;
+  background: #050506;
   overflow: hidden;
   display: grid;
   place-items: center;
 }
 
-.tile-name {
-  position: absolute;
-  top: 12px;
-  left: 12px;
-  max-width: calc(100% - 24px);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  display: inline-flex;
-  align-items: center;
-  height: 26px;
-  padding: 0 10px;
-  border-radius: 999px;
-  border: 1px solid var(--line);
-  background: rgba(10, 11, 16, 0.72);
-  font-size: 11.5px;
-  color: #c8cee0;
-  backdrop-filter: blur(8px);
-}
-
-.tile-name.live {
-  border-color: rgba(255, 59, 92, 0.5);
-  color: #ff809a;
-}
-
-.checkbox.lock-row {
-  padding: 10px 12px;
-  border-top: 1px solid var(--line);
-}
-
 .video-frame.is-live {
-  border-color: rgba(139, 92, 246, 0.35);
-  box-shadow: 0 0 0 1px rgba(139, 92, 246, 0.12), 0 26px 60px rgba(0, 0, 0, 0.5);
+  border-color: rgba(255, 255, 255, 0.09);
+}
+
+.video-frame.is-focused {
+  border-color: rgba(196, 181, 253, 0.4);
 }
 
 .video-frame video {
@@ -592,7 +625,6 @@ input:focus {
   background: #000;
 }
 
-/* Tela cheia no quadro inteiro: os controles próprios (som, medidor) continuam ali. */
 .video-frame:fullscreen {
   width: 100vw;
   height: 100vh;
@@ -605,86 +637,70 @@ input:focus {
   opacity: 1;
 }
 
-.empty-stage {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 10px;
-  text-align: center;
-  padding: 30px;
-}
-
-.empty-stage h2 {
-  margin: 0;
-  font-size: 17px;
-}
-
-.empty-stage p {
-  margin: 0;
-  color: var(--muted);
-  max-width: 42ch;
-  line-height: 1.55;
-}
-
-.pulse {
-  width: 72px;
-  height: 72px;
-  border-radius: 50%;
-  background: radial-gradient(circle at 50% 50%, rgba(139, 92, 246, 0.55), rgba(34, 211, 238, 0.12) 60%, transparent 72%);
-  box-shadow: 0 0 0 0 rgba(139, 92, 246, 0.5);
-  animation: pulse 2.6s ease-out infinite;
-}
-
-@keyframes pulse {
-  0% {
-    box-shadow: 0 0 0 0 rgba(139, 92, 246, 0.45);
-  }
-  70% {
-    box-shadow: 0 0 0 26px rgba(139, 92, 246, 0);
-  }
-  100% {
-    box-shadow: 0 0 0 0 rgba(139, 92, 246, 0);
-  }
-}
-
-.live-badge {
+.tile-name {
   position: absolute;
-  top: 12px;
-  left: 12px;
+  top: 14px;
+  left: 14px;
+  max-width: calc(100% - 28px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   display: inline-flex;
   align-items: center;
-  gap: 7px;
   height: 26px;
-  padding: 0 10px;
+  padding: 0 11px;
   border-radius: 999px;
-  background: rgba(10, 11, 16, 0.72);
-  border: 1px solid rgba(255, 59, 92, 0.5);
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.14em;
-  color: #ff809a;
+  border: 1px solid var(--line);
+  background: rgba(10, 12, 14, 0.78);
+  font-size: 11.5px;
+  color: #d3d3da;
   backdrop-filter: blur(8px);
 }
 
-.live-badge i {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--live);
-  box-shadow: 0 0 10px var(--live);
-  animation: blink 1.6s ease-in-out infinite;
+.tile-name.live {
+  color: #e7e2ff;
+  border-color: rgba(196, 181, 253, 0.35);
 }
 
-@keyframes blink {
-  50% {
-    opacity: 0.35;
-  }
+/* O nome do tile em foco abre espaço para o botão de voltar. */
+.video-frame.is-focused .tile-name {
+  left: 52px;
+  max-width: calc(100% - 76px);
 }
 
+/* Sair do foco: botão no topo-esquerdo, no mesmo estilo dos controles do hover. */
+.tile-back {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 26px;
+  padding: 0;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: rgba(10, 12, 14, 0.78);
+  color: #d3d3da;
+  backdrop-filter: blur(8px);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.18s ease;
+}
+
+.video-frame:hover .tile-back,
+.tile-back:focus-visible {
+  opacity: 1;
+}
+
+/* Controles do tile no topo-direito: não competem com o dock embaixo. */
 .stage-tools {
   position: absolute;
+  top: 12px;
   right: 12px;
-  bottom: 12px;
+  z-index: 3;
   display: flex;
   gap: 8px;
   opacity: 0;
@@ -695,24 +711,25 @@ input:focus {
   opacity: 1;
 }
 
+.stage-tools .button {
+  background: rgba(10, 12, 14, 0.78);
+  border-color: var(--line);
+  backdrop-filter: blur(8px);
+}
+
 .stage-hint {
   display: inline-flex;
   align-items: center;
   height: 28px;
   padding: 0 10px;
   border-radius: 999px;
-  border: 1px solid rgba(255, 59, 92, 0.4);
-  background: rgba(10, 11, 16, 0.75);
-  color: #ff809a;
-  font-size: 11px;
+  border: 1px solid var(--line);
+  background: rgba(10, 12, 14, 0.78);
+  color: var(--muted);
+  font-size: 10.5px;
   font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  backdrop-filter: blur(8px);
-}
-
-.stage-tools .button {
-  background: rgba(10, 11, 16, 0.75);
   backdrop-filter: blur(8px);
 }
 
@@ -725,8 +742,12 @@ input:focus {
   padding: 0 12px 0 4px;
   border-radius: 999px;
   border: 1px solid var(--line);
-  background: rgba(10, 11, 16, 0.75);
+  background: rgba(10, 12, 14, 0.78);
   backdrop-filter: blur(8px);
+}
+
+.volume.is-muted {
+  border-color: rgba(248, 113, 113, 0.35);
 }
 
 .volume-icon {
@@ -763,10 +784,10 @@ input:focus {
   border-radius: 999px;
   background: linear-gradient(
     to right,
-    #fff 0%,
-    #fff var(--fill, 100%),
-    rgba(255, 255, 255, 0.3) var(--fill, 100%),
-    rgba(255, 255, 255, 0.3) 100%
+    var(--accent-soft) 0%,
+    var(--accent-soft) var(--fill, 100%),
+    rgba(255, 255, 255, 0.22) var(--fill, 100%),
+    rgba(255, 255, 255, 0.22) 100%
   );
 }
 
@@ -784,13 +805,13 @@ input:focus {
 .volume-slider::-moz-range-track {
   height: 3px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.3);
+  background: rgba(255, 255, 255, 0.22);
 }
 
 .volume-slider::-moz-range-progress {
   height: 3px;
   border-radius: 999px;
-  background: #fff;
+  background: var(--accent-soft);
 }
 
 .volume-slider::-moz-range-thumb {
@@ -806,184 +827,377 @@ input:focus {
   box-shadow: none;
 }
 
-.status-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: #3a4050;
-}
+/* ---------- dock ---------- */
 
-.status-dot.on {
-  background: var(--green);
-  box-shadow: 0 0 10px rgba(46, 230, 168, 0.6);
-}
-
-/* ---------- sidebar ---------- */
-
-.sidebar {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  min-height: 0;
-}
-
-.panel {
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--panel);
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-}
-
-.panel.chat {
-  flex: 1;
-  min-height: 0;
-}
-
-.panel-head {
+/* Dock flutuante sobre o vídeo, no formato do mockup: cada pessoa é um cartão com
+   moldura própria dentro de uma barra arredondada, e as ações ficam em botões
+   quadrados separados à direita. */
+.dock {
+  position: absolute;
+  left: 50%;
+  bottom: 18px;
+  z-index: 8;
+  transform: translateX(-50%);
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  padding: 12px 14px;
-  font-size: 11.5px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.14em;
-  color: var(--muted);
-  border-bottom: 1px solid var(--line);
-}
-
-.panel-head .count {
-  display: inline-grid;
-  place-items: center;
-  min-width: 22px;
-  height: 20px;
-  padding: 0 6px;
-  border-radius: 7px;
-  background: var(--panel-2);
-  color: var(--text);
-  font-size: 11px;
-  letter-spacing: 0;
-}
-
-.people {
-  list-style: none;
-  margin: 0;
+  gap: 8px;
+  max-width: calc(100% - 36px);
   padding: 8px;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  max-height: 34vh;
-  overflow: auto;
+  border-radius: 26px;
+  border: 1px solid var(--line);
+  background: rgba(10, 12, 14, 0.94);
+  box-shadow: 0 22px 55px rgba(0, 0, 0, 0.6);
+  backdrop-filter: blur(18px);
 }
 
-.person {
+.dock.is-hidden {
+  display: none;
+}
+
+.dock-people {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.dock-person {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 7px 8px;
-  border-radius: 10px;
+  height: 58px;
+  padding: 0 16px 0 6px;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.02);
+  color: var(--text);
+  cursor: pointer;
+  text-align: left;
+  transition: background 0.15s ease, border-color 0.15s ease;
 }
 
-.person:hover {
-  background: rgba(255, 255, 255, 0.04);
+.dock-person:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.05);
+  border-color: rgba(255, 255, 255, 0.12);
 }
 
-.avatar {
+.dock-person:disabled {
+  cursor: default;
+  opacity: 0.7;
+}
+
+.dock-person.is-focused {
+  background: rgba(196, 181, 253, 0.1);
+  border-color: rgba(196, 181, 253, 0.45);
+}
+
+/* Avatar de iniciais com anel violeta, como no mockup. */
+.dock-avatar {
   display: grid;
   place-items: center;
-  width: 28px;
-  height: 28px;
-  border-radius: 9px;
-  background: linear-gradient(140deg, #2a2f45, #1b1f2e);
-  border: 1px solid var(--line);
-  font-size: 12px;
-  font-weight: 700;
-  color: #c8cee0;
+  width: 44px;
+  height: 44px;
   flex: none;
+  border-radius: 50%;
+  border: 1.5px solid rgba(196, 181, 253, 0.6);
+  background: #141318;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: #f2eefe;
 }
 
-.person-name {
-  flex: 1;
+.dock-person.is-focused .dock-avatar {
+  border-color: var(--accent-soft);
+  box-shadow: 0 0 0 3px rgba(139, 92, 246, 0.18);
+}
+
+.dock-text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
   min-width: 0;
+}
+
+.dock-name {
+  max-width: 132px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: 13px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
 }
 
-.tag {
-  font-size: 10px;
-  text-transform: uppercase;
+/* Selo do criador no lugar da linha de status: pílula violeta com um alvo pequeno. */
+.dock-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  align-self: flex-start;
+  height: 16px;
+  padding: 0 7px 0 5px;
+  border-radius: 999px;
+  background: rgba(139, 92, 246, 0.2);
+  color: #d9cbff;
+  font-size: 8.5px;
+  font-weight: 700;
   letter-spacing: 0.1em;
-  color: var(--muted);
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  padding: 2px 6px;
+  text-transform: uppercase;
+}
+
+.dock-badge svg {
   flex: none;
 }
 
-.tag.live {
-  color: #ff809a;
-  border-color: rgba(255, 59, 92, 0.45);
+.dock-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  color: #77777f;
 }
 
-.messages {
-  flex: 1;
-  min-height: 0;
-  overflow: auto;
-  padding: 12px;
+.dock-status.live {
+  color: var(--green);
+}
+
+.dock-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--green);
+  box-shadow: 0 0 7px rgba(74, 222, 128, 0.7);
+}
+
+.dock-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.dock-icon {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.02);
+  color: #cfcfd6;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.dock-icon:hover {
+  background: rgba(255, 255, 255, 0.05);
+  border-color: rgba(255, 255, 255, 0.12);
+  color: #fff;
+}
+
+/* Dock escondido: fica só a alça centralizada no rodapé. */
+.dock-handle {
+  position: absolute;
+  left: 50%;
+  bottom: 14px;
+  z-index: 8;
+  transform: translateX(-50%);
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 26px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: rgba(16, 18, 19, 0.9);
+  color: #c7c7ce;
+  cursor: pointer;
+  backdrop-filter: blur(14px);
+  opacity: 0.55;
+  transition: opacity 0.15s ease, background 0.15s ease;
+}
+
+.dock-handle:hover {
+  opacity: 1;
+  background: rgba(24, 26, 28, 0.95);
+}
+
+/* ---------- toast ---------- */
+
+.toast {
+  position: absolute;
+  top: 72px;
+  left: 50%;
+  z-index: 30;
+  transform: translateX(-50%);
+  max-width: min(560px, calc(100% - 32px));
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 6px;
+  padding: 10px 16px;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  background: rgba(16, 18, 19, 0.95);
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 600;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5);
+  backdrop-filter: blur(14px);
+  animation: toast-in 0.18s ease-out;
 }
 
-.system-message {
-  margin: 0;
+.toast code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 11.5px;
-  color: #5f677c;
-  text-align: center;
+  font-weight: 500;
+  color: var(--accent-soft);
+  overflow-wrap: anywhere;
+  user-select: all;
 }
 
-.message p {
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -6px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
+
+/* ---------- novidades ---------- */
+
+/* Fica no fluxo da tela inicial, abaixo das características: sem fundo, para não
+   competir com o cartão de criar/entrar na sala. */
+.changelog-button {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 12.5px;
+  cursor: pointer;
+  -webkit-app-region: no-drag;
+}
+
+.changelog-button:hover {
+  color: var(--text);
+}
+
+/* Ponto de "tem novidade": só some quando o painel é aberto. */
+.changelog-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 3px rgba(139, 92, 246, 0.18);
+}
+
+.changelog {
+  width: min(560px, 100%);
+  max-height: min(78vh, 640px);
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--radius);
+  border: 1px solid var(--line-strong);
+  background: var(--surface-2);
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.6);
+  overflow: hidden;
+}
+
+.changelog-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 18px 20px 14px;
+  border-bottom: 1px solid var(--line);
+}
+
+.changelog-head h2 {
+  margin: 0;
+  font-size: 15px;
+  letter-spacing: -0.01em;
+}
+
+.changelog-head p {
   margin: 3px 0 0;
-  line-height: 1.45;
-  font-size: 13px;
-  color: #d3d8e6;
-  word-break: break-word;
-}
-
-.message.self p {
-  color: #ebe6ff;
-}
-
-.message-meta {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-}
-
-.message-meta strong {
+  color: var(--muted);
   font-size: 12px;
-  color: #a99bff;
 }
 
-.message .message-meta time {
-  font-size: 10.5px;
-  color: #565d71;
+/* A lista rola dentro do painel: o histórico cresce, o modal não. */
+.changelog-list {
+  padding: 4px 20px 18px;
+  overflow-y: auto;
 }
 
-.chat-form {
-  display: flex;
-  gap: 8px;
-  padding: 10px;
+.release {
+  padding: 16px 0 12px;
+}
+
+.release + .release {
   border-top: 1px solid var(--line);
 }
 
-.chat-form input {
-  height: 36px;
-  border-radius: 9px;
+.release-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.release-version {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--accent-soft);
+}
+
+.release-date {
+  color: #5b5b63;
+  font-size: 11.5px;
+}
+
+.release-group {
+  margin-top: 12px;
+}
+
+.release-kind {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.release-kind.kind-novidade {
+  color: var(--accent-soft);
+}
+
+.release-kind.kind-correcao {
+  color: var(--green);
+}
+
+.release ul {
+  margin: 6px 0 0;
+  padding-left: 16px;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.release li::marker {
+  color: var(--accent);
 }
 
 /* ---------- overlays ---------- */
@@ -993,7 +1207,7 @@ input:focus {
   inset: 0;
   display: grid;
   place-items: center;
-  background: rgba(5, 6, 10, 0.76);
+  background: rgba(0, 0, 0, 0.78);
   backdrop-filter: blur(6px);
   z-index: 20;
   padding: 20px;
@@ -1012,15 +1226,15 @@ input:focus {
   flex-direction: column;
   gap: 8px;
   padding: 8px;
-  border-radius: 12px;
+  border-radius: var(--radius-sm);
   border: 1px solid var(--line);
-  background: var(--panel-2);
+  background: var(--surface);
   cursor: pointer;
   transition: border-color 0.15s ease, transform 0.12s ease;
 }
 
 .source:hover {
-  border-color: rgba(139, 92, 246, 0.6);
+  border-color: rgba(196, 181, 253, 0.5);
   transform: translateY(-1px);
 }
 
@@ -1030,10 +1244,10 @@ input:focus {
   aspect-ratio: 16 / 9;
   object-fit: cover;
   border-radius: 8px;
-  background: #0b0d14;
+  background: #0a0a0d;
   display: grid;
   place-items: center;
-  color: #565d71;
+  color: #55555c;
   font-size: 12px;
 }
 
@@ -1073,79 +1287,36 @@ input:focus {
   min-width: 0;
   padding: 9px 12px;
   border-radius: 10px;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  background: #0b0d14;
+  border: 1px solid var(--line);
+  background: var(--surface);
   color: var(--text);
   font-size: 13px;
 }
 
-.stats-list {
-  list-style: none;
-  margin: 0;
-  padding: 6px 12px 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.stat-row {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 10px;
-  font-size: 12px;
-  color: var(--muted);
-}
-
-.stat-row .stat-value {
-  color: var(--text);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-.invite {
-  margin: 0;
-  padding: 0 2px;
-  font-size: 12px;
-  color: var(--muted);
-}
-
-.invite code {
-  font-size: 12px;
-  color: var(--text);
-  word-break: break-all;
-}
-
-.invite-block {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 10px 12px;
-  border-top: 1px solid var(--line);
-}
-
-.invite-note {
-  padding: 10px 12px;
-  border-top: 1px solid var(--line);
-}
-
 @media (max-width: 760px) {
-  .layout {
-    grid-template-columns: 1fr;
-    overflow: auto;
+  .stage {
+    padding: 10px;
   }
 
-  .sidebar {
-    min-height: 360px;
+  .stage-grid.multi {
+    grid-template-columns: minmax(0, 1fr);
   }
 
-  .topbar-status {
-    display: none;
+  .stage-grid.multi:not(.focused) > :nth-child(3):last-child {
+    grid-column: auto;
   }
 
   /* Em janela pequena o palco não pode ficar mais alto que a tela, senão a parte
      de baixo do vídeo sai do campo de visão e parece que a transmissão está cortada. */
   .video-frame {
     min-height: min(280px, 42dvh);
+  }
+
+  .dock-name {
+    max-width: 84px;
+  }
+
+  .room-pill-label {
+    display: none;
   }
 }

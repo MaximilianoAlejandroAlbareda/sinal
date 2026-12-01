@@ -25,6 +25,17 @@ declare global {
       selectSource: (id: string, audio: boolean) => Promise<void>
       clearSource: () => Promise<void>
       lanInfo: () => Promise<{ port: number; addresses: string[] }>
+      /** Controles da janela sem moldura (a topbar faz o que a barra do Windows faria). */
+      minimizeWindow: () => Promise<void>
+      toggleMaximizeWindow: () => Promise<boolean>
+      closeWindow: () => Promise<void>
+      /**
+       * Modo imersivo: pede à janela para ir/vir de tela cheia. Não devolve o
+       * resultado — no Windows ele chega depois do pedido, pelo evento
+       * `onWindowState` (fullscreen).
+       */
+      setWindowFullscreen: (on: boolean) => Promise<void>
+      onWindowState: (callback: (state: { maximized: boolean; fullscreen: boolean }) => void) => () => void
       listAudioProcesses: () => Promise<AudioProcess[]>
       /**
        * Processo que entrega o áudio da janela capturada (desktop, Windows).

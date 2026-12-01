@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import WindowControls from '../components/WindowControls'
+import Changelog from '../components/Changelog'
 
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 
@@ -16,15 +18,28 @@ function extractCode(value: string) {
   return raw.slice(0, 8)
 }
 
+// Marca do app: barras de alturas diferentes, como uma onda de sinal, no lugar do
+// quadrado com ponto. Os pares são [x, altura] dentro de uma caixa de 28x28 e as
+// barras ficam centradas na vertical.
 export function Logo() {
+  const bars: [number, number][] = [
+    [1, 12],
+    [5, 17],
+    [9, 12],
+    [13, 5],
+    [17, 7],
+    [21, 14],
+    [25, 20],
+  ]
+
   return (
     <span className="logo">
-      <span className="logo-mark" aria-hidden="true">
-        <span />
-      </span>
-      <span className="logo-text">
-        SINAL
-      </span>
+      <svg className="logo-mark" viewBox="0 0 28 28" aria-hidden="true">
+        {bars.map(([x, height]) => (
+          <rect key={x} x={x} y={14 - height / 2} width={2} height={height} rx={1} fill="currentColor" />
+        ))}
+      </svg>
+      <span className="logo-text">SINAL</span>
     </span>
   )
 }
@@ -62,7 +77,11 @@ export default function Home() {
 
   return (
     <div className="home">
-      <div className="home-glow" aria-hidden="true" />
+      <div className="home-bg" aria-hidden="true" />
+      {/* No desktop a janela não tem barra de título: sem esta faixa a tela inicial
+          não teria onde ser agarrada — só dava para arrastar o app dentro da sala. */}
+      <div className="home-drag" aria-hidden="true" />
+      <WindowControls className="home-controls" />
       <div className="home-inner">
         <Logo />
 
@@ -72,8 +91,8 @@ export default function Home() {
           <span>Jogue junto.</span>
         </h1>
         <p className="home-subtitle">
-          Abra uma sala, mande o link e transmita seu jogo ou sua tela com chat ao vivo. Baixa latência,
-          áudio do sistema e até cinco pessoas assistindo.
+          Abra uma sala, mande o link e transmita seu jogo ou sua tela. Conexão direta entre vocês,
+          som do aplicativo e várias transmissões ao mesmo tempo.
         </p>
 
         <div className="card">
@@ -116,15 +135,17 @@ export default function Home() {
 
         <ul className="features">
           <li>
-            <strong>P2P</strong> direto entre os navegadores
+            <strong>P2P</strong> direto entre vocês
           </li>
           <li>
-            <strong>Áudio do sistema</strong> no app desktop
+            <strong>Som do aplicativo</strong> no app desktop
           </li>
           <li>
-            <strong>Chat</strong> e lista de quem está assistindo
+            <strong>Sem conta</strong>, só o código da sala
           </li>
         </ul>
+
+        <Changelog />
       </div>
     </div>
   )

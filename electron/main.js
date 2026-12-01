@@ -99,9 +99,11 @@ function createWindow() {
   const win = new BrowserWindow({
     width: 1280,
     height: 800,
-    minWidth: 940,
-    minHeight: 620,
-    backgroundColor: '#0a0b10',
+    minWidth: 880,
+    minHeight: 600,
+    // Sem moldura: a topbar do próprio app faz o arrasto e os botões da janela.
+    frame: false,
+    backgroundColor: '#000000',
     title: 'Sinal',
     autoHideMenuBar: true,
     webPreferences: {
@@ -261,6 +263,30 @@ app.whenReady().then(async () => {
 
   ipcMain.handle('app:lan', () => ({ port: activePort, addresses: lanAddresses() }))
 
+  // Janela sem moldura: os controles da topbar fazem o que a barra do Windows faria.
+  const windowOf = (event) => BrowserWindow.fromWebContents(event.sender)
+  ipcMain.handle('window:minimize', (event) => windowOf(event)?.minimize())
+  ipcMain.handle('window:toggle-maximize', (event) => {
+    const win = windowOf(event)
+    if (!win) return false
+    if (win.isMaximized()) win.unmaximize()
+    else win.maximize()
+    return win.isMaximized()
+  })
+  ipcMain.handle('window:close', (event) => windowOf(event)?.close())
+  // Modo imersivo do dock: a janela inteira em tela cheia, sem a moldura do app.
+  // No Windows a transição é assíncrona: isFullScreen() logo depois do pedido ainda
+  // responde o estado antigo, e devolver isso fazia a topbar desencontrar da janela.
+  // Por isso a resposta aqui é vazia — quem informa o resultado é o evento
+  // 'window:state' (enter/leave-full-screen), que o renderer já escuta.
+  ipcMain.handle('window:fullscreen', (event, on) => {
+    const win = windowOf(event)
+    if (!win) return
+    const target = Boolean(on)
+    if (win.isFullScreen() === target) return
+    win.setFullScreen(target)
+  })
+
   // Auto-update (Velopack). Falhas são reportadas ao renderer como null/erro e não
   // derrubam o app — a checagem é não-bloqueante e tolera ausência de rede.
   ipcMain.handle('velopack:get-version', () => {
@@ -302,7 +328,16 @@ app.whenReady().then(async () => {
   })
 
   Menu.setApplicationMenu(null)
-  createWindow()
+  const mainWindow = createWindow()
+  // A topbar precisa saber se a janela está maximizada para desenhar o ícone certo.
+  const sendWindowState = () => {
+    if (mainWindow.isDestroyed()) return
+    mainWindow.webContents.send('window:state', { maximized: mainWindow.isMaximized(), fullscreen: mainWindow.isFullScreen() })
+  }
+  mainWindow.on('maximize', sendWindowState)
+  mainWindow.on('unmaximize', sendWindowState)
+  mainWindow.on('enter-full-screen', sendWindowState)
+  mainWindow.on('leave-full-screen', sendWindowState)
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()

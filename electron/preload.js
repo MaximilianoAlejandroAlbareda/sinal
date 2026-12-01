@@ -15,6 +15,15 @@ contextBridge.exposeInMainWorld('sinal', {
   selectSource: (id, audio) => ipcRenderer.invoke('capture:select', { id, audio }),
   clearSource: () => ipcRenderer.invoke('capture:clear'),
   lanInfo: () => ipcRenderer.invoke('app:lan'),
+  minimizeWindow: () => ipcRenderer.invoke('window:minimize'),
+  toggleMaximizeWindow: () => ipcRenderer.invoke('window:toggle-maximize'),
+  closeWindow: () => ipcRenderer.invoke('window:close'),
+  setWindowFullscreen: (on) => ipcRenderer.invoke('window:fullscreen', on),
+  onWindowState: (callback) => {
+    const handler = (_event, state) => callback(state)
+    ipcRenderer.on('window:state', handler)
+    return () => ipcRenderer.removeListener('window:state', handler)
+  },
   listAudioProcesses: () => ipcRenderer.invoke('audio:list'),
   resolveAudioForSource: (sourceId) => ipcRenderer.invoke('audio:resolve', sourceId),
   startAudioCapture: (pid) => ipcRenderer.invoke('audio:start', pid),

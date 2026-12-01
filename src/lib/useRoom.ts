@@ -1,14 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Signaling, localClientId, signalingUrl, type Peer, type ServerMessage } from './signaling'
-
-export type ChatMessage = {
-  id: string
-  name: string
-  text: string
-  ts: number
-  self: boolean
-  system?: boolean
-}
+import { playJoin, playLeave } from './sounds'
 
 export type RoomState = 'connecting' | 'joined' | 'error' | 'closed'
 
@@ -109,7 +101,6 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
   // Ids de quem está no ar mas parou de mandar frame (captura morreu, tela cheia
   // exclusiva etc.): o tile some sem derrubar as outras transmissões.
   const [stalled, setStalled] = useState<string[]>([])
-  const [messages, setMessages] = useState<ChatMessage[]>([])
   const [localStream, setLocalStream] = useState<MediaStream | null>(null)
   const [stats, setStats] = useState<StreamStats>(EMPTY_STATS)
 
@@ -125,13 +116,6 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
 
   const send = useCallback((message: Record<string, unknown>) => {
     sigRef.current?.send(message)
-  }, [])
-
-  const logSystem = useCallback((text: string) => {
-    setMessages((prev) => [
-      ...prev,
-      { id: `sys-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, name: 'Sinal', text, ts: Date.now(), self: false, system: true },
-    ])
   }, [])
 
   const upsertPeer = useCallback((peer: Peer) => {
@@ -399,15 +383,6 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
     [publish],
   )
 
-  const sendChat = useCallback(
-    (text: string) => {
-      const clean = text.trim()
-      if (!clean) return
-      send({ type: 'chat', text: clean })
-    },
-    [send],
-  )
-
   // Cadeado: só o criador alterna, e o servidor é quem garante isso.
   const setLockedRoom = useCallback(
     (next: boolean) => {
@@ -436,11 +411,6 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
             peersRef.current = new Map(others.map((peer) => [peer.id, peer]))
             setPeers(others)
             setState('joined')
-            logSystem(
-              reconnected
-                ? `Reconectado à sala ${message.room.code}.`
-                : `Você entrou na sala ${message.room.code}.`,
-            )
 
             if (reconnected) {
               // Todo mundo chegou com id novo e as conexões antigas ainda estariam
@@ -466,8 +436,10 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
           }
 
           case 'peer-joined':
+            // Só avisa quem já estava na sala: a lista inicial chega em 'joined' e
+            // não passa por aqui, então entrar numa sala cheia não vira rajada de sons.
+            playJoin()
             upsertPeer(message.peer)
-            logSystem(`${message.peer.name} entrou na sala.`)
             if (localStreamRef.current) {
               void offerTo(message.peer.id)
               retune()
@@ -476,38 +448,24 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
 
           case 'peer-left': {
             const gone = peersRef.current.get(message.id)
+            // Só quem realmente estava na lista: 'peer-left' repetido ou de alguém
+            // que nunca entrou não deve soar.
+            if (gone) playLeave()
             peersRef.current.delete(message.id)
             setPeers([...peersRef.current.values()])
             closePc(connKey('in', message.id))
             closePc(connKey('out', message.id))
             setStreamFor(message.id, null)
             setStalled((prev) => prev.filter((id) => id !== message.id))
-            if (gone) logSystem(`${gone.name} saiu da sala.`)
             retune()
             break
           }
-
-          case 'chat':
-            setMessages((prev) => [
-              ...prev,
-              {
-                id: `m-${message.ts}-${message.from}`,
-                name: message.name,
-                text: message.text,
-                ts: message.ts,
-                self: message.from === selfIdRef.current,
-              },
-            ])
-            break
 
           case 'live': {
             if (message.from === selfIdRef.current) break
             const peer = peersRef.current.get(message.from)
             if (!peer || peer.live === message.live) break
             upsertPeer({ ...peer, live: message.live })
-            logSystem(
-              message.live ? `${peer.name} começou a transmitir.` : `${peer.name} parou de transmitir.`,
-            )
             if (!message.live) {
               closePc(connKey('in', message.from))
               setStreamFor(message.from, null)
@@ -520,17 +478,9 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
             setLocked(message.locked)
             setOwnerId(message.ownerId)
             ownerIdRef.current = message.ownerId
-            logSystem(
-              message.reason === 'owner-left'
-                ? 'Quem criou a sala saiu: o bloqueio de transmissão foi desligado.'
-                : message.locked
-                  ? 'Transmissão bloqueada: só quem criou a sala pode transmitir.'
-                  : 'Qualquer pessoa na sala pode transmitir agora.',
-            )
             break
 
           case 'notice':
-            logSystem(message.message)
             // A captura já tinha começado: desfaz para não ficar um preview local de
             // uma transmissão que o servidor não aceitou.
             if (message.code === 'publish-denied' || message.code === 'limit') unpublishRef.current()
@@ -709,14 +659,12 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
     peers,
     live,
     stalled,
-    messages,
     remoteStreams,
     localStream,
     stats,
     publish,
     unpublish,
     replaceCapture,
-    sendChat,
     setLocked: setLockedRoom,
   }
 }

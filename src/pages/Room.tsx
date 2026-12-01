@@ -61,6 +61,14 @@ function writeVolumes(volumes: Volumes) {
   }
 }
 
+// Iniciais do avatar do dock: até duas letras, como no mockup.
+function initials(name: string) {
+  const parts = name.trim().split(/\s+/).filter(Boolean)
+  if (parts.length === 0) return '?'
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase()
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase()
+}
+
 // De onde vem o som transmitido: um aplicativo específico (o do que está sendo
 // compartilhado), a saída toda do Windows, ou nada.
 type AudioMode = { kind: 'app'; pid: number } | { kind: 'system' } | { kind: 'none' }
@@ -86,7 +94,9 @@ export default function Room({ code, isOwner }: Props) {
   if (!name) {
     return (
       <div className="home">
-        <div className="home-glow" aria-hidden="true" />
+        <div className="home-bg" aria-hidden="true" />
+        {/* Mesma faixa de arrasto da tela inicial: aqui ainda não há topbar. */}
+        <div className="home-drag" aria-hidden="true" />
         <div className="card gate">
           <Logo />
           <h2>Entrando na sala {code}</h2>
@@ -131,32 +141,31 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
     error,
     peers,
     ownerId,
-    locked,
     stalled,
-    messages,
     remoteStreams,
     localStream,
     publish,
     unpublish,
     replaceCapture,
-    sendChat,
     selfId,
     selfClient,
     stats,
-    setLocked,
   } = useRoom(code, name, isOwner)
 
-  const [chatDraft, setChatDraft] = useState('')
   const [picker, setPicker] = useState<CaptureSource[] | null>(null)
   const [includeAudio, setIncludeAudio] = useState(true)
   const [frozen, setFrozen] = useState(false)
-  const [copied, setCopied] = useState(false)
   const [shareError, setShareError] = useState('')
-  // O painel lateral é opcional: com ele recolhido, a transmissão ocupa a janela toda.
-  const [panelOpen, setPanelOpen] = useState(() => localStorage.getItem('sinal:painel') !== '0')
-  // Qual transmissão está em foco no palco (null = grade). Não persiste: recarregar
-  // ou reconectar volta para a grade, como antes.
+  // Qual transmissão ocupa o palco (null = grade). Não persiste: recarregar ou
+  // reconectar volta para a grade, como antes.
   const [focusedId, setFocusedId] = useState<string | null>(null)
+  // O dock é sobreposto ao vídeo; a alça deixa escondê-lo para ver a imagem inteira.
+  const [dockHidden, setDockHidden] = useState(false)
+  // Modo imersivo: a janela toda em tela cheia, só vídeo e dock. No desktop quem
+  // comanda é a janela do Electron; no navegador, a Fullscreen API.
+  const [immersive, setImmersive] = useState(false)
+  const [maximized, setMaximized] = useState(false)
+  const [toast, setToast] = useState<{ title: string; link?: string } | null>(null)
   // Volume por transmissão: vive aqui para sobreviver ao remount do tile.
   const [volumes, setVolumes] = useState<Volumes>(readVolumes)
   const [lan, setLan] = useState<{ host: string; port: number } | null>(null)
@@ -167,9 +176,13 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
   const audioChainRef = useRef<AudioChain | null>(null)
   const processAudioRef = useRef<ProcessAudio | null>(null)
   const audioModeRef = useRef<AudioMode>({ kind: 'none' })
+  const toastTimer = useRef(0)
+  // Tela cheia da janela pedida e ainda não confirmada. Enquanto a janela não avisa,
+  // o clique seguinte parte do pedido — e não do estado antigo —, senão dois cliques
+  // seguidos pediriam a mesma coisa e a janela ficaria do lado errado.
+  const fsPending = useRef<boolean | null>(null)
 
   const videoRef = useRef<HTMLVideoElement>(null)
-  const chatEndRef = useRef<HTMLDivElement>(null)
   const sourceIdRef = useRef<string | null>(null)
   const sourceNameRef = useRef('')
   const geometryRef = useRef('')
@@ -195,42 +208,72 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
     if (!remote || !remote.getVideoTracks().some((track) => track.readyState === 'live')) continue
     tiles.push({ id: peer.id, stream: remote, name: peer.name, client: peer.client ?? peer.name, self: false })
   }
-  const liveCount = (localStream ? 1 : 0) + peers.filter((peer) => peer.live).length
-  const onAir = liveCount > 0
 
-  // Modo foco: a transmissão clicada ocupa a coluna da esquerda e as outras viram
-  // thumbs na direita. Só a posição na grade muda — o <video> não é remontado, então
-  // a imagem não pisca nem renegocia. `focused` deriva de `tiles`: se o tile sair,
-  // parar de transmitir ou ficar stalled, o palco volta ao grid no mesmo render.
+  // Modo foco: uma transmissão ocupa o palco inteiro e as demais somem (e emudecem,
+  // porque o <video> delas sai da árvore). `focused` deriva de `tiles`: se o tile
+  // sair, a pessoa parar de transmitir ou ficar stalled, o palco volta à grade no
+  // mesmo render.
   const focused = focusedId && tiles.some((tile) => tile.id === focusedId) ? focusedId : null
   const focusMode = focused !== null && tiles.length > 1
-  const secondaries = tiles.filter((tile) => tile.id !== focused)
+  const visibleTiles = focusMode ? tiles.filter((tile) => tile.id === focused) : tiles
 
-  // O layout já cai para o grid sozinho, mas o estado precisa ser limpo: sem isso o
+  // O layout já cai para a grade sozinho, mas o estado precisa ser limpo: sem isso o
   // foco voltaria sozinho se aquele mesmo tile reaparecesse na sala.
   useEffect(() => {
     if (!focusedId) return
     if (tiles.length < 2 || !tiles.some((tile) => tile.id === focusedId)) setFocusedId(null)
   }, [focusedId, tiles])
 
-  // Esc sai do foco — menos em tela cheia, onde o navegador já usa o Esc para sair
-  // dela, e menos digitando no chat ou mexendo no volume.
+  // Esc sai do foco e também do modo imersivo quando não há tela cheia nativa para
+  // o navegador fechar (é o caso do layout imersivo que assumimos no lugar dela).
+  // Com tela cheia nativa, o Esc é dela e o evento de estado sincroniza o layout.
   useEffect(() => {
-    if (!focused) return
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return
-      if (document.fullscreenElement) return
-      const target = event.target as HTMLElement | null
-      if (target?.closest('input, textarea, select, [contenteditable="true"]')) return
+      // O alvo de um teclado é sempre um elemento, mas o handler não deve quebrar se
+      // o evento vier de outro lugar (window, por exemplo).
+      const target = event.target
+      if (target instanceof HTMLElement && target.closest('input, textarea, select, [contenteditable="true"]')) return
       setFocusedId(null)
+      // Tela cheia de um elemento (o botão "Tela cheia" do vídeo): o navegador cuida
+      // do Esc sozinho.
+      if (document.fullscreenElement) return
+      // Na janela do desktop, o Esc não desfaz o setFullScreen por conta própria —
+      // sem isto a janela ficava em tela cheia com a topbar de volta. Quem devolve a
+      // topbar é o evento 'window:state', quando a janela realmente sair da tela cheia.
+      if (window.sinal?.setWindowFullscreen) {
+        fsPending.current = false
+        void window.sinal.setWindowFullscreen(false).catch(() => {
+          fsPending.current = null
+        })
+        return
+      }
+      setImmersive((current) => (current ? false : current))
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [focused])
+  }, [])
 
+  // A topbar precisa saber o estado da janela (maximizada/tela cheia) para desenhar
+  // o ícone certo e esconder o cromo no modo imersivo.
   useEffect(() => {
-    chatEndRef.current?.scrollIntoView({ block: 'end' })
-  }, [messages])
+    if (window.sinal?.onWindowState) {
+      return window.sinal.onWindowState((next) => {
+        setMaximized(next.maximized)
+        // A janela confirmou o estado real: o modo imersivo sai daqui, nunca do
+        // retorno do pedido.
+        setImmersive(next.fullscreen)
+        fsPending.current = null
+      })
+    }
+    // A tela cheia de um tile é outra coisa: só sincroniza quando é a da janela.
+    const onChange = () => {
+      if (document.fullscreenElement === document.documentElement) setImmersive(true)
+      else if (!document.fullscreenElement) setImmersive(false)
+    }
+    document.addEventListener('fullscreenchange', onChange)
+    return () => document.removeEventListener('fullscreenchange', onChange)
+  }, [])
 
   // A lista de janelas do Windows muda com o seletor aberto: janela minimizada sai
   // da lista e só volta quando é restaurada/repintada. Atualiza sozinha para o
@@ -369,6 +412,29 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
     ? `${publicUrl}/#/sala/${code}`
     : (lanLink ?? `${location.origin}${location.pathname}#/sala/${code}`)
 
+  // Lista do dock: você e todo mundo na sala, com o selo de quem transmite.
+  const members = [
+    {
+      key: 'self',
+      name,
+      tileId: localStream ? 'self' : null,
+      live: sharing,
+      owner: youAreOwner,
+      self: true,
+    },
+    ...peers.map((peer) => {
+      const live = peer.live && tiles.some((tile) => tile.id === peer.id)
+      return {
+        key: peer.id,
+        name: peer.name,
+        tileId: live ? peer.id : null,
+        live,
+        owner: peer.id === ownerId,
+        self: false,
+      }
+    }),
+  ]
+
   // O volume muda no botão de mudo e no slider: os dois passam por aqui, que é o
   // único lugar que grava. A chave é o client de quem transmite.
   function changeVolume(key: string, volume: number, last: number) {
@@ -379,20 +445,92 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
     })
   }
 
-  function togglePanel() {
-    setPanelOpen((current) => {
-      localStorage.setItem('sinal:painel', current ? '0' : '1')
-      return !current
-    })
+  // Aviso passageiro no topo. O do link fica mais tempo e mostra o endereço quando o
+  // clipboard é negado, para ainda dar para copiar na mão.
+  function showToast(title: string, link?: string, ms = 2200) {
+    window.clearTimeout(toastTimer.current)
+    setToast({ title, link })
+    toastTimer.current = window.setTimeout(() => setToast(null), ms)
   }
 
   async function copyLink() {
     try {
       await navigator.clipboard.writeText(viewerLink)
-      setCopied(true)
-      window.setTimeout(() => setCopied(false), 1800)
+      showToast('Link da sala copiado!')
     } catch {
-      setShareError(viewerLink)
+      showToast('Copie o link abaixo:', viewerLink, 8000)
+    }
+  }
+
+  // Modo imersivo: no desktop a janela do Electron vai para tela cheia de verdade. No
+  // navegador tentamos a Fullscreen API, mas ela pode ser recusada (painel embutido,
+  // permissão negada, iframe sem allowfullscreen). Nesse caso o layout imersivo entra
+  // mesmo assim — some a topbar e o palco ocupa a janela — e o toast avisa que foi só
+  // o layout, para não parecer que o botão não fez nada.
+  async function toggleImmersive() {
+    if (window.sinal?.setWindowFullscreen) {
+      // Desktop: só pede. O layout imersivo (topbar some, dock fica) entra quando a
+      // janela avisa que entrou em tela cheia — o retorno do pedido chega antes da
+      // transição no Windows e deixava a topbar desencontrada da janela.
+      const next = !(fsPending.current ?? immersive)
+      fsPending.current = next
+      try {
+        await window.sinal.setWindowFullscreen(next)
+      } catch {
+        fsPending.current = null
+        showToast('Não foi possível alternar a tela cheia da janela.')
+      }
+      return
+    }
+
+    const next = !immersive
+
+    if (!next) {
+      try {
+        if (document.fullscreenElement) await document.exitFullscreen()
+      } catch {
+        // a janela já pode ter saído da tela cheia por conta própria
+      }
+      setImmersive(false)
+      return
+    }
+
+    // O layout não depende de permissão nenhuma: ele entra na hora, antes de pedir a
+    // tela cheia. Assim o botão nunca fica sem resposta.
+    setImmersive(true)
+
+    // A promessa do requestFullscreen pode ser recusada — e em navegador embutido ela
+    // às vezes nem resolve. O prazo evita ficar esperando para sempre.
+    let native = false
+    try {
+      const attempt = document.documentElement.requestFullscreen()
+      attempt.catch(() => {})
+      const timeout = new Promise<never>((_, reject) => {
+        window.setTimeout(() => reject(new Error('sem tela cheia')), 1500)
+      })
+      await Promise.race([attempt, timeout])
+      native = document.fullscreenElement === document.documentElement
+    } catch {
+      native = false
+    }
+
+    // Sem a tela cheia do navegador o layout imersivo continua valendo: o aviso é para
+    // a janela não parecer quebrada, e não para desfazer o que já funcionou.
+    if (!native) {
+      showToast(
+        'Este navegador não liberou a tela cheia — o vídeo e o dock ocupam a janela. Esc volta.',
+        undefined,
+        4200,
+      )
+    }
+  }
+
+  async function toggleMaximize() {
+    if (!window.sinal) return
+    try {
+      setMaximized(Boolean(await window.sinal.toggleMaximizeWindow()))
+    } catch {
+      // sem a ponte com a janela, a topbar só não muda o ícone
     }
   }
 
@@ -677,280 +815,245 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
       }
       audioChainRef.current?.dispose()
       audioChainRef.current = null
+      window.clearTimeout(toastTimer.current)
     },
     [],
   )
 
   const overlays = state === 'error' || state === 'closed'
+  const liveCount = tiles.length
 
   return (
-    <div className="room">
-      <header className="topbar">
-        <div className="topbar-left">
-          <Logo />
-          <span className="chip room-chip">SALA {code}</span>
-          <span className="topbar-status">
-            <span className={`status-dot${onAir ? ' on' : ''}`} aria-hidden="true" />
-            {onAir ? 'Ao vivo' : 'Ninguém transmitindo'} · {peers.length + (selfId ? 1 : 0)} na sala
-          </span>
-        </div>
-
-        <div className="topbar-right">
-          {sharing ? (
-            <button className="button danger small" onClick={stopSharing}>
-              Encerrar transmissão
-            </button>
-          ) : (
+    <div className={`room${immersive ? ' immersive' : ''}`}>
+      {!immersive && (
+        <header className="topbar">
+          <div className="topbar-left">
+            <Logo />
             <button
-              className="button primary small"
-              onClick={startSharing}
-              disabled={locked && !youAreOwner}
-              title={locked && !youAreOwner ? 'Só quem criou a sala pode transmitir.' : undefined}
+              type="button"
+              className="room-pill"
+              onClick={copyLink}
+              title="Copiar o link da sala"
+              aria-label={`Copiar o link da sala ${code}`}
             >
-              Transmitir minha tela
+              <span className="room-pill-label">SALA</span>
+              <span className="room-pill-code">{code}</span>
             </button>
-          )}
-          <button className="button ghost small" onClick={copyLink}>
-            {copied ? 'Link copiado' : 'Copiar link'}
-          </button>
-          <button className="button ghost small" onClick={leaveRoom}>
-            Sair
-          </button>
-          <button
-            className="button ghost small panel-toggle"
-            onClick={togglePanel}
-            aria-expanded={panelOpen}
-            title={panelOpen ? 'Recolher o painel lateral' : 'Mostrar o painel lateral'}
-          >
-            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
-              <path
-                d={panelOpen ? 'M9 6l6 6-6 6' : 'M15 6l-6 6 6 6'}
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.8"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
-            {panelOpen ? 'Recolher painel' : 'Mostrar painel'}
-          </button>
-        </div>
-      </header>
+          </div>
 
-      <div className={`layout${panelOpen ? '' : ' panel-closed'}`}>
-        <main className="stage">
-          <div
-            className={`stage-grid${tiles.length > 1 ? ' multi' : ''}${focusMode ? ' focused' : ''}`}
-            style={
-              focusMode
-                ? {
-                    gridTemplateColumns: 'minmax(0, 1fr) clamp(160px, 22%, 320px)',
-                    gridTemplateRows: `repeat(${secondaries.length}, minmax(0, 1fr))`,
-                  }
-                : undefined
-            }
-          >
-            {tiles.map((tile) => {
-              const isFocused = tile.id === focused
-              const saved = volumes[tile.client]
-              return (
-                <StageTile
-                  key={tile.id}
-                  stream={tile.stream}
-                  name={tile.name}
-                  self={tile.self}
-                  volume={saved?.volume ?? 1}
-                  lastVolume={saved?.last ?? 1}
-                  onVolumeChange={(volume, last) => changeVolume(tile.client, volume, last)}
-                  videoRef={tile.self ? videoRef : undefined}
-                  focused={focusMode && isFocused}
-                  secondary={focusMode && !isFocused}
-                  focusable={tiles.length > 1}
-                  onFocus={() => setFocusedId(tile.id)}
-                  onExitFocus={() => setFocusedId(null)}
-                  style={
-                    focusMode
-                      ? isFocused
-                        ? { gridColumn: 1, gridRow: `1 / span ${secondaries.length}` }
-                        : {
-                            gridColumn: 2,
-                            gridRow: `${secondaries.findIndex((item) => item.id === tile.id) + 1}`,
-                          }
-                      : undefined
-                  }
-                />
-              )
-            })}
+          <div className="topbar-right">
+            {sharing ? (
+              <button className="button primary small" onClick={stopSharing}>
+                <StopIcon />
+                Encerrar transmissão
+              </button>
+            ) : (
+              <button className="button primary small" onClick={startSharing}>
+                <ScreenIcon />
+                Transmitir minha tela
+              </button>
+            )}
+            <button className="button ghost small" onClick={leaveRoom}>
+              Sair
+            </button>
 
-            {tiles.length === 0 && (
-              <div className="video-frame">
-                <div className="empty-stage">
-                  <div className="pulse" aria-hidden="true" />
-                  <h2>{liveCount > 0 ? 'Conectando ao vídeo...' : youAreOwner ? 'Sua sala está pronta' : 'Aguardando transmissão'}</h2>
-                  <p>
-                    {liveCount > 0
-                      ? 'A imagem de quem está transmitindo está a caminho.'
-                      : youAreOwner
-                        ? 'Mande o link para os amigos e clique em "Transmitir minha tela" para começar. Qualquer pessoa da sala também pode transmitir.'
-                        : 'Quando alguém começar a transmitir, a tela aparece aqui. Você também pode começar quando ninguém estiver transmitindo.'}
-                  </p>
-                </div>
+            {window.sinal?.isDesktop && (
+              <div className="window-controls">
+                <button type="button" onClick={() => void window.sinal?.minimizeWindow()} aria-label="Minimizar">
+                  <svg viewBox="0 0 12 12" aria-hidden="true">
+                    <path d="M3 6h6" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
+                  </svg>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void toggleMaximize()}
+                  aria-label={maximized ? 'Restaurar' : 'Maximizar'}
+                >
+                  <svg viewBox="0 0 12 12" aria-hidden="true">
+                    {maximized ? (
+                      <path
+                        d="M3.4 4.6h4v4h-4zM4.6 3.4h4v4"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="1.1"
+                      />
+                    ) : (
+                      <rect x="3" y="3" width="6" height="6" fill="none" stroke="currentColor" strokeWidth="1.1" />
+                    )}
+                  </svg>
+                </button>
+                <button
+                  type="button"
+                  className="window-close"
+                  onClick={() => void window.sinal?.closeWindow()}
+                  aria-label="Fechar"
+                >
+                  <svg viewBox="0 0 12 12" aria-hidden="true">
+                    <path
+                      d="M3.4 3.4l5.2 5.2M8.6 3.4L3.4 8.6"
+                      stroke="currentColor"
+                      strokeWidth="1.2"
+                      strokeLinecap="round"
+                    />
+                  </svg>
+                </button>
               </div>
             )}
           </div>
+        </header>
+      )}
 
-          {/* Avisos flutuam sobre a imagem: não roubam altura do palco. */}
-          {(shareError || (sharing && (audioWarning || frozen))) && (
-            <div className="stage-alerts">
-              {shareError && <p className="stage-alert">{shareError}</p>}
-              {sharing && audioWarning && <p className="stage-alert">{audioWarning}</p>}
-              {sharing && frozen && (
-                <p className="stage-alert">
-                  Quem está assistindo parou de receber imagem. Se o jogo está em{' '}
-                  <strong>tela cheia exclusiva</strong>, o Windows não entrega essa imagem para a captura de
-                  janela (só o modo <strong>janela sem bordas</strong> é capturável). Coloque o jogo nesse modo e
-                  a imagem volta sozinha; se não voltar, encerre e transmita de novo.
-                </p>
-              )}
+      <main className="stage">
+        <div className={`stage-grid${tiles.length > 1 ? ' multi' : ''}${focusMode ? ' focused' : ''}`}>
+          {visibleTiles.map((tile) => {
+            const isFocused = tile.id === focused
+            const saved = volumes[tile.client]
+            return (
+              <StageTile
+                key={tile.id}
+                stream={tile.stream}
+                name={tile.name}
+                self={tile.self}
+                volume={saved?.volume ?? 1}
+                lastVolume={saved?.last ?? 1}
+                onVolumeChange={(volume, last) => changeVolume(tile.client, volume, last)}
+                onToggleFocus={() => setFocusedId(isFocused ? null : tile.id)}
+                videoRef={tile.self ? videoRef : undefined}
+                focused={focusMode && isFocused}
+                focusable={tiles.length > 1}
+              />
+            )
+          })}
+
+          {tiles.length === 0 && (
+            <div className="waiting">
+              <div className="waiting-pulse" aria-hidden="true" />
+              <h2>{liveCount > 0 ? 'Conectando ao vídeo…' : youAreOwner ? 'Sua sala está pronta' : 'Aguardando transmissão'}</h2>
+              <p>
+                {liveCount > 0
+                  ? 'A imagem de quem está transmitindo está a caminho.'
+                  : youAreOwner
+                    ? 'Toque no código da sala para copiar o link e mandar para os amigos. Quando alguém transmitir, a tela aparece aqui.'
+                    : 'Quando alguém começar a transmitir, a tela aparece aqui. Você também pode começar quando ninguém estiver no ar.'}
+              </p>
             </div>
           )}
-        </main>
+        </div>
 
-        {panelOpen && (
-        <aside className="sidebar">
-          <section className="panel">
-            <header className="panel-head">
-              <span>Na sala</span>
-              <span className="count">{peers.length + (selfId ? 1 : 0)}</span>
-            </header>
-            <ul className="people">
-              <Person
-                name={`${name} (você)`}
-                live={sharing}
-                tag={sharing ? 'transmitindo' : youAreOwner ? 'criador' : 'você'}
-              />
-              {peers.map((peer) => (
-                <Person
-                  key={peer.id}
-                  name={peer.name}
-                  live={peer.live}
-                  tag={peer.live ? 'transmitindo' : 'espectador'}
-                />
-              ))}
-            </ul>
-
-            {youAreOwner && (
-              <label className="checkbox lock-row">
-                <input type="checkbox" checked={locked} onChange={(event) => setLocked(event.target.checked)} />
-                <span>Só quem criou a sala pode transmitir</span>
-              </label>
-            )}
-
-            {locked && !youAreOwner && (
-              <p className="invite invite-note">
-                O criador bloqueou a transmissão: só ele pode transmitir. Você continua assistindo normalmente.
+        {/* Avisos flutuam sobre a imagem: não roubam altura do palco. */}
+        {(shareError || (sharing && (audioWarning || frozen))) && (
+          <div className="stage-alerts">
+            {shareError && <p className="stage-alert">{shareError}</p>}
+            {sharing && audioWarning && <p className="stage-alert">{audioWarning}</p>}
+            {sharing && frozen && (
+              <p className="stage-alert">
+                Quem está assistindo parou de receber imagem. Se o jogo está em{' '}
+                <strong>tela cheia exclusiva</strong>, o Windows não entrega essa imagem para a captura de
+                janela (só o modo <strong>janela sem bordas</strong> é capturável). Coloque o jogo nesse modo e
+                a imagem volta sozinha; se não voltar, encerre e transmita de novo.
               </p>
             )}
-
-            {youAreOwner && (publicUrl || lanLink) && (
-              <div className="invite-block">
-                <p className="invite">
-                  {publicUrl ? 'Link para convidados' : 'Na mesma rede'}: <code>{viewerLink}</code>
-                </p>
-                {publicUrl && lanLink && (
-                  <p className="invite">
-                    Na mesma rede: <code>{lanLink}</code>
-                  </p>
-                )}
-              </div>
-            )}
-          </section>
-
-          {sharing && (
-            <section className="panel">
-              <header className="panel-head">
-                <span>Transmissão</span>
-                <span className="count">{formatRate(stats.outKbps)}</span>
-              </header>
-              <ul className="stats-list">
-                {stats.capture && (
-                  <li className="stat-row">
-                    <span>Captura</span>
-                    <span className="stat-value">
-                      {stats.capture.width}×{stats.capture.height} · {stats.capture.fps} fps
-                    </span>
-                  </li>
-                )}
-                {stats.peers.length === 0 && (
-                  <li className="stat-row">Aguardando espectador conectar…</li>
-                )}
-                {stats.peers.map((row) => (
-                  <li key={row.id} className="stat-row">
-                    <span>{peers.find((peer) => peer.id === row.id)?.name ?? 'Espectador'}</span>
-                    <span className="stat-value">
-                      {row.width}×{row.height} · {row.fps} fps · {formatRate(row.kbps)}
-                      {row.rtt !== null ? ` · ${row.rtt} ms` : ''}
-                      {row.limiter === 'cpu'
-                        ? ' · CPU no limite'
-                        : row.limiter === 'bandwidth'
-                          ? ' · rede no limite'
-                          : ''}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
-
-          <section className="panel chat">
-            <header className="panel-head">
-              <span>Chat</span>
-            </header>
-            <div className="messages">
-              {messages.map((message) => {
-                return message.system ? (
-                  <p key={message.id} className="system-message">
-                    {message.text}
-                  </p>
-                ) : (
-                  <div key={message.id} className={`message${message.self ? ' self' : ''}`}>
-                    <div className="message-meta">
-                      <strong>{message.self ? 'Você' : message.name}</strong>
-                      <time>
-                        {new Date(message.ts).toLocaleTimeString('pt-BR', {
-                          hour: '2-digit',
-                          minute: '2-digit',
-                        })}
-                      </time>
-                    </div>
-                    <p>{message.text}</p>
-                  </div>
-                )
-              })}
-              <div ref={chatEndRef} />
-            </div>
-            <form
-              className="chat-form"
-              onSubmit={(event) => {
-                event.preventDefault()
-                sendChat(chatDraft)
-                setChatDraft('')
-              }}
-            >
-              <input
-                value={chatDraft}
-                onChange={(event) => setChatDraft(event.target.value)}
-                placeholder="Mandar mensagem"
-                maxLength={800}
-              />
-              <button className="button primary small" type="submit" disabled={!chatDraft.trim()}>
-                Enviar
-              </button>
-            </form>
-          </section>
-        </aside>
+          </div>
         )}
-      </div>
+      </main>
+
+      <footer className={`dock${dockHidden ? ' is-hidden' : ''}`}>
+        <ul className="dock-people">
+          {members.map((member) => {
+            const active = member.tileId !== null && member.tileId === focused
+            return (
+              <li key={member.key}>
+                <button
+                  type="button"
+                  className={`dock-person${member.live ? ' is-live' : ''}${active ? ' is-focused' : ''}`}
+                  onClick={() => member.tileId && setFocusedId(active ? null : member.tileId)}
+                  disabled={!member.tileId}
+                  aria-pressed={active}
+                  title={
+                    member.tileId
+                      ? active
+                        ? 'Voltar à grade'
+                        : `Focar a transmissão de ${member.name}`
+                      : `${member.name} não está transmitindo`
+                  }
+                >
+                  <span className="dock-avatar" aria-hidden="true">
+                    {initials(member.name)}
+                  </span>
+                  <span className="dock-text">
+                    <span className="dock-name">{member.name}</span>
+                    {/* Como no mockup: o criador leva o selo violeta; quem transmite, a
+                        bolinha verde com "transmitindo"; os demais ficam "espectador". */}
+                    {member.owner ? (
+                      <span className="dock-badge">
+                        <svg viewBox="0 0 10 10" width="8" height="8" aria-hidden="true">
+                          <circle cx="5" cy="5" r="3.5" fill="none" stroke="currentColor" strokeWidth="1.2" />
+                          <circle cx="5" cy="5" r="1" fill="currentColor" />
+                        </svg>
+                        Criador
+                      </span>
+                    ) : (
+                      <span className={`dock-status${member.live ? ' live' : ''}`}>
+                        {member.live && <span className="dock-dot" aria-hidden="true" />}
+                        {member.live ? 'transmitindo' : 'espectador'}
+                      </span>
+                    )}
+                  </span>
+                </button>
+              </li>
+            )
+          })}
+        </ul>
+
+        <div className="dock-actions">
+          <button
+            type="button"
+            className="dock-icon"
+            onClick={() => setDockHidden(true)}
+            title="Ocultar participantes"
+            aria-label="Ocultar participantes"
+          >
+            <EyeIcon />
+          </button>
+          <button
+            type="button"
+            className="dock-icon"
+            onClick={() => void toggleImmersive()}
+            title={immersive ? 'Sair da tela cheia' : 'Tela cheia'}
+            aria-label={immersive ? 'Sair da tela cheia' : 'Tela cheia'}
+          >
+            {immersive ? <CollapseIcon /> : <ExpandIcon />}
+          </button>
+        </div>
+      </footer>
+
+      {dockHidden && (
+        <button
+          type="button"
+          className="dock-handle"
+          onClick={() => setDockHidden(false)}
+          title="Mostrar participantes"
+          aria-label="Mostrar participantes"
+        >
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+            <path
+              d="M6 15l6-6 6 6"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+        </button>
+      )}
+
+      {toast && (
+        <div className="toast" role="status">
+          <span>{toast.title}</span>
+          {toast.link && <code>{toast.link}</code>}
+        </div>
+      )}
 
       {overlays && (
         <div className="overlay">
@@ -1037,20 +1140,64 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
   )
 }
 
-function formatRate(kbps: number) {
-  if (!kbps) return '0 kb/s'
-  return kbps >= 1000 ? `${(kbps / 1000).toFixed(1)} Mb/s` : `${kbps} kb/s`
+function ScreenIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+      <rect x="3" y="5" width="18" height="12" rx="2.2" fill="none" stroke="currentColor" strokeWidth="1.7" />
+      <path d="M9 20h6" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
+    </svg>
+  )
 }
 
-function Person({ name, tag, live }: { name: string; tag: string; live: boolean }) {
+function StopIcon() {
   return (
-    <li className="person">
-      <span className="avatar" aria-hidden="true">
-        {name.slice(0, 1).toUpperCase()}
-      </span>
-      <span className="person-name">{name}</span>
-      <span className={`tag${live ? ' live' : ''}`}>{tag}</span>
-    </li>
+    <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+      <rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor" />
+    </svg>
+  )
+}
+
+function EyeIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+      <path
+        d="M2.6 12s3.4-6.2 9.4-6.2S21.4 12 21.4 12s-3.4 6.2-9.4 6.2S2.6 12 2.6 12z"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.6"
+      />
+      <circle cx="12" cy="12" r="2.6" fill="none" stroke="currentColor" strokeWidth="1.6" />
+    </svg>
+  )
+}
+
+function ExpandIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+      <path
+        d="M9 4H4v5M15 4h5v5M15 20h5v-5M9 20H4v-5"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.7"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  )
+}
+
+function CollapseIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+      <path
+        d="M4 9h5V4M20 9h-5V4M20 15h-5v5M4 15h5v5"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.7"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
   )
 }
 
@@ -1065,11 +1212,8 @@ function StageTile({
   onVolumeChange,
   videoRef,
   focused = false,
-  secondary = false,
   focusable = false,
-  onFocus,
-  onExitFocus,
-  style,
+  onToggleFocus,
 }: {
   stream: MediaStream
   name: string
@@ -1080,14 +1224,11 @@ function StageTile({
   onVolumeChange: (volume: number, last: number) => void
   // Só o tile do preview alimenta a checagem de proporção da captura (refit).
   videoRef?: React.RefObject<HTMLVideoElement>
-  // Foco no palco: o principal ocupa a coluna da esquerda, as secundárias viram thumbs.
+  // Foco no palco: a transmissão clicada ocupa tudo; as outras nem são montadas.
   focused?: boolean
-  secondary?: boolean
   // Com uma transmissão só não há o que focar: o tile não vira clicável.
   focusable?: boolean
-  onFocus?: () => void
-  onExitFocus?: () => void
-  style?: React.CSSProperties
+  onToggleFocus?: () => void
 }) {
   const ownRef = useRef<HTMLVideoElement>(null)
   const elementRef = videoRef ?? ownRef
@@ -1132,11 +1273,10 @@ function StageTile({
     void frameRef.current?.requestFullscreen?.().catch(() => {})
   }
 
-  // Clicar no quadro foca a transmissão; clicar de novo na principal volta ao grid.
+  // Clicar no quadro foca a transmissão; clicar de novo na principal volta à grade.
   function activate() {
     if (!focusable) return
-    if (focused) onExitFocus?.()
-    else onFocus?.()
+    onToggleFocus?.()
   }
 
   // Clicar no ícone alterna mudo e o último volume usado, como no player do YouTube.
@@ -1152,8 +1292,7 @@ function StageTile({
   return (
     <div
       ref={frameRef}
-      className={`video-frame is-live${focused ? ' is-focused' : ''}${secondary ? ' is-secondary' : ''}`}
-      style={style}
+      className={`video-frame is-live${focused ? ' is-focused' : ''}`}
       role={focusable ? 'button' : undefined}
       tabIndex={focusable ? 0 : undefined}
       aria-label={focusable ? (focused ? 'Voltar à grade' : `Focar a transmissão de ${name}`) : undefined}
@@ -1186,7 +1325,7 @@ function StageTile({
           className="tile-back"
           onClick={(event) => {
             event.stopPropagation()
-            onExitFocus?.()
+            onToggleFocus?.()
           }}
           title="Voltar à grade"
           aria-label="Voltar à grade"

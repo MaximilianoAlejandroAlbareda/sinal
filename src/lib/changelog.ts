@@ -1,0 +1,122 @@
+/**
+ * Histórico de mudanças mostrado dentro do app (botão "Novidades" na tela inicial).
+ *
+ * É a fonte única: cada lançamento é uma entrada com o que entrou de novo, o que
+ * melhorou e o que foi corrigido. Ao publicar uma versão nova, troque o rótulo
+ * "Não lançado" pelo número e crie a entrada seguinte em branco — o ponto de
+ * "novidade não vista" usa o rótulo da primeira entrada como chave, então mudar o
+ * nome dela faz o aviso aparecer para todo mundo uma vez.
+ */
+
+export type ChangeKind = 'novidade' | 'melhoria' | 'correcao'
+
+export type Release = {
+  /** Rótulo do selo: número da versão ou "Não lançado" enquanto não subiu. */
+  version: string
+  /** Data no formato AAAA-MM-DD; a exibição converte para dd/mm/aaaa. */
+  date: string
+  groups: { kind: ChangeKind; items: string[] }[]
+}
+
+export const KIND_LABEL: Record<ChangeKind, string> = {
+  novidade: 'Novidades',
+  melhoria: 'Melhorias',
+  correcao: 'Correções',
+}
+
+// A mais recente primeiro: é o que a pessoa vê ao abrir.
+export const RELEASES: Release[] = [
+  {
+    version: 'Não lançado',
+    date: '2026-12-01',
+    groups: [
+      {
+        kind: 'novidade',
+        items: [
+          'Nova tela de sala, com um cartão por pessoa no dock — dá para ver quem transmite e quem só assiste.',
+          'Modo foco: clique no nome ou no vídeo de alguém para ver só a transmissão dela. Esc volta.',
+          'Som de entrada e saída da sala, grave e curto, para saber quem chegou sem olhar a tela.',
+        ],
+      },
+      {
+        kind: 'melhoria',
+        items: [
+          'A janela sem moldura agora arrasta pela faixa do topo, na tela inicial e na sala.',
+          'Botões de minimizar, maximizar e fechar também na tela inicial.',
+          'A pílula da sala copia o link com um clique e confirma na tela.',
+        ],
+      },
+    ],
+  },
+  {
+    version: '0.4.4',
+    date: '2026-12-01',
+    groups: [
+      {
+        kind: 'correcao',
+        items: ['Reconectar sem entrar em laço de tentativas nem deixar conexões duplicadas na sala.'],
+      },
+    ],
+  },
+  {
+    version: '0.4.3',
+    date: '2026-12-01',
+    groups: [
+      {
+        kind: 'melhoria',
+        items: [
+          'O volume de cada transmissão passa a seguir a pessoa, não o nome: trocar de nome não zera mais o ajuste.',
+        ],
+      },
+    ],
+  },
+  {
+    version: '0.4.2',
+    date: '2026-12-01',
+    groups: [
+      {
+        kind: 'correcao',
+        items: ['O mudo de quem assiste continua valendo quando a transmissão cai e volta.'],
+      },
+    ],
+  },
+  {
+    version: '0.4.1',
+    date: '2026-11-30',
+    groups: [
+      {
+        kind: 'correcao',
+        items: [
+          'O endereço de sinalização vai embutido no build, então a versão instalada encontra o servidor sozinha.',
+        ],
+      },
+    ],
+  },
+]
+
+/** Rótulo da entrada mais recente: é a chave do aviso de "tem novidade". */
+export const LATEST = RELEASES[0]?.version ?? ''
+
+const SEEN_KEY = 'sinal:novidades'
+
+/** true quando a pessoa ainda não abriu o painel desde a última entrada. */
+export function hasUnseen(): boolean {
+  try {
+    return localStorage.getItem(SEEN_KEY) !== LATEST
+  } catch {
+    return false
+  }
+}
+
+export function markSeen() {
+  try {
+    localStorage.setItem(SEEN_KEY, LATEST)
+  } catch {
+    /* modo privado sem storage: só perde o ponto de aviso, nada quebra */
+  }
+}
+
+export function formatDate(iso: string) {
+  const [year, month, day] = iso.split('-')
+  return `${day}/${month}/${year}`
+}
