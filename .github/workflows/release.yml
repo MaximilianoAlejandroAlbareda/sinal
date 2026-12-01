@@ -63,13 +63,18 @@ jobs:
           }
 
           # Se o release ja existe (ex.: reexecucao), faz merge dos assets em vez de falhar.
-          gh release view $tag 2>$null | Out-Null
+          # A checagem roda com ErrorActionPreference Continue: o "release not found"
+          # que o gh escreve no stderr viraria erro terminativo e derrubaria o step.
+          $merge = '0'
+          $ErrorActionPreference = 'Continue'
+          gh release view $tag --json tagName 2>&1 | Out-Null
           if ($LASTEXITCODE -eq 0) {
             $merge = '1'
             Write-Host "Release $tag ja existe; sera publicado com --merge."
           } else {
-            $merge = '0'
+            Write-Host "Release $tag ainda nao existe; sera criado."
           }
+          $ErrorActionPreference = 'Stop'
 
           Add-Content -Path $env:GITHUB_OUTPUT -Value "version=$version"
           Add-Content -Path $env:GITHUB_OUTPUT -Value "tag=$tag"
