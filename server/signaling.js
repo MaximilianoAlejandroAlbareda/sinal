@@ -85,6 +85,15 @@ function handle(ws, msg) {
   if (!msg || typeof msg.type !== 'string') return
 
   switch (msg.type) {
+    // Pedido de vida do cliente (a cada 20 s): põe tráfego na conexão nos dois
+    // sentidos e conta como sinal de vida para o heartbeat, mesmo que o proxy
+    // engula os ping/pong do próprio WebSocket e o `pong` nunca chegue aqui.
+    case 'ping': {
+      ws.isAlive = true
+      send(ws, { type: 'pong' })
+      return
+    }
+
     case 'join': {
       if (ws.room) leave(ws)
 
@@ -115,6 +124,31 @@ function handle(ws, msg) {
       const peer = { id: ws.id, client, name, live: false, ws }
       room.peers.set(ws.id, peer)
       ws.room = code
+
+      // Reconexão: a mesma pessoa volta com uma conexão nova. A antiga pode
+      // continuar de pé do lado do servidor (a rede caiu sem FIN e o heartbeat só
+      // a limpa em até um minuto) e a sala ficaria com ela duas vezes — um tile
+      // preto e dois "transmitindo". Tira a antiga antes de entrar.
+      //
+      // Só quem manda `replace` é tratado assim: o cliente antigo não manda, e no
+      // dele o client vem do localStorage — duas abas compartilham o mesmo e se
+      // expulsariam em laço, cada uma reconectando em cima da outra.
+      const replace = msg.replace === true
+      const previous = replace
+        ? [...room.peers.values()].find((item) => item.id !== ws.id && item.client === client)
+        : undefined
+      if (previous) {
+        // A posse passa para a conexão nova: o `leave` não destrava a sala e quem
+        // criou continua dono (e com o cadeado) ao reconectar.
+        if (room.ownerId === previous.id) room.ownerId = ws.id
+        previous.ws.room = code
+        leave(previous.ws)
+        try {
+          previous.ws.terminate()
+        } catch {
+          /* já tinha caído */
+        }
+      }
 
       send(ws, {
         type: 'joined',

@@ -9,8 +9,8 @@ import { Logo } from './Home'
 type Props = { code: string; isOwner: boolean }
 
 // Um transmissor na sala: o seu preview ou o de outra pessoa.
-// client é o identificador estável de quem transmite (o do localStorage), não o id da
-// conexão: é ele que indexa o volume.
+// client é o identificador estável de quem transmite (o do sessionStorage), não o id
+// da conexão: é ele que indexa o volume.
 type Tile = { id: string; stream: MediaStream; name: string; client: string; self: boolean }
 
 // Volume de cada transmissão, guardado pelo identificador estável de quem transmite.
@@ -190,9 +190,10 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
   for (const peer of peers) {
     if (!peer.live || stalled.includes(peer.id)) continue
     const remote = remoteStreams.get(peer.id)
-    if (remote) {
-      tiles.push({ id: peer.id, stream: remote, name: peer.name, client: peer.client ?? peer.name, self: false })
-    }
+    // Sem track viva não há imagem: a conexão já morreu e o servidor ainda não
+    // tirou a pessoa da lista. Um tile preto aqui só confundia.
+    if (!remote || !remote.getVideoTracks().some((track) => track.readyState === 'live')) continue
+    tiles.push({ id: peer.id, stream: remote, name: peer.name, client: peer.client ?? peer.name, self: false })
   }
   const liveCount = (localStream ? 1 : 0) + peers.filter((peer) => peer.live).length
   const onAir = liveCount > 0

@@ -549,7 +549,7 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
       (status) => {
         if (status === 'open') {
           // create=true marca a posse da sala para quem clicou em "Criar uma sala".
-          sigRef.current?.send({ type: 'join', room, name, create: isOwner, clientId: localClientId() })
+          sigRef.current?.send({ type: 'join', room, name, create: isOwner, clientId: localClientId(), replace: true })
         }
       },
     )

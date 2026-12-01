@@ -16,6 +16,8 @@ export type ServerMessage =
   // Aviso que não derruba a sala (diferente de error): transmissão recusada pelo
   // cadeado, limite de transmissões simultâneas etc.
   | { type: 'notice'; code?: 'publish-denied' | 'limit'; message: string }
+  // Resposta ao pedido de vida do cliente: só mantém a conexão com tráfego.
+  | { type: 'pong' }
   | { type: 'error'; message: string }
 
 export type ConnStatus = 'open' | 'closed'
@@ -29,16 +31,19 @@ function freshClientId() {
 }
 
 /**
- * Identificador do participante (não da conexão), guardado no localStorage para
- * seguir a mesma pessoa entre reconexões e trocas de nome. Sem storage (modo privado
- * restrito) ele vale só para esta conexão — o volume continua certo, mas por sessão.
+ * Identificador do participante (não da conexão), guardado no sessionStorage para
+ * seguir a mesma pessoa entre reconexões e trocas de nome. É de cada aba: duas abas
+ * do mesmo navegador são duas pessoas no servidor, e uma não tira a outra ao entrar
+ * (o servidor trata a volta de um mesmo client como reconexão). Sem storage (modo
+ * privado restrito) ele vale só para esta conexão — o volume continua certo, mas
+ * por sessão.
  */
 export function localClientId(): string {
   try {
-    const saved = localStorage.getItem(CLIENT_KEY)
+    const saved = sessionStorage.getItem(CLIENT_KEY)
     if (saved) return saved
     const made = freshClientId()
-    localStorage.setItem(CLIENT_KEY, made)
+    sessionStorage.setItem(CLIENT_KEY, made)
     return made
   } catch {
     return freshClientId()
@@ -79,6 +84,7 @@ export class Signaling {
   private ws: WebSocket | null = null
   private retry = 0
   private timer: number | null = null
+  private beat: number | null = null
   private closed = false
 
   constructor(
@@ -96,6 +102,7 @@ export class Signaling {
     ws.onopen = () => {
       this.retry = 0
       this.onStatus('open')
+      this.keepAlive()
     }
     ws.onmessage = (event) => {
       try {
@@ -108,11 +115,27 @@ export class Signaling {
     ws.onclose = () => this.reconnect()
   }
 
+  // Enquanto ninguém transmite e o chat está quieto não sai nada daqui, e o proxy
+  // (ou o servidor hibernando) derruba conexão ociosa — às vezes sem que o socket
+  // feche do nosso lado. Era isso que piscava no meio da transmissão: um pedido
+  // de vida a cada 20 s mantém a conexão com tráfego nos dois sentidos (a resposta
+  // é o `pong`).
+  private keepAlive() {
+    this.stopBeat()
+    this.beat = window.setInterval(() => this.send({ type: 'ping' }), 20_000)
+  }
+
+  private stopBeat() {
+    if (this.beat !== null) window.clearInterval(this.beat)
+    this.beat = null
+  }
+
   // O servidor pode reiniciar (deploy, hibernação, queda) e derruba todo mundo.
   // Sem isto quem já estava na sala ficava fora para sempre, e a sala — que só
   // existe enquanto alguém está nela — sumia para os convidados seguintes.
   private reconnect() {
     this.ws = null
+    this.stopBeat()
     if (this.closed) {
       this.onStatus('closed')
       return
@@ -132,6 +155,7 @@ export class Signaling {
 
   close() {
     this.closed = true
+    this.stopBeat()
     if (this.timer !== null) window.clearTimeout(this.timer)
     this.timer = null
     const ws = this.ws
