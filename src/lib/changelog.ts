@@ -27,6 +27,33 @@ export const KIND_LABEL: Record<ChangeKind, string> = {
 // A mais recente primeiro: é o que a pessoa vê ao abrir.
 export const RELEASES: Release[] = [
   {
+    version: '0.6.0',
+    date: '2026-12-02',
+    groups: [
+      {
+        kind: 'novidade',
+        items: [
+          'Painel de diagnóstico na sala (Ctrl+Shift+D ou ?debug=1): últimos eventos, métricas da captura e do WebRTC e um relatório em JSON para copiar e colar num relato de problema.',
+        ],
+      },
+      {
+        kind: 'melhoria',
+        items: [
+          'Trocar de fonte não recaptura mais a toa: a proporção de referência é medida no próprio preview da captura nova.',
+          'A transmissão se recupera sozinha: erro ao abrir a fonte libera a seleção anterior e o medidor de áudio volta a funcionar depois de uma pausa.',
+          'As regras de sala, captura, volume e WebRTC saíram da tela e agora têm testes automatizados.',
+        ],
+      },
+      {
+        kind: 'correcao',
+        items: [
+          'Janela que reporta 16:9 na track mas entrega outro formato no preview não entra mais em recaptura contínua.',
+          'A prioridade de fluidez do encoder passou a valer de verdade: o navegador ignorava a opção gravada no lugar errado.',
+        ],
+      },
+    ],
+  },
+  {
     version: '0.5.2',
     date: '2026-12-02',
     groups: [
