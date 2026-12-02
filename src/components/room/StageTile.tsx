@@ -34,10 +34,44 @@ export default function StageTile({
   const frameRef = useRef<HTMLDivElement>(null)
   const [hasAudio, setHasAudio] = useState(false)
   const [isFullscreen, setIsFullscreen] = useState(false)
+  // O navegador bloqueou o autoplay porque o som ainda não foi liberado por um clique.
+  const [needsTap, setNeedsTap] = useState(false)
+
+  const silent = self || volume === 0 || needsTap
 
   useEffect(() => {
     if (elementRef.current) elementRef.current.srcObject = stream
   }, [elementRef, stream])
+
+  // Autoplay com som só é liberado depois de um clique na página. Quem abre o link
+  // direto não clica em nada — o nome já está salvo, então nem a tela de entrada
+  // aparece — e o vídeo da transmissão ficava preto: a track chegava e o <video>
+  // simplesmente não começava a tocar. Aqui a imagem começa muda (o que sempre é
+  // permitido) e o som vira um botão, em vez de uma tela preta sem explicação.
+  useEffect(() => {
+    const element = elementRef.current
+    if (!element) return
+    const started = element.play()
+    if (!started) return
+    void started.catch((error: DOMException) => {
+      if (silent || element.paused === false) return
+      // Só o bloqueio de autoplay interessa; trocar de stream aborta o play antigo.
+      if (error && error.name !== 'NotAllowedError') return
+      element.muted = true
+      void element.play().catch(() => {})
+      if (hasAudio) setNeedsTap(true)
+    })
+  }, [elementRef, stream, silent, hasAudio])
+
+  // Chamado de dentro de um clique (o gesto que o navegador exige) para devolver o som.
+  function enableSound() {
+    if (!needsTap) return
+    const element = elementRef.current
+    setNeedsTap(false)
+    if (!element) return
+    element.muted = self || volume === 0
+    void element.play().catch(() => {})
+  }
 
   // O volume vive no elemento de vídeo e não sobrevive à troca de stream: sem
   // reaplicar, um <video> recém-criado voltaria a tocar a 100%.
@@ -85,6 +119,8 @@ export default function StageTile({
       return
     }
     const restore = lastVolume > 0 ? lastVolume : 1
+    // Tirar do mudo também libera o som que o autoplay tinha bloqueado.
+    enableSound()
     onVolumeChange(restore, restore)
   }
 
@@ -110,7 +146,7 @@ export default function StageTile({
     >
       {/* Quem transmite já ouve o próprio áudio direto no sistema: tocar o preview
           aqui fazia o loopback recapturar esse som em laço (o retorno). */}
-      <video ref={elementRef} autoPlay playsInline muted={self || volume === 0} />
+      <video ref={elementRef} autoPlay playsInline muted={silent} />
 
       {/* Sair do foco: mesmo estilo dos controles, no hover, no topo-esquerdo. */}
       {focused && (
@@ -140,6 +176,12 @@ export default function StageTile({
       <span className={`tile-name${self ? '' : ' live'}`}>{name}</span>
 
       <div className="stage-tools" onClick={(event) => event.stopPropagation()} onKeyDown={(event) => event.stopPropagation()}>
+        {/* A imagem está no ar, mas o navegador só libera o som depois de um clique. */}
+        {!self && needsTap && hasAudio && (
+          <button type="button" className="button ghost small" onClick={enableSound}>
+            Ativar som
+          </button>
+        )}
         {/* Sem track de áudio não há o que silenciar: um botão ativo aqui só confundia. */}
         {!self && hasAudio && (
           <div className={`volume${volume === 0 ? ' is-muted' : ''}`}>
@@ -192,6 +234,7 @@ export default function StageTile({
               aria-label="Volume da transmissão"
               onChange={(event) => {
                 const next = Number(event.target.value)
+                if (next > 0) enableSound()
                 // Arrastar para um nível também vira o "último volume" do unmute.
                 onVolumeChange(next, next > 0 ? next : lastVolume)
               }}
