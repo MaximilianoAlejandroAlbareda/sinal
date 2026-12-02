@@ -27,6 +27,18 @@ export const KIND_LABEL: Record<ChangeKind, string> = {
 // A mais recente primeiro: é o que a pessoa vê ao abrir.
 export const RELEASES: Release[] = [
   {
+    version: '0.6.1',
+    date: '2026-12-02',
+    groups: [
+      {
+        kind: 'correcao',
+        items: [
+          'Entrar na sala pelo navegador sem clicar em nada deixou de dar tela preta: o navegador barrava o autoplay com som, então a transmissão agora começa muda e o som sai no botão "Ativar som".',
+        ],
+      },
+    ],
+  },
+  {
     version: '0.6.0',
     date: '2026-12-02',
     groups: [
