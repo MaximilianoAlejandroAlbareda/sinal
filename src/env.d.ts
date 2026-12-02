@@ -22,7 +22,8 @@ declare global {
     sinal?: {
       isDesktop: true
       listSources: () => Promise<CaptureSource[]>
-      selectSource: (id: string, audio: boolean) => Promise<void>
+      /** `name` é o rótulo do seletor: o id de uma janela pode mudar quando ela é recriada. */
+      selectSource: (id: string, audio: boolean, name?: string) => Promise<void>
       clearSource: () => Promise<void>
       lanInfo: () => Promise<{ port: number; addresses: string[] }>
       /** Controles da janela sem moldura (a topbar faz o que a barra do Windows faria). */

@@ -12,7 +12,7 @@ contextBridge.exposeInMainWorld('velopackApi', {
 contextBridge.exposeInMainWorld('sinal', {
   isDesktop: true,
   listSources: () => ipcRenderer.invoke('capture:list'),
-  selectSource: (id, audio) => ipcRenderer.invoke('capture:select', { id, audio }),
+  selectSource: (id, audio, name) => ipcRenderer.invoke('capture:select', { id, audio, name }),
   clearSource: () => ipcRenderer.invoke('capture:clear'),
   lanInfo: () => ipcRenderer.invoke('app:lan'),
   minimizeWindow: () => ipcRenderer.invoke('window:minimize'),

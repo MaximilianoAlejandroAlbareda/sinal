@@ -51,6 +51,21 @@ export default function DebugPanel({
   const audio = describeAudioTracks(localStream)
   const metrics = Object.entries(readMetrics()).sort(([a], [b]) => a.localeCompare(b))
 
+  // O encoder é escolha do navegador, não do app: só o outbound-rtp diz se a
+  // codificação saiu em hardware (Media Foundation/NVENC) ou software (OpenH264).
+  // Sem espectador não existe outbound-rtp, então as linhas ficam vazias até alguém
+  // entrar na sala.
+  const encoders = [...new Set(stats.peers.map((peer) => peer.encoderImplementation).filter(Boolean))]
+  const hardware = [...new Set(stats.peers.map((peer) => peer.powerEfficientEncoder))]
+  const acceleration =
+    hardware.includes(true) && hardware.includes(false)
+      ? 'misto'
+      : hardware.includes(true)
+        ? 'sim'
+        : hardware.includes(false)
+          ? 'não'
+          : '—'
+
   // Mais novo embaixo, como um log de terminal: o acompanhamento é para baixo.
   useEffect(() => {
     const list = listRef.current
@@ -116,6 +131,10 @@ export default function DebugPanel({
             <dd>{stats.sentFrames}</dd>
             <dt>espectadores</dt>
             <dd>{stats.connectedPeers}</dd>
+            <dt>codificador</dt>
+            <dd title={encoders.join(' · ')}>{encoders.join(' · ') || '—'}</dd>
+            <dt>hardware</dt>
+            <dd>{acceleration}</dd>
           </dl>
           {stats.peers.length > 0 && (
             <table className="debug-table">

@@ -14,6 +14,12 @@ export type PeerStat = {
   height: number
   rtt: number | null
   limiter: string
+  // Quem escolhe o encoder é o navegador, não o app: o nome vem do relatório do RTC
+  // ("ExternalEncoder"/Media Foundation = hardware, "OpenH264"/libvpx = software) e
+  // `powerEfficientEncoder` é a mesma pergunta respondida pelo próprio Chrome. É o
+  // dado que separa "o encoder não dá conta" de "a captura/banda não dá conta".
+  encoderImplementation: string
+  powerEfficientEncoder: boolean | null
 }
 
 export type StreamStats = {
@@ -74,6 +80,9 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
   const unpublishRef = useRef<() => void>(() => {})
   const ownerIdRef = useRef<string | null>(null)
   const retriesRef = useRef<Map<string, number>>(new Map())
+  // Último codificador de vídeo que o navegador reportou. Vive fora do efeito de
+  // amostragem para sobreviver às recapturas e registrar só a troca.
+  const encoderSeenRef = useRef('')
 
   const send = useCallback((message: Record<string, unknown>) => {
     sigRef.current?.send(message)
@@ -537,10 +546,22 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
           // Com o nome errado o relatório saía sempre com "limite" vazio, justo o dado
           // que diz se o problema é a máquina ou a rede.
           limiter: String(video.qualityLimitationReason ?? ''),
+          encoderImplementation: String(video.encoderImplementation ?? ''),
+          powerEfficientEncoder:
+            typeof video.powerEfficientEncoder === 'boolean' ? video.powerEfficientEncoder : null,
         })
       }
 
       if (stopped) return
+
+      // Registra a troca de codificador (normalmente só uma vez por transmissão):
+      // hardware em uso é a resposta que o painel não dava.
+      const encoderNow = rows.map((row) => row.encoderImplementation).find(Boolean) ?? ''
+      if (encoderNow && encoderNow !== encoderSeenRef.current) {
+        encoderSeenRef.current = encoderNow
+        const hardware = rows.find((row) => row.encoderImplementation === encoderNow)?.powerEfficientEncoder
+        infoLog('rtc', 'codificador de vídeo em uso', { encoder: encoderNow, hardware: hardware ?? null })
+      }
 
       if (captureFps !== null) recordMetric('capture.deliveredFps', captureFps)
       recordMetric('rtc.outKbps', Math.round(total))

@@ -598,7 +598,9 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
     refitBusyRef.current = true
     try {
       if (keepAudio) {
-        await window.sinal?.selectSource(sourceId, false)
+        // O nome vai junto: o id de uma janela deixa de existir quando o app recria o
+        // próprio HWND (alternar de janela), e sem ele a recaptura perdia a fonte.
+        await window.sinal?.selectSource(sourceId, false, sourceNameRef.current)
         const video = await navigator.mediaDevices.getDisplayMedia({ video: CAPTURE_VIDEO, audio: false })
         const videoTrack = video.getVideoTracks()[0]
         if (!videoTrack) return

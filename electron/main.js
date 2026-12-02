@@ -94,6 +94,28 @@ function bindAudioData(capture) {
 
 let pendingCapture = null
 
+/**
+ * Reencontra na lista atual a fonte que a pessoa escolheu no seletor do app.
+ *
+ * O id do desktopCapturer é "window:<hwnd>:0": quando o jogo recria a janela
+ * (alternar entre janelas, trocar o modo de exibição, sair e voltar do foco) o hwnd
+ * muda e o id antigo deixa de existir. O nome visto no seletor é a segunda chance,
+ * restrita ao mesmo tipo (janela/tela) para não casar com uma tela homônima.
+ *
+ * Nunca devolve outra fonte: antes, um id que sumia caía em `sources[0]` — que é
+ * sempre a primeira tela — e a transmissão da janela do jogo virava a tela inteira
+ * no primeiro refit, sem aviso nenhum. Falhar é melhor: quem chama mantém no ar a
+ * captura que já está funcionando.
+ */
+function resolveChoice(sources, choice) {
+  if (!choice) return null
+  const byId = sources.find((item) => item.id === choice.id)
+  if (byId) return byId
+  if (!choice.name) return null
+  const kind = String(choice.id).startsWith('screen:') ? 'screen:' : 'window:'
+  return sources.find((item) => item.name === choice.name && item.id.startsWith(kind)) ?? null
+}
+
 // A proporção da janela compartilhada é vigiada pelo próprio renderer (o preview do
 // vídeo avisa quando o frame muda de tamanho, ver refit() em Room.tsx). Aqui não se
 // enumera mais a tela a cada 1,5 s: getSources com miniatura trava o processo
@@ -228,8 +250,11 @@ app.whenReady().then(async () => {
       pendingCapture = null
       try {
         const sources = await desktopCapturer.getSources({ types: ['screen', 'window'] })
-        const source = sources.find((item) => item.id === choice?.id) || sources[0]
+        const source = resolveChoice(sources, choice)
         if (!source) {
+          // Capturar outra coisa seria pior do que falhar: o renderer mantém a captura
+          // atual (refit) ou mostra o erro (início da transmissão).
+          console.error('A fonte escolhida não está mais na lista de capturas:', choice)
           callback({})
           return
         }
@@ -263,7 +288,9 @@ app.whenReady().then(async () => {
 
   ipcMain.handle('capture:select', (_event, payload) => {
     const id = String(payload?.id || '')
-    pendingCapture = { id, audio: Boolean(payload?.audio) }
+    // O nome acompanha a escolha porque o id de uma janela pode deixar de existir
+    // quando o app recria o próprio HWND (ver resolveChoice).
+    pendingCapture = { id, name: String(payload?.name || ''), audio: Boolean(payload?.audio) }
   })
 
   ipcMain.handle('capture:clear', () => {

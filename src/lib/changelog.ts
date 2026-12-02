@@ -27,6 +27,24 @@ export const KIND_LABEL: Record<ChangeKind, string> = {
 // A mais recente primeiro: é o que a pessoa vê ao abrir.
 export const RELEASES: Release[] = [
   {
+    version: '0.6.5',
+    date: '2026-12-02',
+    groups: [
+      {
+        kind: 'novidade',
+        items: [
+          'O painel de diagnóstico passou a mostrar em que o navegador está codificando o vídeo: em hardware (NVENC, Media Foundation) ou em software (OpenH264), junto do codificador que está em uso.',
+        ],
+      },
+      {
+        kind: 'correcao',
+        items: [
+          'Transmitir a janela de um jogo deixou de virar a tela inteira ao alternar de janela. Quando o jogo recriava a própria janela, a recaptura não achava mais o identificador antigo e caía na primeira tela sem aviso; agora ela procura pelo nome e, se não achar, mantém no ar a captura que já está funcionando.',
+        ],
+      },
+    ],
+  },
+  {
     version: '0.6.4',
     date: '2026-12-02',
     groups: [

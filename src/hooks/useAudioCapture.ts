@@ -31,7 +31,7 @@ export type AudioCapture = {
   boost: (captured: MediaStream, onSwitch?: () => void) => MediaStream
   /** Para medidores, ganho e captura por processo. */
   release: () => void
-  captureSystem: (sourceId: string, audio: boolean) => Promise<MediaStream>
+  captureSystem: (sourceId: string, audio: boolean, sourceName?: string) => Promise<MediaStream>
   captureSelection: (sourceId: string, sourceName: string) => Promise<MediaStream>
 }
 
@@ -148,9 +148,9 @@ export function useAudioCapture(options: Options): AudioCapture {
   }, [stopCheck])
 
   const captureSystem = useCallback(
-    async (sourceId: string, audio: boolean): Promise<MediaStream> => {
-      infoLog('capture', 'abrindo captura do sistema', { sourceId, audio })
-      await window.sinal?.selectSource(sourceId, audio)
+    async (sourceId: string, audio: boolean, sourceName = ''): Promise<MediaStream> => {
+      infoLog('capture', 'abrindo captura do sistema', { sourceId, sourceName, audio })
+      await window.sinal?.selectSource(sourceId, audio, sourceName)
       let captured: MediaStream
       try {
         captured = await navigator.mediaDevices.getDisplayMedia({
@@ -209,7 +209,7 @@ export function useAudioCapture(options: Options): AudioCapture {
       }
 
       if (mode.kind === 'app') {
-        await window.sinal?.selectSource(sourceId, false)
+        await window.sinal?.selectSource(sourceId, false, sourceName)
         let video: MediaStream
         try {
           video = await navigator.mediaDevices.getDisplayMedia({ video: CAPTURE_VIDEO, audio: false })
@@ -250,7 +250,7 @@ export function useAudioCapture(options: Options): AudioCapture {
         return new MediaStream([...video.getVideoTracks()])
       }
 
-      return captureSystem(sourceId, mode.kind === 'system')
+      return captureSystem(sourceId, mode.kind === 'system', sourceName)
     },
     [boost, captureSystem, check, release],
   )
