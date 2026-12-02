@@ -2,13 +2,18 @@
 
 // Velopack precisa rodar primeiro: pode reiniciar o processo para aplicar
 // atualizações ou executar hooks de instalação/desinstalação.
-const { VelopackApp, UpdateManager, GithubSource } = require('velopack')
+const { VelopackApp, UpdateManager, HttpSource } = require('velopack')
 VelopackApp.build().run()
 
-const UPDATE_SOURCE = new GithubSource(
-  'https://github.com/MaximilianoAlejandroAlbareda/sinal',
-  undefined,
-  false,
+// O feed aponta para o download do último release, e não para a lista de releases da
+// API do GitHub. Ela já ficou fora de sincronia uma vez (a 0.6.3 existia, mas não
+// aparecia na listagem, e o app não oferecia a atualização) e o acesso anônimo é
+// limitado a 60 consultas por hora por IP — um número fácil de esgotar com o app
+// aberto o dia todo, o que some com o aviso de versão nova silenciosamente. Este
+// endereço é servido pela CDN de assets e entrega o mesmo releases.win.json do
+// release mais recente, então a checagem não depende da listagem nem tem esse teto.
+const UPDATE_SOURCE = new HttpSource(
+  'https://github.com/MaximilianoAlejandroAlbareda/sinal/releases/latest/download',
 )
 
 const os = require('node:os')

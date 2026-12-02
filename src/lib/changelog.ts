@@ -27,6 +27,19 @@ export const KIND_LABEL: Record<ChangeKind, string> = {
 // A mais recente primeiro: é o que a pessoa vê ao abrir.
 export const RELEASES: Release[] = [
   {
+    version: '0.6.4',
+    date: '2026-12-02',
+    groups: [
+      {
+        kind: 'correcao',
+        items: [
+          'O aviso de versão nova voltou a aparecer sempre: a checagem passou a ler o feed do último release direto do GitHub, em vez da lista de releases da API, que às vezes fica desatualizada e escondia a versão recém-publicada.',
+          'A checagem também deixou de esbarrar no limite de 60 consultas por hora por IP do GitHub, que podia deixar o app sem aviso de atualização até o limite renovar.',
+        ],
+      },
+    ],
+  },
+  {
     version: '0.6.3',
     date: '2026-12-02',
     groups: [
