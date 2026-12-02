@@ -492,6 +492,7 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
       const rows: PeerStat[] = []
       let total = 0
       let sent = 0
+      let captureFps: number | null = null
 
       for (const [key, pc] of pcsRef.current) {
         if (dirOf(key) !== 'out' || pc.connectionState !== 'connected') continue
@@ -506,6 +507,12 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
         report.forEach((entry) => byId.set(entry.id, entry))
         const video = [...byId.values()].find((entry) => entry.type === 'outbound-rtp' && entry.kind === 'video')
         if (!video) continue
+
+        // Frames que CHEGAM da captura (a track local), antes do encoder. Sem isso, o
+        // relatório só mostra o que saiu: um fps baixo não diz se a captura parou de
+        // entregar ou se o encoder é que não está dando conta.
+        const source = [...byId.values()].find((entry) => entry.type === 'media-source' && entry.kind === 'video')
+        if (source && typeof source.framesPerSecond === 'number') captureFps = Math.round(source.framesPerSecond)
 
         const peerId = peerOf(key)
         const bytes = Number(video.bytesSent ?? 0)
@@ -526,12 +533,16 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
           width: Number(video.frameWidth ?? 0),
           height: Number(video.frameHeight ?? 0),
           rtt: typeof pair?.currentRoundTripTime === 'number' ? Math.round(pair.currentRoundTripTime * 1000) : null,
-          limiter: String(video.qualityLimiterReason ?? ''),
+          // O campo do Chrome é `qualityLimitationReason` ("cpu", "bandwidth", "other").
+          // Com o nome errado o relatório saía sempre com "limite" vazio, justo o dado
+          // que diz se o problema é a máquina ou a rede.
+          limiter: String(video.qualityLimitationReason ?? ''),
         })
       }
 
       if (stopped) return
 
+      if (captureFps !== null) recordMetric('capture.deliveredFps', captureFps)
       recordMetric('rtc.outKbps', Math.round(total))
       recordMetric('rtc.viewers', rows.length)
       for (const row of rows) {

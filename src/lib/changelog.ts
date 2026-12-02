@@ -27,6 +27,18 @@ export const KIND_LABEL: Record<ChangeKind, string> = {
 // A mais recente primeiro: é o que a pessoa vê ao abrir.
 export const RELEASES: Release[] = [
   {
+    version: '0.6.2',
+    date: '2026-12-02',
+    groups: [
+      {
+        kind: 'correcao',
+        items: [
+          'O relatório de diagnóstico passou a mostrar o que está segurando o envio — máquina ou rede. O motivo era lido com o nome errado e saía sempre em branco. Também entra o fps que chega da captura, que separa "a captura parou" de "o encoder não está dando conta".',
+        ],
+      },
+    ],
+  },
+  {
     version: '0.6.1',
     date: '2026-12-02',
     groups: [
