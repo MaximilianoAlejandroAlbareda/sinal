@@ -27,6 +27,18 @@ export const KIND_LABEL: Record<ChangeKind, string> = {
 // A mais recente primeiro: é o que a pessoa vê ao abrir.
 export const RELEASES: Release[] = [
   {
+    version: '0.5.2',
+    date: '2026-12-02',
+    groups: [
+      {
+        kind: 'correcao',
+        items: [
+          'Transmissão de jogo voltou a priorizar fluidez: a 0.5.1 preservava a resolução e, quando a rede apertava, o vídeo travava em vez de amolecer.',
+        ],
+      },
+    ],
+  },
+  {
     version: '0.5.1',
     date: '2026-12-01',
     groups: [
