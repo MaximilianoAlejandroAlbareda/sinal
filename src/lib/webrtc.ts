@@ -1,12 +1,16 @@
 // Peças de WebRTC que não dependem de React: perfil de qualidade por número de
 // espectadores, configuração de ICE e ajuste dos senders.
 
-import { debugLog, describeError } from './diagnostics'
+import { debugLog, describeError, recordMetric } from './diagnostics'
 
 // Cada espectador custa um upload completo do anfitrião (mesh P2P): com mais gente
 // na sala a qualidade por pessoa precisa cair, senão a banda estoura e todos travam.
+// Com uma pessoa só o teto subiu para 12 Mb/s na 0.6.3: o upload medido de quem
+// transmite deu ~200 Mb/s, então os 8 Mb/s anteriores eram o teto do próprio app, não
+// da conexão. Num espectador só, 1080p60 de jogo pede ~12 Mb/s pela conta de bolso
+// (≈0,1 bit por pixel por quadro).
 export function viewerProfile(viewers: number): { maxBitrate: number; maxHeight: number } {
-  if (viewers <= 1) return { maxBitrate: 8_000_000, maxHeight: 0 }
+  if (viewers <= 1) return { maxBitrate: 12_000_000, maxHeight: 0 }
   if (viewers === 2) return { maxBitrate: 6_000_000, maxHeight: 1080 }
   if (viewers === 3) return { maxBitrate: 4_000_000, maxHeight: 900 }
   return { maxBitrate: 2_500_000, maxHeight: 720 }
@@ -54,6 +58,22 @@ export function tuneAudioSender(sender: RTCRtpSender) {
  * a política de qualidade nunca era aplicada, o que explicava a troca entre 0.5.1 e
  * 0.5.2 não mudar nada na prática.
  */
+/**
+ * Teto que o navegador aceitou de fato, lido de volta depois do setParameters.
+ *
+ * `setParameters` pode ser aceito e o valor ser ajustado por dentro (codec, transporte),
+ * ou nem voltar em `getParameters()` em alguns caminhos. Sem ler de volta o relatório
+ * mostrava o que o app pediu, não o que estava valendo de verdade.
+ */
+function appliedMaxBitrate(sender: RTCRtpSender, requested: number): number {
+  try {
+    const value = Number(sender.getParameters().encodings?.[0]?.maxBitrate)
+    return Number.isFinite(value) && value > 0 ? value : requested
+  } catch {
+    return requested
+  }
+}
+
 export async function tuneVideoSender(sender: RTCRtpSender, viewers: number, sourceHeight: number) {
   const profile = viewerProfile(viewers)
   const height = Number(sourceHeight) || 0
@@ -66,9 +86,12 @@ export async function tuneVideoSender(sender: RTCRtpSender, viewers: number, sou
     params.encodings[0].scaleResolutionDownBy = Math.max(1, Math.min(4, Math.round(scale * 100) / 100))
     params.degradationPreference = 'maintain-framerate'
     await sender.setParameters(params)
+    const applied = appliedMaxBitrate(sender, profile.maxBitrate)
+    recordMetric('rtc.maxBitrateKbps', Math.round(applied / 1000))
     debugLog('rtc', 'sender de vídeo ajustado', {
       viewers,
       maxBitrate: profile.maxBitrate,
+      appliedMaxBitrate: applied,
       scale: params.encodings[0].scaleResolutionDownBy,
       sourceHeight: height,
     })

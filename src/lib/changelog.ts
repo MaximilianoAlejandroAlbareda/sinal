@@ -27,6 +27,25 @@ export const KIND_LABEL: Record<ChangeKind, string> = {
 // A mais recente primeiro: é o que a pessoa vê ao abrir.
 export const RELEASES: Release[] = [
   {
+    version: '0.6.3',
+    date: '2026-12-02',
+    groups: [
+      {
+        kind: 'melhoria',
+        items: [
+          'Transmitir para uma pessoa só passou a usar até 12 Mb/s em vez de 8. A medição da conexão de quem transmite mostrou folga de sobra nesse caso — o limite era o teto do app, não a internet.',
+          'O relatório de diagnóstico agora mostra o teto de banda que o navegador aceitou de verdade, lido de volta depois do ajuste, e não apenas o que o app pediu.',
+        ],
+      },
+      {
+        kind: 'correcao',
+        items: [
+          'Duas recapturas ao mesmo tempo não se atropelam mais: uma espera a outra terminar, em vez de trocar a imagem no meio e deixar quem assiste parado por alguns segundos.',
+        ],
+      },
+    ],
+  },
+  {
     version: '0.6.2',
     date: '2026-12-02',
     groups: [

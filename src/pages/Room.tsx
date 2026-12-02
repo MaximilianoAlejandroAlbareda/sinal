@@ -119,6 +119,10 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
   // as duas medidas fazia a comparação acusar uma mudança que não existia.
   const geometryRef = useRef('')
   const lastRefitRef = useRef(0)
+  // Recaptura em andamento. O cooldown abaixo mede o intervalo entre pedidos, não o
+  // tempo que a recaptura leva; sem esta trava, um pedido que chegasse no meio da
+  // anterior disputava a mesma track.
+  const refitBusyRef = useRef(false)
   const refitRef = useRef<() => void>(() => {})
   const sentRef = useRef({ frames: -1, changedAt: 0, peers: 0 })
   const refitsRef = useRef<number[]>([])
@@ -568,6 +572,9 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
   async function refit() {
     const sourceId = sourceIdRef.current
     if (!sourceId || !window.sinal?.isDesktop) return
+    // Uma recaptura por vez: a track é trocada no fim, então duas em paralelo deixavam
+    // a segunda sobrescrevendo a primeira e quem assistia via a imagem parar por segundos.
+    if (refitBusyRef.current) return
     const now = Date.now()
     if (now - lastRefitRef.current < 1500) return
     // Recapturar reinicia a track (e pede keyframe novo). Se a fonte oscilar de formato,
@@ -587,6 +594,8 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
     // reiniciava a captura do processo e cortava o áudio de quem está assistindo.
     const audioTrack = localStream?.getAudioTracks()[0]
     const keepAudio = audio.modeRef.current.kind === 'app' && audioTrack?.readyState === 'live' ? audioTrack : null
+    // Marca antes do primeiro await: daqui até o finally, qualquer pedido novo cai aqui.
+    refitBusyRef.current = true
     try {
       if (keepAudio) {
         await window.sinal?.selectSource(sourceId, false)
@@ -602,6 +611,8 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
       infoLog('capture', 'recaptura completa', { video: describeVideoTrack(stream) })
     } catch (err) {
       warnLog('capture', 'recaptura falhou; seguindo com a captura atual', describeError(err))
+    } finally {
+      refitBusyRef.current = false
     }
   }
 

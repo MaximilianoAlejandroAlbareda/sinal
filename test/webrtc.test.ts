@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'bun:test'
+import { readMetrics } from '../src/lib/diagnostics'
 import { connKey, dirOf, peerOf, rtcConfig, tuneVideoSender, viewerProfile } from '../src/lib/webrtc'
 
 type SendParams = {
@@ -19,8 +20,8 @@ function fakeSender() {
 
 describe('viewerProfile', () => {
   it('reduz banda e resolução conforme entram espectadores', () => {
-    expect(viewerProfile(0)).toEqual({ maxBitrate: 8_000_000, maxHeight: 0 })
-    expect(viewerProfile(1)).toEqual({ maxBitrate: 8_000_000, maxHeight: 0 })
+    expect(viewerProfile(0)).toEqual({ maxBitrate: 12_000_000, maxHeight: 0 })
+    expect(viewerProfile(1)).toEqual({ maxBitrate: 12_000_000, maxHeight: 0 })
     expect(viewerProfile(2)).toEqual({ maxBitrate: 6_000_000, maxHeight: 1080 })
     expect(viewerProfile(3)).toEqual({ maxBitrate: 4_000_000, maxHeight: 900 })
     expect(viewerProfile(4)).toEqual({ maxBitrate: 2_500_000, maxHeight: 720 })
@@ -34,7 +35,7 @@ describe('tuneVideoSender', () => {
     const { sender, calls } = fakeSender()
     await tuneVideoSender(sender, 1, 1440)
     expect(calls[0].degradationPreference).toBe('maintain-framerate')
-    expect(calls[0].encodings[0].maxBitrate).toBe(8_000_000)
+    expect(calls[0].encodings[0].maxBitrate).toBe(12_000_000)
     expect(calls[0].encodings[0].maxFramerate).toBe(60)
     expect(calls[0].encodings[0].scaleResolutionDownBy).toBe(1)
   })
@@ -50,6 +51,21 @@ describe('tuneVideoSender', () => {
     const { sender, calls } = fakeSender()
     await tuneVideoSender(sender, 4, 480)
     expect(calls[0].encodings[0].scaleResolutionDownBy).toBe(1)
+  })
+
+  // Regressão da 0.6.3: o relatório mostrava o teto pedido, não o que o navegador
+  // aceitou. Aqui o sender só devolve o valor depois do setParameters.
+  it('registra o teto devolvido por getParameters depois do ajuste', async () => {
+    let applied: number | undefined
+    const sender = {
+      getParameters: () => ({ encodings: [{ maxBitrate: applied }] }) as unknown as RTCRtpSendParameters,
+      setParameters: async (params: RTCRtpSendParameters) => {
+        applied = params.encodings[0].maxBitrate
+      },
+    } as unknown as RTCRtpSender
+    await tuneVideoSender(sender, 1, 1080)
+    expect(applied).toBe(12_000_000)
+    expect(readMetrics()['rtc.maxBitrateKbps']?.value).toBe(12_000)
   })
 
   it('setParameters recusado não derruba a transmissão', async () => {
