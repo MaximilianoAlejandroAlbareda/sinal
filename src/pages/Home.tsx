@@ -1,22 +1,7 @@
 import { useState } from 'react'
 import WindowControls from '../components/WindowControls'
 import Changelog from '../components/Changelog'
-
-const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
-
-function randomCode() {
-  let code = ''
-  for (let index = 0; index < 4; index += 1) {
-    code += ALPHABET[Math.floor(Math.random() * ALPHABET.length)]
-  }
-  return code
-}
-
-function extractCode(value: string) {
-  const fromLink = value.match(/sala\/([A-Za-z0-9]{4,8})/i)
-  const raw = (fromLink ? fromLink[1] : value.trim()).toUpperCase().replace(/[^A-Z0-9]/g, '')
-  return raw.slice(0, 8)
-}
+import { extractCode, randomCode } from '../lib/roomRoute'
 
 // Marca do app: barras de alturas diferentes, como uma onda de sinal, no lugar do
 // quadrado com ponto. Os pares são [x, altura] dentro de uma caixa de 28x28 e as

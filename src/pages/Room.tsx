@@ -1,9 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
 import { publicAppUrl } from '../lib/signaling'
-import { boostAudio, type AudioChain } from '../lib/audio'
-import { startProcessAudio, type ProcessAudio } from '../lib/processAudio'
 import { useRoom } from '../lib/useRoom'
+import { useAudioCapture } from '../hooks/useAudioCapture'
 import type { AudioProcess, CaptureSource } from '../env'
+import { CAPTURE_AUDIO, CAPTURE_VIDEO, describeAudioTracks, describeVideoTrack } from '../lib/captureConfig'
+import { debugLog, describeError, incrementMetric, infoLog, recordMetric, warnLog } from '../lib/diagnostics'
+import { initials } from '../lib/format'
+import { readVolumes, writeVolumes, type Volumes } from '../lib/volumes'
+import StageTile from '../components/room/StageTile'
+import DebugPanel from '../components/room/DebugPanel'
+import { CollapseIcon, ExpandIcon, EyeIcon, ScreenIcon, StopIcon } from '../components/room/icons'
 import { Logo } from './Home'
 
 type Props = { code: string; isOwner: boolean }
@@ -12,80 +18,6 @@ type Props = { code: string; isOwner: boolean }
 // client é o identificador estável de quem transmite (o do sessionStorage), não o id
 // da conexão: é ele que indexa o volume.
 type Tile = { id: string; stream: MediaStream; name: string; client: string; self: boolean }
-
-// Volume de cada transmissão, guardado pelo identificador estável de quem transmite.
-// O id da conexão não serve: muda a cada reconexão. O nome também não: duas pessoas
-// podem escolher o mesmo (dividindo o som) e quem troca de nome perdia o ajuste.
-// O tile é remontado quando aquela transmissão cai e volta (watchdog de stalled,
-// reconexão com ids novos, live:false/live:true); com o estado dentro dele o mudo se
-// perdia e o som voltava a 100%. Fica no sessionStorage porque o mudo é da sessão:
-// fechar o app devolve o som ao normal.
-//   volume: o que toca agora (0 = mudo)
-//   last:   o último volume > 0 usado, para "Ativar som" voltar nele
-type Volume = { volume: number; last: number }
-type Volumes = Record<string, Volume>
-
-const VOLUME_KEY = 'sinal:volume'
-
-// O storage é entrada não confiável: um valor fora de 0..1 (ou um JSON antigo) viraria
-// NaN em <video>.volume, que lança em vez de silenciar.
-function readVolume(value: unknown): number | null {
-  if (typeof value !== 'number' || !Number.isFinite(value)) return null
-  return Math.min(1, Math.max(0, value))
-}
-
-function readVolumes(): Volumes {
-  try {
-    const parsed: unknown = JSON.parse(sessionStorage.getItem(VOLUME_KEY) ?? '{}')
-    if (!parsed || typeof parsed !== 'object') return {}
-    const volumes: Volumes = {}
-    for (const [key, entry] of Object.entries(parsed as Record<string, unknown>)) {
-      if (!entry || typeof entry !== 'object') continue
-      const record = entry as Record<string, unknown>
-      const volume = readVolume(record.volume)
-      if (volume === null) continue
-      const last = readVolume(record.last)
-      volumes[key] = { volume, last: last ? last : 1 }
-    }
-    return volumes
-  } catch {
-    return {}
-  }
-}
-
-function writeVolumes(volumes: Volumes) {
-  try {
-    sessionStorage.setItem(VOLUME_KEY, JSON.stringify(volumes))
-  } catch {
-    // sem storage o volume continua valendo nesta montagem
-  }
-}
-
-// Iniciais do avatar do dock: até duas letras, como no mockup.
-function initials(name: string) {
-  const parts = name.trim().split(/\s+/).filter(Boolean)
-  if (parts.length === 0) return '?'
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase()
-  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase()
-}
-
-// De onde vem o som transmitido: um aplicativo específico (o do que está sendo
-// compartilhado), a saída toda do Windows, ou nada.
-type AudioMode = { kind: 'app'; pid: number } | { kind: 'system' } | { kind: 'none' }
-
-// resizeMode: 'none' pede para o navegador não encaixar a fonte num tamanho fixo.
-// Sem isso, quando a janela capturada muda de formato (ex.: vídeo em tela cheia) o
-// Chromium recorta a imagem para caber no enquadramento antigo — some a parte de baixo.
-const CAPTURE_VIDEO = { frameRate: { ideal: 60, max: 60 }, resizeMode: 'none' } as unknown as MediaTrackConstraints
-
-// Áudio do sistema não é voz: os filtros de voz do Chromium (cancela eco, corta
-// ruído, ajusta ganho) abafam música e som de jogo. Pedimos a captura crua.
-const CAPTURE_AUDIO = {
-  echoCancellation: false,
-  noiseSuppression: false,
-  autoGainControl: false,
-  channelCount: 2,
-} as unknown as MediaTrackConstraints
 
 export default function Room({ code, isOwner }: Props) {
   const [name, setName] = useState(() => localStorage.getItem('sinal:nome') ?? '')
@@ -169,13 +101,9 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
   // Volume por transmissão: vive aqui para sobreviver ao remount do tile.
   const [volumes, setVolumes] = useState<Volumes>(readVolumes)
   const [lan, setLan] = useState<{ host: string; port: number } | null>(null)
-  const [audioWarning, setAudioWarning] = useState('')
   const [audioApps, setAudioApps] = useState<AudioProcess[]>([])
   const [audioChoice, setAudioChoice] = useState('auto')
-  const audioCheckRef = useRef<{ timer: number; ctx: AudioContext } | null>(null)
-  const audioChainRef = useRef<AudioChain | null>(null)
-  const processAudioRef = useRef<ProcessAudio | null>(null)
-  const audioModeRef = useRef<AudioMode>({ kind: 'none' })
+  const [debugOpen, setDebugOpen] = useState(() => new URLSearchParams(location.search).has('debug'))
   const toastTimer = useRef(0)
   // Tela cheia da janela pedida e ainda não confirmada. Enquanto a janela não avisa,
   // o clique seguinte parte do pedido — e não do estado antigo —, senão dois cliques
@@ -185,11 +113,18 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
   const videoRef = useRef<HTMLVideoElement>(null)
   const sourceIdRef = useRef<string | null>(null)
   const sourceNameRef = useRef('')
+  // Proporção do último frame mostrado no preview. A referência é SÓ o elemento de
+  // vídeo: getSettings() descreve a track, que nem sempre coincide com o que o preview
+  // enxerga (janela cujo track diz 1920×1080 e o elemento entrega 1920×1012). Misturar
+  // as duas medidas fazia a comparação acusar uma mudança que não existia.
   const geometryRef = useRef('')
   const lastRefitRef = useRef(0)
   const refitRef = useRef<() => void>(() => {})
   const sentRef = useRef({ frames: -1, changedAt: 0, peers: 0 })
   const refitsRef = useRef<number[]>([])
+
+  const audio = useAudioCapture({ includeAudio, audioChoice, audioApps })
+  const audioWarning = audio.warning
 
   // Cada transmissor na sala vira um tile: o seu preview e o de cada pessoa no ar.
   // Quando os bytes de um deles param de chegar, só o tile dele sai — a transmissão
@@ -249,6 +184,19 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
         return
       }
       setImmersive((current) => (current ? false : current))
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
+  // Atalho do painel de diagnóstico: Ctrl+Shift+D não colide com nada do app e
+  // funciona igual no navegador e na janela do Electron.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (!event.ctrlKey || !event.shiftKey) return
+      if (event.key.toLowerCase() !== 'd') return
+      event.preventDefault()
+      setDebugOpen((open) => !open)
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -316,17 +264,40 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
   // Se a fonte mudar de formato no meio da transmissão (tela cheia, rotação), recaptura e
   // troca a track para o enquadramento voltar ao normal. Só a PROPORÇÃO importa: um jogo
   // que troca de resolução mantendo 16:9 continua enquadrado, e recapturar ali custava um
-  // engasgo (troca de track + novo keyframe) sem corrigir nada.
+  // engasgo (troca de track + novo keyframe) sem corrigir nada. A proporção vem apenas do
+  // elemento de vídeo do preview — nunca de getSettings() da track.
   useEffect(() => {
     const element = videoRef.current
     if (!element || !localStream || !window.sinal) return
 
+    // A captura nova pode chegar com outro formato, e a referência da captura anterior
+    // não vale mais para ela: a primeira medida do preview desta captura é que vira
+    // referência. Só o elemento de vídeo é medido — getSettings() descreve a track, que
+    // nem sempre coincide com o que o preview enxerga.
+    const adopt = () => {
+      // Sem os metadados da captura atual o elemento ainda pode estar descrevendo a anterior.
+      if (element.readyState < 1) return
+      if (!element.videoWidth || !element.videoHeight) return
+      geometryRef.current = String(element.videoWidth / element.videoHeight)
+    }
+
     const check = () => {
+      // Medir antes dos metadados da captura atual adotaria o formato da anterior como
+      // referência, e a captura já correta seria recapturada logo em seguida.
+      if (element.readyState < 1) return
       if (!element.videoWidth || !element.videoHeight) return
       const aspect = element.videoWidth / element.videoHeight
+      // Antes de comparar, a referência passa a ser esta mesma medida: enquanto o
+      // preview entregar o mesmo formato, a diferença é zero e não há recaptura.
       const previous = Number(geometryRef.current)
       geometryRef.current = String(aspect)
-      if (previous && Math.abs(aspect - previous) / previous > 0.02) void refit()
+      if (previous && Math.abs(aspect - previous) / previous > 0.02) {
+        infoLog('capture', 'formato da fonte mudou; recapturando', {
+          from: Number(previous.toFixed(3)),
+          to: Number(aspect.toFixed(3)),
+        })
+        void refit()
+      }
     }
 
     // Espera a janela parar de mudar de tamanho: entrar/sair da tela cheia mexe no tamanho
@@ -338,10 +309,15 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
     }
 
     element.addEventListener('resize', onResize)
+    // Stream novo = metadados novos: refaz a referência com o formato que o preview passou
+    // a mostrar, sem passar por getSettings().
+    element.addEventListener('loadedmetadata', adopt)
+    adopt()
     check()
     return () => {
       window.clearTimeout(timer)
       element.removeEventListener('resize', onResize)
+      element.removeEventListener('loadedmetadata', adopt)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [localStream])
@@ -356,14 +332,14 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
   // com a janela do Sinal atrás do jogo o navegador para de compor o <video> e ele parece
   // parado mesmo com o espectador recebendo imagem normalmente — isso dava alarme falso.
   useEffect(() => {
-    const state = sentRef.current
+    const current = sentRef.current
     // Espectador entrou ou saiu: recomeça a contagem para não acusar congelamento no
     // primeiro segundo de quem acabou de conectar.
-    if (stats.connectedPeers !== state.peers) state.changedAt = performance.now()
-    state.peers = stats.connectedPeers
-    if (stats.sentFrames !== state.frames) {
-      state.frames = stats.sentFrames
-      state.changedAt = performance.now()
+    if (stats.connectedPeers !== current.peers) current.changedAt = performance.now()
+    current.peers = stats.connectedPeers
+    if (stats.sentFrames !== current.frames) {
+      current.frames = stats.sentFrames
+      current.changedAt = performance.now()
     }
   }, [stats])
 
@@ -375,10 +351,11 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
     }
 
     const timer = window.setInterval(() => {
-      const state = sentRef.current
+      const current = sentRef.current
       // Sem espectador conectado não há frames para contar: não é congelamento.
-      const stalled = state.peers > 0 && performance.now() - state.changedAt > 4000
-      setFrozen((previous) => (previous === stalled ? previous : stalled))
+      const isStalled = current.peers > 0 && performance.now() - current.changedAt > 4000
+      if (isStalled) incrementMetric('capture.frozenSamples')
+      setFrozen((previous) => (previous === isStalled ? previous : isStalled))
     }, 500)
 
     return () => {
@@ -534,171 +511,18 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
     }
   }
 
-  // O loopback do Windows captura a saída padrão; se ela for um dispositivo
-  // virtual (Sonar, Voicemod, NVIDIA) ou estiver sem volume, sai silêncio e o
-  // espectador não ouve nada. Medir o nível logo após publicar torna isso visível.
-  function checkAudio(stream: MediaStream, sourceKind?: 'app' | 'system', paused = false) {
-    const running = audioCheckRef.current
-    if (running) {
-      window.clearInterval(running.timer)
-      void running.ctx.close()
-      audioCheckRef.current = null
-    }
-
-    const track = stream.getAudioTracks()[0]
-    if (!track) {
-      setAudioWarning('A transmissão saiu sem áudio. Marque "Incluir áudio" e transmita de novo.')
-      return
-    }
-
-    // Pausado na seleção: a track já está no ar (o alvo é o processo dono da
-    // janela) e o som entra quando o app voltar a tocar, sem retransmitir.
-    if (paused) {
-      setAudioWarning(
-        'O aplicativo estava pausado. A transmissão já vai com a faixa de áudio: o som entra assim que ele voltar a tocar.',
-      )
-    }
-
-    const ctx = new AudioContext()
-    const analyser = ctx.createAnalyser()
-    analyser.fftSize = 2048
-    ctx.createMediaStreamSource(new MediaStream([track])).connect(analyser)
-    const buffer = new Float32Array(analyser.fftSize)
-    const started = Date.now()
-    let peak = 0
-
-    const timer = window.setInterval(() => {
-      analyser.getFloatTimeDomainData(buffer)
-      for (const value of buffer) peak = Math.max(peak, Math.abs(value))
-      // O app saiu do pause: o aviso de "estava pausado" já não vale.
-      if (paused && peak > 0.002) setAudioWarning('')
-      if (Date.now() - started < 5000) return
-      window.clearInterval(timer)
-      audioCheckRef.current = null
-      void ctx.close()
-      const isSystem = sourceKind === 'system'
-      if (isSystem && peak < 0.002) {
-        setAudioWarning(
-          'O áudio do sistema está saindo mudo. O Windows captura o dispositivo de saída padrão: se ele for virtual (SteelSeries Sonar, Voicemod, NVIDIA) ou estiver sem volume, os espectadores não ouvem nada. Troque a saída padrão para o fone ou a caixa e transmita de novo.',
-        )
-      } else if (!paused) {
-        setAudioWarning('')
-      }
-    }, 200)
-
-    audioCheckRef.current = { timer, ctx }
-  }
-
-  // Publica o áudio já ampliado: o que sai para os espectadores tem nível audível
-  // e silêncio de verdade nas pausas, sem depender do dispositivo de saída do PC.
-  function withBoostedAudio(captured: MediaStream, onSwitch?: () => void): MediaStream {
-    audioChainRef.current?.dispose()
-    audioChainRef.current = null
-    const chain = boostAudio(captured, onSwitch)
-    if (!chain) return captured
-    audioChainRef.current = chain
-    return new MediaStream([...captured.getVideoTracks(), ...chain.stream.getAudioTracks()])
-  }
-
-  function releaseAudio() {
-    audioChainRef.current?.dispose()
-    audioChainRef.current = null
-    processAudioRef.current?.dispose()
-    processAudioRef.current = null
-  }
-
-  // Decide de onde vem o som: por padrão o aplicativo da janela compartilhada, que é
-  // o que impede o espectador de ouvir a call do Discord junto com o vídeo.
-  function resolveAudioMode(sourceName: string): AudioMode {
-    if (!includeAudio) return { kind: 'none' }
-    if (audioChoice === 'system') return { kind: 'system' }
-    if (audioChoice === 'none') return { kind: 'none' }
-    if (audioChoice !== 'auto') {
-      const pid = Number(audioChoice)
-      if (Number.isFinite(pid)) return { kind: 'app', pid }
-    }
-    const title = sourceName.toLowerCase()
-    const match = audioApps.find((app) => {
-      const name = app.name.toLowerCase().replace(/\.exe$/, '')
-      if (!name) return false
-      if (title.includes(name)) return true
-      const first = name.split(' ')[0]
-      return first.length > 3 && title.includes(first)
-    })
-    // Sem correspondência, fica sem áudio: puxar o som do sistema inteiro traria
-    // justamente a call e os outros apps que a captura por aplicativo evita.
-    return match ? { kind: 'app', pid: match.pid } : { kind: 'none' }
-  }
-
-  async function captureSystem(sourceId: string, audio: boolean): Promise<MediaStream> {
-    await window.sinal?.selectSource(sourceId, audio)
-    const captured = await navigator.mediaDevices.getDisplayMedia({
-      video: CAPTURE_VIDEO,
-      audio: audio ? CAPTURE_AUDIO : false,
-    })
-    if (audio) checkAudio(captured, 'system')
-    return withBoostedAudio(captured, () => {})
-  }
-
-  async function captureSelection(sourceId: string, sourceName: string): Promise<MediaStream> {
-    let mode = resolveAudioMode(sourceName)
-    let paused = false
-    // O nome só casa quando o título da janela traz o nome do app: o Spotify mostra o
-    // nome da faixa, jogo mostra o nome da cena, e aí o automático desistia. O pid
-    // dono da janela acerta nos dois casos — inclusive com o app pausado, quando a
-    // sessão de áudio dele não aparece entre as ativas.
-    if (includeAudio && audioChoice === 'auto') {
-      try {
-        const detected = await window.sinal?.resolveAudioForSource?.(sourceId)
-        if (detected) {
-          mode = { kind: 'app', pid: detected.pid }
-          paused = !detected.playing
-        }
-      } catch {
-        /* sem o mapa de janelas: segue pelo nome */
-      }
-    }
-    audioModeRef.current = mode
-    releaseAudio()
-
-    // Modo automático sem aplicativo correspondente: antes saía mudo e sem aviso.
-    if (mode.kind === 'none' && includeAudio && audioChoice === 'auto') {
-      setAudioWarning(
-        'A transmissão saiu sem som: a janela escolhida não bateu com nenhum aplicativo tocando áudio. Em "Áudio de", escolha o app (ou "Todo o som do sistema") e transmita de novo.',
-      )
-    }
-
-    if (mode.kind === 'app') {
-      await window.sinal?.selectSource(sourceId, false)
-      const video = await navigator.mediaDevices.getDisplayMedia({ video: CAPTURE_VIDEO, audio: false })
-      const processAudio = await startProcessAudio(mode.pid)
-      if (processAudio) {
-        processAudioRef.current = processAudio
-        checkAudio(processAudio.stream, 'app', paused)
-        const boosted = withBoostedAudio(processAudio.stream, () => {})
-        return new MediaStream([...video.getVideoTracks(), ...boosted.getAudioTracks()])
-      }
-      // Sem captura por aplicativo, não cai para o som do sistema: seria justamente
-      // o mix com a call e o resto do PC. Melhor transmitir só a imagem.
-      audioModeRef.current = { kind: 'none' }
-      setAudioWarning(
-        'Não foi possível capturar o áudio desse aplicativo. A transmissão saiu sem som — confira em "Áudio de" se ele aparece tocando e transmita de novo.',
-      )
-      return new MediaStream([...video.getVideoTracks()])
-    }
-
-    return captureSystem(sourceId, mode.kind === 'system')
-  }
-
   async function startSharing() {
     setShareError('')
-    setAudioWarning('')
+    audio.clearWarning()
+    infoLog('capture', 'pedido de transmissão', { desktop: Boolean(window.sinal?.isDesktop), includeAudio, audioChoice })
+    incrementMetric('capture.startAttempts')
     try {
       if (window.sinal?.isDesktop) {
         const [sources, apps] = await Promise.all([
           window.sinal.listSources(),
           window.sinal.listAudioProcesses().catch(() => [] as AudioProcess[]),
         ])
+        debugLog('capture', 'fontes listadas', { sources: sources.length, audioApps: apps.length })
         setAudioApps(apps)
         setPicker(sources)
         return
@@ -707,14 +531,20 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
         video: CAPTURE_VIDEO,
         audio: CAPTURE_AUDIO,
       })
+      infoLog('capture', 'captura do navegador pronta', {
+        video: describeVideoTrack(captured),
+        audio: describeAudioTracks(captured),
+      })
       if (includeAudio && captured.getAudioTracks().length === 0) {
-        setAudioWarning(
+        audio.setWarning(
           'A transmissão saiu sem áudio: marque "compartilhar o som da aba" na janela do navegador e transmita de novo.',
         )
       }
-      publish(withBoostedAudio(captured, () => {}))
+      publish(audio.boost(captured))
     } catch (err) {
-      const failure = err as Error
+      const failure = describeError(err)
+      warnLog('capture', 'falha ao iniciar a transmissão', failure)
+      incrementMetric('capture.failures')
       if (failure.name !== 'NotAllowedError') setShareError(`Não foi possível capturar a tela: ${failure.message}`)
     }
   }
@@ -723,12 +553,14 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
     setPicker(null)
     if (!window.sinal) return
     try {
-      const stream = await captureSelection(source.id, source.name)
+      const stream = await audio.captureSelection(source.id, source.name)
       sourceIdRef.current = source.id
       sourceNameRef.current = source.name
       publish(stream)
+      infoLog('capture', 'transmissão publicada', { source: source.name, video: describeVideoTrack(stream) })
     } catch (err) {
-      const failure = err as Error
+      const failure = describeError(err)
+      incrementMetric('capture.failures')
       if (failure.name !== 'NotAllowedError') setShareError(`Não foi possível capturar a tela: ${failure.message}`)
     }
   }
@@ -742,15 +574,19 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
     // isso viraria uma cascata de engasgos: depois de 3 recapturas em 10 s, para de tentar
     // até o formato ficar estável.
     const recent = refitsRef.current.filter((at) => now - at < 10_000)
-    if (recent.length >= 3) return
+    if (recent.length >= 3) {
+      warnLog('capture', 'recapturas demais em 10 s; aguardando a fonte estabilizar')
+      return
+    }
     recent.push(now)
     refitsRef.current = recent
     lastRefitRef.current = now
+    incrementMetric('capture.refits')
     // A janela mudou de formato, mas o áudio do aplicativo não depende disso:
     // recapturar só o vídeo mantém o som no ar. Refazer o caminho completo aqui
     // reiniciava a captura do processo e cortava o áudio de quem está assistindo.
-    const audio = localStream?.getAudioTracks()[0]
-    const keepAudio = audioModeRef.current.kind === 'app' && audio?.readyState === 'live' ? audio : null
+    const audioTrack = localStream?.getAudioTracks()[0]
+    const keepAudio = audio.modeRef.current.kind === 'app' && audioTrack?.readyState === 'live' ? audioTrack : null
     try {
       if (keepAudio) {
         await window.sinal?.selectSource(sourceId, false)
@@ -758,18 +594,14 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
         const videoTrack = video.getVideoTracks()[0]
         if (!videoTrack) return
         replaceCapture(new MediaStream([videoTrack, keepAudio]))
-        // A track nova já entra com o formato certo: sem isso o próximo `resize` do
-        // preview comparava com a proporção antiga e pedia outra recaptura.
-        const settings = videoTrack.getSettings()
-        if (settings.width && settings.height) geometryRef.current = String(settings.width / settings.height)
+        infoLog('capture', 'recaptura só do vídeo (áudio mantido)', { video: describeVideoTrack(video) })
         return
       }
-      const stream = await captureSelection(sourceId, sourceNameRef.current)
+      const stream = await audio.captureSelection(sourceId, sourceNameRef.current)
       replaceCapture(stream)
-      const settings = stream.getVideoTracks()[0]?.getSettings()
-      if (settings?.width && settings?.height) geometryRef.current = String(settings.width / settings.height)
-    } catch {
-      /* segue com a captura atual */
+      infoLog('capture', 'recaptura completa', { video: describeVideoTrack(stream) })
+    } catch (err) {
+      warnLog('capture', 'recaptura falhou; seguindo com a captura atual', describeError(err))
     }
   }
 
@@ -787,38 +619,35 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
   }, [])
 
   function stopSharing() {
+    infoLog('capture', 'transmissão encerrada pelo usuário')
     void window.sinal?.clearSource?.()
-    const running = audioCheckRef.current
-    if (running) {
-      window.clearInterval(running.timer)
-      void running.ctx.close()
-      audioCheckRef.current = null
-    }
-    setAudioWarning('')
-    releaseAudio()
+    audio.clearWarning()
+    audio.release()
     unpublish()
   }
 
   function leaveRoom() {
+    infoLog('room', 'saindo da sala')
     void window.sinal?.clearSource?.()
-    releaseAudio()
+    audio.release()
     unpublish()
     location.hash = ''
   }
 
   useEffect(
     () => () => {
-      const running = audioCheckRef.current
-      if (running) {
-        window.clearInterval(running.timer)
-        void running.ctx.close()
-      }
-      audioChainRef.current?.dispose()
-      audioChainRef.current = null
       window.clearTimeout(toastTimer.current)
     },
     [],
   )
+
+  // Métricas de saída: alimentam o painel e deixam o relatório com números reais.
+  useEffect(() => {
+    if (!sharing) return
+    recordMetric('capture.viewers', stats.connectedPeers)
+    recordMetric('capture.outKbps', stats.outKbps)
+    if (stats.capture) recordMetric('capture.videoHeight', stats.capture.height)
+  }, [sharing, stats])
 
   const overlays = state === 'error' || state === 'closed'
   const liveCount = tiles.length
@@ -872,12 +701,7 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
                 >
                   <svg viewBox="0 0 12 12" aria-hidden="true">
                     {maximized ? (
-                      <path
-                        d="M3.4 4.6h4v4h-4zM4.6 3.4h4v4"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="1.1"
-                      />
+                      <path d="M3.4 4.6h4v4h-4zM4.6 3.4h4v4" fill="none" stroke="currentColor" strokeWidth="1.1" />
                     ) : (
                       <rect x="3" y="3" width="6" height="6" fill="none" stroke="currentColor" strokeWidth="1.1" />
                     )}
@@ -1056,6 +880,18 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
         </div>
       )}
 
+      {debugOpen && (
+        <DebugPanel
+          code={code}
+          state={state}
+          stats={stats}
+          peers={peers}
+          localStream={localStream}
+          sharing={sharing}
+          onClose={() => setDebugOpen(false)}
+        />
+      )}
+
       {overlays && (
         <div className="overlay">
           <div className="card narrow">
@@ -1108,10 +944,7 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
             {includeAudio && (
               <label className="audio-pick">
                 <span>Áudio de</span>
-                <select
-                  value={audioChoice}
-                  onChange={(event) => setAudioChoice(event.target.value)}
-                >
+                <select value={audioChoice} onChange={(event) => setAudioChoice(event.target.value)}>
                   <option value="auto">Automático (o aplicativo da janela)</option>
                   {audioApps.map((app) => (
                     <option key={app.pid} value={String(app.pid)}>
@@ -1137,288 +970,6 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
           </div>
         </div>
       )}
-    </div>
-  )
-}
-
-function ScreenIcon() {
-  return (
-    <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
-      <rect x="3" y="5" width="18" height="12" rx="2.2" fill="none" stroke="currentColor" strokeWidth="1.7" />
-      <path d="M9 20h6" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
-    </svg>
-  )
-}
-
-function StopIcon() {
-  return (
-    <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
-      <rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor" />
-    </svg>
-  )
-}
-
-function EyeIcon() {
-  return (
-    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
-      <path
-        d="M2.6 12s3.4-6.2 9.4-6.2S21.4 12 21.4 12s-3.4 6.2-9.4 6.2S2.6 12 2.6 12z"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.6"
-      />
-      <circle cx="12" cy="12" r="2.6" fill="none" stroke="currentColor" strokeWidth="1.6" />
-    </svg>
-  )
-}
-
-function ExpandIcon() {
-  return (
-    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
-      <path
-        d="M9 4H4v5M15 4h5v5M15 20h5v-5M9 20H4v-5"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.7"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  )
-}
-
-function CollapseIcon() {
-  return (
-    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
-      <path
-        d="M4 9h5V4M20 9h-5V4M20 15h-5v5M4 15h5v5"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.7"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  )
-}
-
-// Um transmissor no palco. O volume é de cada transmissão mas mora no RoomView, para
-// sobreviver ao remount; a tela cheia é do próprio tile.
-function StageTile({
-  stream,
-  name,
-  self,
-  volume,
-  lastVolume,
-  onVolumeChange,
-  videoRef,
-  focused = false,
-  focusable = false,
-  onToggleFocus,
-}: {
-  stream: MediaStream
-  name: string
-  self: boolean
-  // Volume da transmissão, vindo do RoomView (0 = mudo) e o último nível usado.
-  volume: number
-  lastVolume: number
-  onVolumeChange: (volume: number, last: number) => void
-  // Só o tile do preview alimenta a checagem de proporção da captura (refit).
-  videoRef?: React.RefObject<HTMLVideoElement>
-  // Foco no palco: a transmissão clicada ocupa tudo; as outras nem são montadas.
-  focused?: boolean
-  // Com uma transmissão só não há o que focar: o tile não vira clicável.
-  focusable?: boolean
-  onToggleFocus?: () => void
-}) {
-  const ownRef = useRef<HTMLVideoElement>(null)
-  const elementRef = videoRef ?? ownRef
-  const frameRef = useRef<HTMLDivElement>(null)
-  const [hasAudio, setHasAudio] = useState(false)
-  const [isFullscreen, setIsFullscreen] = useState(false)
-
-  useEffect(() => {
-    if (elementRef.current) elementRef.current.srcObject = stream
-  }, [elementRef, stream])
-
-  // O volume vive no elemento de vídeo e não sobrevive à troca de stream: sem
-  // reaplicar, um <video> recém-criado voltaria a tocar a 100%.
-  useEffect(() => {
-    if (elementRef.current) elementRef.current.volume = volume
-  }, [elementRef, volume, stream])
-
-  // A track de áudio chega em um evento separado do vídeo e pode nem existir: sem
-  // isso o botão de som ficava ativo sem nada para silenciar.
-  useEffect(() => {
-    const sync = () => setHasAudio(stream.getAudioTracks().length > 0)
-    sync()
-    stream.addEventListener('addtrack', sync)
-    stream.addEventListener('removetrack', sync)
-    return () => {
-      stream.removeEventListener('addtrack', sync)
-      stream.removeEventListener('removetrack', sync)
-    }
-  }, [stream])
-
-  useEffect(() => {
-    const onChange = () => setIsFullscreen(document.fullscreenElement === frameRef.current)
-    document.addEventListener('fullscreenchange', onChange)
-    return () => document.removeEventListener('fullscreenchange', onChange)
-  }, [])
-
-  function toggleFullscreen() {
-    if (document.fullscreenElement) {
-      void document.exitFullscreen().catch(() => {})
-      return
-    }
-    void frameRef.current?.requestFullscreen?.().catch(() => {})
-  }
-
-  // Clicar no quadro foca a transmissão; clicar de novo na principal volta à grade.
-  function activate() {
-    if (!focusable) return
-    onToggleFocus?.()
-  }
-
-  // Clicar no ícone alterna mudo e o último volume usado, como no player do YouTube.
-  function toggleMute() {
-    if (volume > 0) {
-      onVolumeChange(0, volume)
-      return
-    }
-    const restore = lastVolume > 0 ? lastVolume : 1
-    onVolumeChange(restore, restore)
-  }
-
-  return (
-    <div
-      ref={frameRef}
-      className={`video-frame is-live${focused ? ' is-focused' : ''}`}
-      role={focusable ? 'button' : undefined}
-      tabIndex={focusable ? 0 : undefined}
-      aria-label={focusable ? (focused ? 'Voltar à grade' : `Focar a transmissão de ${name}`) : undefined}
-      onClick={focusable ? activate : undefined}
-      onKeyDown={
-        focusable
-          ? (event) => {
-              // Só o próprio quadro: Enter/Espaço num controle interno é do controle.
-              if (event.target !== event.currentTarget) return
-              if (event.key !== 'Enter' && event.key !== ' ') return
-              event.preventDefault()
-              activate()
-            }
-          : undefined
-      }
-    >
-      {/* Quem transmite já ouve o próprio áudio direto no sistema: tocar o preview
-          aqui fazia o loopback recapturar esse som em laço (o retorno). */}
-      <video
-        ref={elementRef}
-        autoPlay
-        playsInline
-        muted={self || volume === 0}
-      />
-
-      {/* Sair do foco: mesmo estilo dos controles, no hover, no topo-esquerdo. */}
-      {focused && (
-        <button
-          type="button"
-          className="tile-back"
-          onClick={(event) => {
-            event.stopPropagation()
-            onToggleFocus?.()
-          }}
-          title="Voltar à grade"
-          aria-label="Voltar à grade"
-        >
-          <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
-            <path
-              d="M15 6l-6 6 6 6"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.8"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
-        </button>
-      )}
-
-      <span className={`tile-name${self ? '' : ' live'}`}>{name}</span>
-
-      <div className="stage-tools" onClick={(event) => event.stopPropagation()} onKeyDown={(event) => event.stopPropagation()}>
-        {/* Sem track de áudio não há o que silenciar: um botão ativo aqui só confundia. */}
-        {!self && hasAudio && (
-          <div className={`volume${volume === 0 ? ' is-muted' : ''}`}>
-            <button
-              type="button"
-              className="volume-icon"
-              onClick={toggleMute}
-              title={volume === 0 ? 'Ativar som' : 'Silenciar'}
-              aria-label={volume === 0 ? 'Ativar som' : 'Silenciar'}
-            >
-              <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
-                <path d="M4 9.6h3.3L12 5.6v12.8L7.3 14.4H4z" fill="currentColor" />
-                {volume === 0 ? (
-                  <path
-                    d="M16 9.5l4.5 5M20.5 9.5L16 14.5"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.7"
-                    strokeLinecap="round"
-                  />
-                ) : (
-                  <>
-                    <path
-                      d={`M15.6 9.1a4.3 4.3 0 0 1 0 5.8`}
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="1.7"
-                      strokeLinecap="round"
-                    />
-                    {volume > 0.5 && (
-                      <path
-                        d="M18.4 6.4a8.4 8.4 0 0 1 0 11.2"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="1.7"
-                        strokeLinecap="round"
-                      />
-                    )}
-                  </>
-                )}
-              </svg>
-            </button>
-            <input
-              type="range"
-              className="volume-slider"
-              min={0}
-              max={1}
-              step={0.01}
-              value={volume}
-              aria-label="Volume da transmissão"
-              onChange={(event) => {
-                const next = Number(event.target.value)
-                // Arrastar para um nível também vira o "último volume" do unmute.
-                onVolumeChange(next, next > 0 ? next : lastVolume)
-              }}
-              style={{ ['--fill' as string]: `${volume * 100}%` } as React.CSSProperties}
-            />
-          </div>
-        )}
-        {!self && !hasAudio && (
-          <span className="stage-hint" title="Quem transmite está sem áudio">
-            Sem áudio
-          </span>
-        )}
-        {/* A tela cheia vai no quadro, não no <video>: assim o som continua
-            acessível em vez dos controles nativos desabilitados. */}
-        {!self && (
-          <button className="button ghost small" onClick={toggleFullscreen}>
-            {isFullscreen ? 'Sair da tela cheia' : 'Tela cheia'}
-          </button>
-        )}
-      </div>
     </div>
   )
 }

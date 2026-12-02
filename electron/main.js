@@ -113,7 +113,11 @@ function createWindow() {
     },
   })
 
-  win.loadURL(`http://${LOCAL}:${activePort}/`)
+  // Em desenvolvimento, SINAL_DEV_URL abre a janela no Vite (ex.: http://127.0.0.1:5173),
+  // que tem o mesmo preload do app mas recarrega a cada edição. Sem a variável, abre o
+  // dist embutido, servido pelo servidor local do app.
+  const devUrl = process.env.SINAL_DEV_URL
+  win.loadURL(devUrl || `http://${LOCAL}:${activePort}/`)
   return win
 }
 

@@ -661,10 +661,12 @@ input:focus {
   padding: 0 11px;
   border-radius: 999px;
   border: 1px solid var(--line);
+  /* Sem backdrop-filter: este rótulo fica em cima do vídeo que está tocando, e o
+     desfoque precisaria ser recalculado a cada quadro — caro e sentido como engasgo.
+     O fundo já é 78% opaco, então a diferença visual é praticamente nula. */
   background: rgba(10, 12, 14, 0.78);
   font-size: 11.5px;
   color: #d3d3da;
-  backdrop-filter: blur(8px);
 }
 
 .tile-name.live {
@@ -863,9 +865,10 @@ input:focus {
   padding: 8px;
   border-radius: 26px;
   border: 1px solid var(--line);
+  /* Mesmo motivo do nome do tile: o dock flutua sobre o vídeo ao vivo e já é 94%
+     opaco, então o desfoque custava quadro sem aparecer no resultado. */
   background: rgba(10, 12, 14, 0.94);
   box-shadow: 0 22px 55px rgba(0, 0, 0, 0.6);
-  backdrop-filter: blur(18px);
 }
 
 .dock.is-hidden {
@@ -1392,4 +1395,187 @@ input:focus {
   .room-pill-label {
     display: none;
   }
+}
+
+/* ---------- diagnóstico (Ctrl+Shift+D) ---------- */
+
+/* Painel sobreposto: não empurra o palco nem o dock, então abrir e fechar não
+   redimensiona o vídeo (o que dispararia uma recaptura no desktop). */
+.debug-panel {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 80;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: min(380px, 92vw);
+  padding: 14px 16px;
+  overflow: hidden;
+  background: rgba(10, 12, 14, 0.97);
+  border-left: 1px solid var(--line);
+  box-shadow: -18px 0 40px rgba(0, 0, 0, 0.5);
+  font-size: 12px;
+  color: #d7d7de;
+}
+
+.debug-panel header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+
+/* Só o miolo rola: cabeçalho e rodapé (botão de copiar) ficam sempre no lugar. */
+.debug-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.debug-panel h4 {
+  margin: 0 0 6px;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #8b8b96;
+}
+
+.debug-room {
+  padding: 1px 7px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+}
+
+.debug-close {
+  margin-left: auto;
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.debug-close:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.debug-panel dl {
+  display: grid;
+  grid-template-columns: 70px 1fr;
+  gap: 3px 8px;
+  margin: 0;
+}
+
+.debug-panel dt {
+  color: #8b8b96;
+}
+
+.debug-panel dd {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: ui-monospace, 'Cascadia Mono', monospace;
+  font-size: 11px;
+}
+
+.debug-table {
+  width: 100%;
+  margin-top: 8px;
+  border-collapse: collapse;
+  font-family: ui-monospace, 'Cascadia Mono', monospace;
+  font-size: 10.5px;
+}
+
+.debug-table th,
+.debug-table td {
+  padding: 3px 4px;
+  text-align: left;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.debug-table th {
+  color: #8b8b96;
+  font-weight: 500;
+}
+
+.debug-metrics {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.debug-metrics li {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-family: ui-monospace, 'Cascadia Mono', monospace;
+  font-size: 11px;
+}
+
+.debug-metrics em {
+  color: #8b8b96;
+  font-style: normal;
+}
+
+.debug-events {
+  flex: none;
+}
+
+/* Lista com rolagem própria e ordem cronológica (mais novo embaixo). */
+.debug-events ol {
+  max-height: 45vh;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  font-family: ui-monospace, 'Cascadia Mono', monospace;
+  font-size: 10.5px;
+  line-height: 1.5;
+}
+
+.debug-events li {
+  padding: 3px 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+}
+
+.debug-events time {
+  color: #6f6f7a;
+}
+
+.debug-events pre {
+  margin: 2px 0 0;
+  color: #a1a1ab;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.debug-muted {
+  color: #8b8b96;
+  font-weight: 400;
+}
+
+.debug-panel footer {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  padding-top: 4px;
+  border-top: 1px solid var(--line);
 }

@@ -1,0 +1,89 @@
+import { describe, expect, it } from 'bun:test'
+import { connKey, dirOf, peerOf, rtcConfig, tuneVideoSender, viewerProfile } from '../src/lib/webrtc'
+
+type SendParams = {
+  encodings: { maxBitrate?: number; maxFramerate?: number; scaleResolutionDownBy?: number }[]
+  degradationPreference?: string
+}
+
+function fakeSender() {
+  const calls: SendParams[] = []
+  const sender = {
+    getParameters: () => ({ encodings: [{}] }) as unknown as RTCRtpSendParameters,
+    setParameters: async (params: RTCRtpSendParameters) => {
+      calls.push(params as unknown as SendParams)
+    },
+  } as unknown as RTCRtpSender
+  return { sender, calls }
+}
+
+describe('viewerProfile', () => {
+  it('reduz banda e resolução conforme entram espectadores', () => {
+    expect(viewerProfile(0)).toEqual({ maxBitrate: 8_000_000, maxHeight: 0 })
+    expect(viewerProfile(1)).toEqual({ maxBitrate: 8_000_000, maxHeight: 0 })
+    expect(viewerProfile(2)).toEqual({ maxBitrate: 6_000_000, maxHeight: 1080 })
+    expect(viewerProfile(3)).toEqual({ maxBitrate: 4_000_000, maxHeight: 900 })
+    expect(viewerProfile(4)).toEqual({ maxBitrate: 2_500_000, maxHeight: 720 })
+  })
+})
+
+describe('tuneVideoSender', () => {
+  // Regressão: a 0.5.1/0.5.2 gravava degradationPreference dentro de encodings[0] e o
+  // Chrome ignorava — a política de qualidade nunca era aplicada.
+  it('aplica degradationPreference no topo dos parâmetros', async () => {
+    const { sender, calls } = fakeSender()
+    await tuneVideoSender(sender, 1, 1440)
+    expect(calls[0].degradationPreference).toBe('maintain-framerate')
+    expect(calls[0].encodings[0].maxBitrate).toBe(8_000_000)
+    expect(calls[0].encodings[0].maxFramerate).toBe(60)
+    expect(calls[0].encodings[0].scaleResolutionDownBy).toBe(1)
+  })
+
+  it('reduz a resolução de uma fonte 1440p para dois espectadores', async () => {
+    const { sender, calls } = fakeSender()
+    await tuneVideoSender(sender, 2, 1440)
+    expect(calls[0].encodings[0].maxBitrate).toBe(6_000_000)
+    expect(calls[0].encodings[0].scaleResolutionDownBy).toBeCloseTo(1.33, 2)
+  })
+
+  it('nunca amplia a imagem (scale mínimo 1)', async () => {
+    const { sender, calls } = fakeSender()
+    await tuneVideoSender(sender, 4, 480)
+    expect(calls[0].encodings[0].scaleResolutionDownBy).toBe(1)
+  })
+
+  it('setParameters recusado não derruba a transmissão', async () => {
+    const sender = {
+      getParameters: () => ({ encodings: [{}] }),
+      setParameters: async () => {
+        throw new Error('recusado')
+      },
+    } as unknown as RTCRtpSender
+    await expect(tuneVideoSender(sender, 1, 1080)).resolves.toBeUndefined()
+  })
+})
+
+describe('rtcConfig', () => {
+  it('sempre traz STUN e não vaza TURN sem configuração', () => {
+    const config = rtcConfig({})
+    expect(config.iceServers?.length).toBe(1)
+    expect(config.bundlePolicy).toBe('max-bundle')
+  })
+
+  it('adiciona TURN quando as variáveis existem', () => {
+    const config = rtcConfig({ VITE_TURN_URL: 'turn:exemplo:3478', VITE_TURN_USER: 'u', VITE_TURN_CREDENTIAL: 'p' })
+    expect(config.iceServers?.length).toBe(2)
+    expect(config.iceServers?.[1]).toMatchObject({ urls: 'turn:exemplo:3478', username: 'u' })
+  })
+})
+
+describe('chaves de conexão', () => {
+  it('separa saída e entrada da mesma dupla', () => {
+    expect(connKey('out', 'p1')).toBe('out:p1')
+    expect(connKey('in', 'p1')).toBe('in:p1')
+    expect(dirOf('out:p1')).toBe('out')
+    expect(dirOf('in:p1')).toBe('in')
+    expect(peerOf('in:p1')).toBe('p1')
+    expect(peerOf('out:p1')).toBe('p1')
+  })
+})

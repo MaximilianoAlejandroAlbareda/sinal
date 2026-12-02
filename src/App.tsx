@@ -2,18 +2,10 @@ import { useEffect, useState } from 'react'
 import Home from './pages/Home'
 import Room from './pages/Room'
 import UpdateBanner from './components/UpdateBanner'
+import { parseHash, type Route } from './lib/roomRoute'
 
-type Route = { name: 'home' } | { name: 'room'; code: string; host: boolean }
-
-export function parseHash(hash: string): Route {
-  const match = hash.match(/^#\/sala\/([A-Za-z0-9]{4,8})(?:\?(.*))?$/)
-  if (!match) return { name: 'home' }
-  return {
-    name: 'room',
-    code: match[1].toUpperCase(),
-    host: /(?:^|&)host=1(?:&|$)/.test(match[2] ?? ''),
-  }
-}
+// Reexportado porque já era importado daqui; a regra em si vive em lib/roomRoute.
+export { parseHash } from './lib/roomRoute'
 
 export default function App() {
   const [route, setRoute] = useState<Route>(() => parseHash(location.hash))

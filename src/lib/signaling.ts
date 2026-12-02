@@ -1,3 +1,5 @@
+import { debugLog, incrementMetric, warnLog } from './diagnostics'
+
 // live: a pessoa está transmitindo agora (cada participante pode transmitir).
 // client: identificador estável do participante, não da conexão. O id muda a cada
 // reconexão e o nome é escolhido por quem entra (duas pessoas podem escolher o mesmo),
@@ -101,6 +103,7 @@ export class Signaling {
     this.ws = ws
     ws.onopen = () => {
       this.retry = 0
+      debugLog('signaling', 'conectado', { url: this.url })
       this.onStatus('open')
       this.keepAlive()
     }
@@ -108,7 +111,7 @@ export class Signaling {
       try {
         this.onMessage(JSON.parse(event.data) as ServerMessage)
       } catch {
-        /* mensagem inválida — ignora */
+        warnLog('signaling', 'mensagem inválida recebida do servidor', { size: String(event.data).length })
       }
     }
     // Erro não reconecta sozinho: o navegador sempre fecha o socket em seguida.
@@ -143,6 +146,8 @@ export class Signaling {
     this.onStatus('closed')
     const delay = Math.min(1000 * 2 ** this.retry, 15_000)
     this.retry += 1
+    incrementMetric('rtc.signalingReconnects')
+    warnLog('signaling', 'conexão caiu; reconectando', { attempt: this.retry, delay })
     this.timer = window.setTimeout(() => {
       this.timer = null
       this.open()
@@ -150,7 +155,13 @@ export class Signaling {
   }
 
   send(message: Record<string, unknown>) {
-    if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(message))
+    if (this.ws?.readyState === WebSocket.OPEN) {
+      this.ws.send(JSON.stringify(message))
+      return
+    }
+    // O keepalive falha o tempo todo enquanto o socket está caído: só os envios de
+    // verdade (sinalização, live) viram evento.
+    if (message.type !== 'ping') debugLog('signaling', 'mensagem descartada: socket fechado', { type: message.type })
   }
 
   close() {

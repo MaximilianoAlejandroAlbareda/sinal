@@ -1,0 +1,95 @@
+// Regras puras da captura: restrições de mídia, escolha da fonte de áudio e um
+// retrato da track de vídeo para logs/diagnóstico.
+
+import type { AudioProcess } from '../env'
+
+// resizeMode: 'none' pede para o navegador não encaixar a fonte num tamanho fixo.
+// Sem isso, quando a janela capturada muda de formato (ex.: vídeo em tela cheia) o
+// Chromium recorta a imagem para caber no enquadramento antigo — some a parte de baixo.
+export const CAPTURE_VIDEO = {
+  frameRate: { ideal: 60, max: 60 },
+  resizeMode: 'none',
+} as unknown as MediaTrackConstraints
+
+// Áudio do sistema não é voz: os filtros de voz do Chromium (cancela eco, corta
+// ruído, ajusta ganho) abafam música e som de jogo. Pedimos a captura crua.
+export const CAPTURE_AUDIO = {
+  echoCancellation: false,
+  noiseSuppression: false,
+  autoGainControl: false,
+  channelCount: 2,
+} as unknown as MediaTrackConstraints
+
+// De onde vem o som transmitido: um aplicativo específico (o do que está sendo
+// compartilhado), a saída toda do Windows, ou nada.
+export type AudioMode = { kind: 'app'; pid: number } | { kind: 'system' } | { kind: 'none' }
+
+/**
+ * Casamento por nome, usado só quando o pid da janela não pôde ser resolvido.
+ * O nome só casa quando o título da janela traz o nome do app: o Spotify mostra o
+ * nome da faixa, jogo mostra o nome da cena. Por isso o pid é o caminho preferido.
+ */
+export function matchAudioApp(sourceName: string, apps: AudioProcess[]): AudioProcess | null {
+  const title = sourceName.toLowerCase()
+  return (
+    apps.find((app) => {
+      const name = app.name.toLowerCase().replace(/\.exe$/, '')
+      // Nome de 1–2 letras casa com quase todo título: antes um app chamado "A"
+      // virava o áudio de qualquer janela.
+      if (name.length < 3) return false
+      if (title.includes(name)) return true
+      const first = name.split(' ')[0]
+      return first.length > 3 && title.includes(first)
+    }) ?? null
+  )
+}
+
+/**
+ * Decide a fonte de áudio. Sem correspondência no modo automático fica sem áudio:
+ * puxar o som do sistema inteiro traria justamente a call e os outros apps que a
+ * captura por aplicativo evita.
+ */
+export function resolveAudioMode(options: {
+  includeAudio: boolean
+  audioChoice: string
+  audioApps: AudioProcess[]
+  sourceName: string
+}): AudioMode {
+  const { includeAudio, audioChoice, audioApps, sourceName } = options
+  if (!includeAudio) return { kind: 'none' }
+  if (audioChoice === 'system') return { kind: 'system' }
+  if (audioChoice === 'none') return { kind: 'none' }
+  if (audioChoice !== 'auto') {
+    const pid = Number(audioChoice)
+    if (Number.isFinite(pid)) return { kind: 'app', pid }
+  }
+  const match = matchAudioApp(sourceName, audioApps)
+  return match ? { kind: 'app', pid: match.pid } : { kind: 'none' }
+}
+
+/** Retrato da track de vídeo para log e painel de depuração. */
+export function describeVideoTrack(stream: MediaStream | null | undefined) {
+  const track = stream?.getVideoTracks()[0]
+  if (!track) return null
+  const settings: MediaTrackSettings & { displaySurface?: string } = track.getSettings()
+  return {
+    label: track.label,
+    readyState: track.readyState,
+    muted: track.muted,
+    width: Number(settings.width ?? 0),
+    height: Number(settings.height ?? 0),
+    frameRate: Number(settings.frameRate ?? 0),
+    displaySurface: String(settings.displaySurface ?? ''),
+  }
+}
+
+/** Áudio: quantas tracks, qualidade e se o encoder vai receber alguma coisa. */
+export function describeAudioTracks(stream: MediaStream | null | undefined) {
+  const tracks = stream?.getAudioTracks() ?? []
+  return {
+    count: tracks.length,
+    readyState: tracks.map((track) => track.readyState),
+    muted: tracks.map((track) => track.muted),
+    label: tracks[0]?.label ?? '',
+  }
+}

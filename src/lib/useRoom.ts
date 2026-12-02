@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Signaling, localClientId, signalingUrl, type Peer, type ServerMessage } from './signaling'
 import { playJoin, playLeave } from './sounds'
+import { debugLog, infoLog, incrementMetric, recordMetric, warnLog } from './diagnostics'
+import { connKey, dirOf, peerOf, rtcConfig, tuneAudioSender, tuneVideoSender } from './webrtc'
 
 export type RoomState = 'connecting' | 'joined' | 'error' | 'closed'
 
@@ -33,43 +35,6 @@ const EMPTY_STATS: StreamStats = {
   connectedPeers: 0,
 }
 
-// Cada espectador custa um upload completo do anfitrião (mesh P2P): com mais gente
-// na sala a qualidade por pessoa precisa cair, senão a banda estoura e todos travam.
-function viewerProfile(viewers: number) {
-  if (viewers <= 1) return { maxBitrate: 8_000_000, maxHeight: 0 }
-  if (viewers === 2) return { maxBitrate: 6_000_000, maxHeight: 1080 }
-  if (viewers === 3) return { maxBitrate: 4_000_000, maxHeight: 900 }
-  return { maxBitrate: 2_500_000, maxHeight: 720 }
-}
-
-// O Opus do WebRTC abre ~32 kb/s em modo voz: serve para fala e vira chiado em
-// música/som de jogo. Sobe o teto do áudio para o encoder usar banda de verdade.
-function tuneAudioSender(sender: RTCRtpSender) {
-  try {
-    const params = sender.getParameters()
-    params.encodings = params.encodings?.length ? params.encodings : [{}]
-    params.encodings[0].maxBitrate = 128_000
-    void sender.setParameters(params).catch(() => {})
-  } catch {
-    /* segue com o padrão do navegador */
-  }
-}
-
-function rtcConfig(): RTCConfiguration {
-  const iceServers: RTCIceServer[] = [
-    { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] },
-  ]
-  const turnUrl = import.meta.env.VITE_TURN_URL as string | undefined
-  if (turnUrl) {
-    iceServers.push({
-      urls: turnUrl,
-      username: import.meta.env.VITE_TURN_USER as string | undefined,
-      credential: import.meta.env.VITE_TURN_CREDENTIAL as string | undefined,
-    })
-  }
-  return { iceServers, bundlePolicy: 'max-bundle' }
-}
-
 type SignalPayload = {
   kind: 'offer' | 'answer' | 'candidate' | 'request'
   // Direção da conexão **do ponto de vista de quem envia a mensagem**: 'out' = eu
@@ -80,10 +45,6 @@ type SignalPayload = {
   sdp?: RTCSessionDescriptionInit
   candidate?: RTCIceCandidateInit
 }
-
-const connKey = (dir: 'out' | 'in', id: string) => `${dir}:${id}`
-const dirOf = (key: string) => (key.startsWith('in:') ? 'in' : 'out')
-const peerOf = (key: string) => key.slice(key.indexOf(':') + 1)
 
 export function useRoom(room: string, name: string, isOwner: boolean) {
   const [state, setState] = useState<RoomState>('connecting')
@@ -158,22 +119,8 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
   // Ajusta o que sai para um espectador: teto de banda e resolução conforme o
   // tamanho da sala, sem renegociar (setParameters vale na hora).
   const tuneSender = useCallback(async (sender: RTCRtpSender, viewers: number) => {
-    const profile = viewerProfile(viewers)
     const settings = localStreamRef.current?.getVideoTracks()[0]?.getSettings()
-    const sourceHeight = Number(settings?.height ?? 0)
-    const scale = profile.maxHeight && sourceHeight > profile.maxHeight ? sourceHeight / profile.maxHeight : 1
-    try {
-      const params = sender.getParameters()
-      params.encodings = params.encodings?.length ? params.encodings : [{}]
-      params.encodings[0].maxBitrate = profile.maxBitrate
-      params.encodings[0].maxFramerate = 60
-      params.encodings[0].scaleResolutionDownBy = Math.max(1, Math.min(4, Math.round(scale * 100) / 100))
-      // Prioriza fluidez: se a rede/CPU apertar, cai a resolução e mantém o framerate.
-      params.degradationPreference = 'maintain-framerate'
-      await sender.setParameters(params)
-    } catch {
-      /* alguns navegadores recusam — segue com o padrão */
-    }
+    await tuneVideoSender(sender, viewers, Number(settings?.height ?? 0))
   }, [])
 
   const retune = useCallback(() => {
@@ -214,6 +161,7 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
       const audioSender = pc.getSenders().find((item) => item.track?.kind === 'audio')
       if (audioSender) tuneAudioSender(audioSender)
 
+      debugLog('rtc', 'oferta enviada', { to: peerId, tracks: stream.getTracks().map((track) => track.kind) })
       send({ type: 'signal', to: peerId, data: { kind: 'offer', pc: 'out', sdp: pc.localDescription } })
     },
     [closePc, outCount, send, tuneSender],
@@ -260,7 +208,12 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
           if (pc.connectionState !== 'failed') return
           // Quem recebe pede uma oferta nova, até 3 vezes por transmissor.
           const tries = retriesRef.current.get(from) ?? 0
-          if (tries >= 3) return
+          if (tries >= 3) {
+            warnLog('rtc', 'conexão de entrada falhou e as tentativas acabaram', { peer: from, tries })
+            return
+          }
+          warnLog('rtc', 'conexão de entrada falhou; pedindo nova oferta', { peer: from, tries: tries + 1 })
+          incrementMetric('rtc.offerRetries')
           retriesRef.current.set(from, tries + 1)
           send({ type: 'signal', to: from, data: { kind: 'request' } })
         }
@@ -270,6 +223,7 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
 
         const answer = await pc.createAnswer()
         await pc.setLocalDescription(answer)
+        debugLog('rtc', 'resposta enviada', { to: from })
         send({ type: 'signal', to: from, data: { kind: 'answer', pc: 'in', sdp: pc.localDescription } })
         return
       }
@@ -313,6 +267,7 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
     const stream = localStreamRef.current
     localStreamRef.current = null
     stream?.getTracks().forEach((track) => track.stop())
+    infoLog('rtc', 'transmissão despublicada', { tracks: stream?.getTracks().map((track) => track.kind) ?? [] })
 
     setLocalStream(null)
     send({ type: 'live', live: false })
@@ -336,6 +291,10 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
       })
       // O servidor confirma com um `live`; se recusar (cadeado ou teto de três), manda
       // um aviso e a captura é desfeita.
+      infoLog('rtc', 'transmissão publicada', {
+        tracks: stream.getTracks().map((track) => ({ kind: track.kind, label: track.label, state: track.readyState })),
+        peers: peersRef.current.size,
+      })
       send({ type: 'live', live: true })
       for (const peerId of peersRef.current.keys()) void offerTo(peerId)
     },
@@ -413,6 +372,8 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
             setState('joined')
 
             if (reconnected) {
+              infoLog('rtc', 'reconectado à sala; refazendo a malha', { peers: others.length })
+              incrementMetric('rtc.reconnects')
               // Todo mundo chegou com id novo e as conexões antigas ainda estariam
               // mandando vídeo em duplicidade: refaz a malha do zero.
               for (const key of [...pcsRef.current.keys()]) closePc(key)
@@ -491,6 +452,7 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
             break
 
           case 'error':
+            warnLog('room', 'erro do servidor de sinalização', { message: message.message })
             setError(message.message)
             setState('error')
             break
@@ -569,6 +531,14 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
       }
 
       if (stopped) return
+
+      recordMetric('rtc.outKbps', Math.round(total))
+      recordMetric('rtc.viewers', rows.length)
+      for (const row of rows) {
+        recordMetric('rtc.fps', row.fps)
+        recordMetric('rtc.rttMs', row.rtt ?? 0)
+        if (row.limiter) recordMetric('rtc.limiter.' + row.limiter, 1)
+      }
 
       const settings = localStreamRef.current?.getVideoTracks()[0]?.getSettings()
       setStats({
