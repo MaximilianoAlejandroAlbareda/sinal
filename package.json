@@ -12,6 +12,7 @@
     "server": "node server/cli.js",
     "app": "vite build && electron .",
     "app:dev": "electron .",
+    "icon": "bun scripts/make-icon.mjs",
     "package": "node scripts/package.mjs",
     "package:dir": "vite build && electron-builder --win --dir"
   },
@@ -24,9 +25,11 @@
     "files": [
       "electron/**/*",
       "server/**/*",
-      "dist/**/*"
+      "dist/**/*",
+      "build/icon.ico"
     ],
     "win": {
+      "icon": "build/icon.ico",
       "target": [
         "nsis",
         "portable"

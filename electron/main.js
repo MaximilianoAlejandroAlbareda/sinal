@@ -20,6 +20,8 @@ const os = require('node:os')
 const path = require('node:path')
 const fs = require('node:fs')
 const { app, BrowserWindow, Menu, dialog, desktopCapturer, ipcMain, session } = require('electron')
+// Ícone da marca (as mesmas barras de sinal do app), usado pela janela e pelo
+// empacotador. Gerado por scripts/make-icon.mjs.
 const { startServer } = require('../server/signaling')
 const { resolveSourceAudio, warmWindowMap } = require('./window-pids')
 
@@ -132,6 +134,7 @@ function createWindow() {
     frame: false,
     backgroundColor: '#000000',
     title: 'Sinal',
+    icon: path.join(__dirname, '..', 'build', 'icon.ico'),
     autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
