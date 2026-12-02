@@ -1,6 +1,16 @@
 import { describe, expect, it } from 'bun:test'
 import { readMetrics } from '../src/lib/diagnostics'
-import { connKey, dirOf, peerOf, rtcConfig, tuneVideoSender, viewerProfile } from '../src/lib/webrtc'
+import {
+  connKey,
+  dirOf,
+  peerOf,
+  preferHardwareCodecs,
+  preferHardwareEncoding,
+  rtcConfig,
+  tuneVideoSender,
+  viewerProfile,
+  type VideoCodecCapability,
+} from '../src/lib/webrtc'
 
 type SendParams = {
   encodings: { maxBitrate?: number; maxFramerate?: number; scaleResolutionDownBy?: number }[]
@@ -76,6 +86,64 @@ describe('tuneVideoSender', () => {
       },
     } as unknown as RTCRtpSender
     await expect(tuneVideoSender(sender, 1, 1080)).resolves.toBeUndefined()
+  })
+})
+
+describe('preferHardwareEncoding', () => {
+  const codecs = [
+    { mimeType: 'video/VP8' },
+    { mimeType: 'video/rtx' },
+    { mimeType: 'video/H264' },
+    { mimeType: 'video/VP9' },
+  ] as VideoCodecCapability[]
+
+  // Regressão da 0.6.5: sem preferência o Chromium escolhia VP8/libvpx, que só roda em
+  // software, e o encoder não dava conta de 1080p60 com o jogo na mesma máquina.
+  it('põe H.264 na frente e mantém os outros na ordem original', () => {
+    expect(preferHardwareCodecs(codecs).map((codec) => codec.mimeType)).toEqual([
+      'video/H264',
+      'video/VP8',
+      'video/rtx',
+      'video/VP9',
+    ])
+  })
+
+  it('sem H.264 devolve a lista como veio', () => {
+    const without = [codecs[0], codecs[3]]
+    expect(preferHardwareCodecs(without)).toBe(without)
+  })
+
+  it('aplica a ordem na transceiver antes da oferta', () => {
+    const applied: VideoCodecCapability[][] = []
+    const globals = globalThis as unknown as { RTCRtpSender?: unknown }
+    const original = globals.RTCRtpSender
+    globals.RTCRtpSender = { getCapabilities: () => ({ codecs }) }
+    try {
+      const transceiver = {
+        setCodecPreferences: (list: VideoCodecCapability[]) => applied.push(list),
+      } as unknown as RTCRtpTransceiver
+      const order = preferHardwareEncoding(transceiver)
+      expect(order[0]).toBe('video/H264')
+      expect(applied[0][0].mimeType).toBe('video/H264')
+    } finally {
+      globals.RTCRtpSender = original
+    }
+  })
+
+  it('transceiver sem setCodecPreferences não derruba a transmissão', () => {
+    const globals = globalThis as unknown as { RTCRtpSender?: unknown }
+    const original = globals.RTCRtpSender
+    globals.RTCRtpSender = { getCapabilities: () => ({ codecs }) }
+    try {
+      const transceiver = {
+        setCodecPreferences: () => {
+          throw new Error('recusado')
+        },
+      } as unknown as RTCRtpTransceiver
+      expect(preferHardwareEncoding(transceiver)).toEqual([])
+    } finally {
+      globals.RTCRtpSender = original
+    }
   })
 })
 

@@ -100,6 +100,46 @@ export async function tuneVideoSender(sender: RTCRtpSender, viewers: number, sou
   }
 }
 
+/**
+ * Ordena os codecs de vídeo com H.264 na frente, mantendo todos os outros na ordem
+ * original atrás — reordenar é preferência, não restrição: se o outro lado só falar
+ * VP8, a negociação ainda fecha nele.
+ */
+/** Só o campo que a ordenação usa: o tipo de codec do DOM muda entre versões. */
+export type VideoCodecCapability = { mimeType: string }
+
+export function preferHardwareCodecs<T extends VideoCodecCapability>(codecs: T[]): T[] {
+  const isH264 = (codec: T) => /^video\/h264/i.test(codec.mimeType)
+  const h264 = codecs.filter(isH264)
+  if (!h264.length) return codecs
+  return [...h264, ...codecs.filter((codec) => !isH264(codec))]
+}
+
+/**
+ * Manda a codificação de vídeo para o encoder de hardware da placa.
+ *
+ * Sem preferência, o Chromium escolhe VP8 (libvpx), que só existe em software: 1080p60
+ * de jogo com o jogo rodando na mesma máquina satura a CPU e o encoder entrega 15–20
+ * fps mesmo com a rede folgada. H.264 primeiro faz o navegador usar o encoder de
+ * hardware (NVENC/Quick Sync via Media Foundation), que não disputa CPU com o jogo.
+ *
+ * Devolve a ordem aplicada (vazia quando não deu para aplicar) para o log.
+ */
+export function preferHardwareEncoding(transceiver: RTCRtpTransceiver): string[] {
+  try {
+    const capabilities = RTCRtpSender.getCapabilities?.('video')
+    if (!capabilities?.codecs?.length) return []
+    const ordered = preferHardwareCodecs(capabilities.codecs as VideoCodecCapability[])
+    // O tipo do DOM pede Iterable<RTCRtpCodec>; o que o getCapabilities devolve são as
+    // capacidades. Em tempo de execução é exatamente o que o Chrome espera.
+    transceiver.setCodecPreferences(ordered as unknown as Parameters<RTCRtpTransceiver['setCodecPreferences']>[0])
+    return ordered.map((codec) => codec.mimeType)
+  } catch {
+    // Navegador sem setCodecPreferences: segue com a escolha padrão dele.
+    return []
+  }
+}
+
 // Chave de uma conexão: a mesma dupla tem uma de saída (eu transmito) e uma de
 // entrada (o peer transmite). Sem a direção, as candidatas de uma cairiam na outra.
 export const connKey = (dir: 'out' | 'in', id: string) => `${dir}:${id}`

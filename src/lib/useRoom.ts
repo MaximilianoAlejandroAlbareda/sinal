@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Signaling, localClientId, signalingUrl, type Peer, type ServerMessage } from './signaling'
 import { playJoin, playLeave } from './sounds'
 import { debugLog, infoLog, incrementMetric, recordMetric, warnLog } from './diagnostics'
-import { connKey, dirOf, peerOf, rtcConfig, tuneAudioSender, tuneVideoSender } from './webrtc'
+import { connKey, dirOf, peerOf, preferHardwareEncoding, rtcConfig, tuneAudioSender, tuneVideoSender } from './webrtc'
 
 export type RoomState = 'connecting' | 'joined' | 'error' | 'closed'
 
@@ -155,6 +155,16 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
       pcsRef.current.set(key, pc)
 
       for (const track of stream.getTracks()) pc.addTrack(track, stream)
+
+      // VP8 (o padrão do Chromium) só existe em software: 1080p60 de jogo satura a CPU
+      // e o encoder entrega ~15 fps com a rede folgada. H.264 na frente usa o encoder de
+      // hardware da placa. Precisa acontecer antes do createOffer, que é onde o Chrome
+      // decide os codecs que vão na oferta.
+      const videoTransceiver = pc.getTransceivers().find((item) => item.sender.track?.kind === 'video')
+      if (videoTransceiver) {
+        const codecs = preferHardwareEncoding(videoTransceiver)
+        debugLog('rtc', 'codecs de vídeo oferecidos', { preferido: codecs[0] ?? '', total: codecs.length })
+      }
 
       pc.onicecandidate = (event) => {
         if (!event.candidate) return

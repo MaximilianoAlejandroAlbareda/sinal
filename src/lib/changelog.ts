@@ -27,6 +27,18 @@ export const KIND_LABEL: Record<ChangeKind, string> = {
 // A mais recente primeiro: é o que a pessoa vê ao abrir.
 export const RELEASES: Release[] = [
   {
+    version: '0.6.6',
+    date: '2026-12-02',
+    groups: [
+      {
+        kind: 'melhoria',
+        items: [
+          'A transmissão passou a pedir H.264 ao navegador, que codifica na placa de vídeo (NVENC/Media Foundation) em vez do VP8 em software. Transmitindo um jogo em 1080p com uma pessoa assistindo, o fps entregue saiu de ~16 para 40–50: a codificação deixou de disputar CPU com o jogo.',
+        ],
+      },
+    ],
+  },
+  {
     version: '0.6.5',
     date: '2026-12-02',
     groups: [
