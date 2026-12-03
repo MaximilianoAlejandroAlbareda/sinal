@@ -30,9 +30,29 @@ function registerProtocolAtInstall() {
   }
 }
 
+/**
+ * Tira o sinal:// do registro na desinstalação. Sem isso a chave fica órfã logo depois
+ * de a pasta da versão ser apagada, e o Windows passa a abrir um executável que não
+ * existe mais — em vez de avisar que o app não está instalado. Mesmo hook síncrono da
+ * instalação, pelo mesmo motivo: roda antes de o app ficar pronto.
+ */
+function unregisterProtocolAtUninstall() {
+  try {
+    execFileSync('reg', ['delete', PROTOCOL_KEY, '/f'], { stdio: 'ignore' })
+  } catch (err) {
+    // Chave já ausente (ou nunca criada): a desinstalação segue.
+    if (!/not find|não.*encontrad/i.test(String(err.message || ''))) {
+      console.warn(`Não foi possível remover o link ${PROTOCOL}://:`, err.message)
+    }
+  }
+}
+
 // Velopack precisa rodar primeiro: pode reiniciar o processo para aplicar
 // atualizações ou executar hooks de instalação/desinstalação.
-VelopackApp.build().onAfterInstallFastCallback(registerProtocolAtInstall).run()
+VelopackApp.build()
+  .onAfterInstallFastCallback(registerProtocolAtInstall)
+  .onBeforeUninstallFastCallback(unregisterProtocolAtUninstall)
+  .run()
 
 // O feed aponta para o download do último release, e não para a lista de releases da
 // API do GitHub. Ela já ficou fora de sincronia uma vez (a 0.6.3 existia, mas não
