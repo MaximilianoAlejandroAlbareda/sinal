@@ -26,6 +26,7 @@ app.setAppUserModelId('com.sinal.desktop')
 // Ícone da marca (as mesmas barras de sinal do app), usado pela janela e pelo
 // empacotador. Gerado por scripts/make-icon.mjs.
 const { startServer } = require('../server/signaling')
+const { linkFromArgv, roomCodeFromLink } = require('./deep-link')
 const { resolveSourceAudio, warmWindowMap } = require('./window-pids')
 
 const requestedPort = Number(process.env.PORT)
@@ -34,6 +35,9 @@ const PORT = Number.isInteger(requestedPort) && requestedPort > 0 ? requestedPor
 // local; a janela do app continua abrindo pelo loopback.
 const HOST = '0.0.0.0'
 const LOCAL = '127.0.0.1'
+// Esquema do link do app (sinal://sala/ABCD). É o que o Windows entrega na linha de
+// comando quando alguém clica no convite com o Sinal instalado.
+const PROTOCOL = 'sinal'
 // Preenchida no boot: se a porta padrão estiver ocupada por outra instância, a janela
 // sobe em outra porta em vez de carregar a página daquela instância.
 let activePort = PORT
@@ -43,6 +47,9 @@ let activePort = PORT
 let mainWindow = null
 let tray = null
 let quitting = false
+// Sala pedida por um link que chegou antes de o renderer poder receber (abertura pelo
+// link, com a página ainda carregando). Fica guardada até o React pedir em app:take-room.
+let pendingRoomCode = linkFromArgv(process.argv)
 
 /** IPv4 desta máquina na rede local, usado no link que os convidados abrem. */
 function lanAddresses() {
@@ -174,6 +181,34 @@ function createWindow() {
   return win
 }
 
+/**
+ * Registra o sinal:// no sistema. Só vale para o app instalado: fora do pacote o alvo
+ * seria o electron.exe e o registro apontaria para um executável que não é o Sinal.
+ * Roda a cada boot porque o Velopack instala em pasta versionada — depois de uma
+ * atualização o caminho antigo deixa de existir e o link abriria nada.
+ */
+function registerProtocol() {
+  if (!app.isPackaged) return
+  if (!app.setAsDefaultProtocolClient(PROTOCOL)) {
+    console.warn(`Não foi possível registrar o link ${PROTOCOL}://`)
+  }
+}
+
+/**
+ * Abre a sala de um link sinal://sala/CODE: traz a janela da bandeja e entrega o
+ * código ao renderer. Com a página carregada basta o evento; durante o boot ele se
+ * perde, então o código também fica em pendingRoomCode para o React buscar ao montar.
+ */
+function openRoomFromLink(code) {
+  if (!code) return
+  pendingRoomCode = code
+  showWindow()
+  if (!app.isReady() || !mainWindow || mainWindow.isDestroyed()) return
+  if (mainWindow.webContents.isLoading()) return
+  mainWindow.webContents.send('app:open-room', code)
+  pendingRoomCode = null
+}
+
 /** Traz a janela de volta da bandeja, recriando-a se ela já tiver sido destruída. */
 function showWindow() {
   // Um segundo lançamento durante o boot não deve abrir janela antes da sala subir.
@@ -268,7 +303,18 @@ const hasSingleInstance = app.requestSingleInstanceLock()
 if (!hasSingleInstance) {
   app.quit()
 } else {
-  app.on('second-instance', () => showWindow())
+    // No Windows o link chega aqui, nos argumentos da segunda instância.
+  app.on('second-instance', (_event, argv) => {
+    const code = linkFromArgv(argv)
+    if (code) openRoomFromLink(code)
+    else showWindow()
+  })
+
+  // No macOS o link chega por este evento, e não pela linha de comando.
+  app.on('open-url', (event, url) => {
+    event.preventDefault()
+    openRoomFromLink(roomCodeFromLink(url))
+  })
 }
 
 // "Sair" da bandeja, atualização do Velopack e encerramento do sistema passam por
@@ -279,6 +325,8 @@ app.on('before-quit', () => {
 
 app.whenReady().then(async () => {
   if (!hasSingleInstance) return
+
+  registerProtocol()
 
   const indexFile = path.join(__dirname, '..', 'dist', 'index.html')
   if (!fs.existsSync(indexFile)) {
@@ -409,6 +457,13 @@ app.whenReady().then(async () => {
   })
 
   ipcMain.handle('app:lan', () => ({ port: activePort, addresses: lanAddresses() }))
+
+  // Entrega uma única vez a sala do link que chegou antes do renderer montar.
+  ipcMain.handle('app:take-room', () => {
+    const code = pendingRoomCode
+    pendingRoomCode = null
+    return code
+  })
 
   // Janela sem moldura: os controles da topbar fazem o que a barra do Windows faria.
   const windowOf = (event) => BrowserWindow.fromWebContents(event.sender)

@@ -16,6 +16,19 @@ export default function App() {
     return () => window.removeEventListener('hashchange', onChange)
   }, [])
 
+  // Link sinal://sala/CODE: o processo principal traz a janela da bandeja e manda o
+  // código. Com o app já aberto ele chega pelo evento; na abertura pelo link, o que
+  // ficou guardado enquanto a página carregava é buscado aqui.
+  useEffect(() => {
+    const open = (code: string | null) => {
+      if (code) location.hash = `#/sala/${code}`
+    }
+    const off = window.sinal?.onOpenRoom?.(open)
+    const pending = window.sinal?.takePendingRoom?.()
+    if (pending) void pending.then(open).catch(() => {})
+    return () => off?.()
+  }, [])
+
   return (
     <>
       <UpdateBanner />

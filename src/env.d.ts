@@ -26,6 +26,10 @@ declare global {
       selectSource: (id: string, audio: boolean, name?: string) => Promise<void>
       clearSource: () => Promise<void>
       lanInfo: () => Promise<{ port: number; addresses: string[] }>
+      /** Sala de um link sinal://sala/CODE que chegou antes de a página carregar. */
+      takePendingRoom: () => Promise<string | null>
+      /** Link sinal://sala/CODE aberto com o app já em execução (inclusive na bandeja). */
+      onOpenRoom: (callback: (code: string) => void) => () => void
       /** Controles da janela sem moldura (a topbar faz o que a barra do Windows faria). */
       minimizeWindow: () => Promise<void>
       toggleMaximizeWindow: () => Promise<boolean>
