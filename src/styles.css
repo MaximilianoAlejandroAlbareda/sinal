@@ -162,6 +162,12 @@ select {
   opacity: 0.75;
 }
 
+/* Menu do convite: abre a partir do pill da sala, encostado à esquerda. */
+.share-menu-list.left {
+  left: 0;
+  right: auto;
+}
+
 .share-menu-list {
   position: absolute;
   top: calc(100% + 6px);
