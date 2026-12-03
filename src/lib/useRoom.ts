@@ -400,17 +400,22 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
               setStalled([])
               retriesRef.current.clear()
 
-              if (localStreamRef.current) {
-                // Transmissor que voltou: reanuncia e chama cada presente.
-                send({ type: 'live', live: true })
-                for (const peer of others) void offerTo(peer.id)
-              } else {
+              if (!localStreamRef.current) {
                 // Quem assiste pede uma oferta nova a cada transmissor que continua
                 // no ar — sem isso a tela ficaria na espera até alguém reofertar.
                 for (const peer of others) {
                   if (peer.live) send({ type: 'signal', to: peer.id, data: { kind: 'request' } })
                 }
               }
+            }
+
+            // O `live` de publish pode ter saído antes de o socket abrir (ou antes de
+            // o servidor nos registrar na sala) e é descartado: a sala ficaria achando
+            // que não estamos no ar e ninguém pediria o vídeo. Reanuncia a cada
+            // entrada, não só na reconexão, e chama cada presente.
+            if (localStreamRef.current) {
+              send({ type: 'live', live: true })
+              for (const peer of others) void offerTo(peer.id)
             }
             break
           }

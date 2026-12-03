@@ -73,7 +73,9 @@ export function useAudioCapture(options: Options): AudioCapture {
       const track = stream.getAudioTracks()[0]
       if (!track) {
         warnLog('audio', 'transmissão sem track de áudio', describeAudioTracks(stream))
-        setWarning('A transmissão saiu sem áudio. Marque "Incluir áudio" e transmita de novo.')
+        setWarning(
+          'A transmissão saiu sem áudio. Marque "Incluir áudio" e use "Alterar janela" para recapturar com som, sem encerrar a transmissão.',
+        )
         return
       }
 
@@ -115,7 +117,7 @@ export function useAudioCapture(options: Options): AudioCapture {
         debugLog('audio', 'nível medido', { peak: Number(peak.toFixed(4)), sourceKind: sourceKind ?? 'app', paused })
         if (isSystem && peak < 0.002) {
           setWarning(
-            'O áudio do sistema está saindo mudo. O Windows captura o dispositivo de saída padrão: se ele for virtual (SteelSeries Sonar, Voicemod, NVIDIA) ou estiver sem volume, os espectadores não ouvem nada. Troque a saída padrão para o fone ou a caixa e transmita de novo.',
+            'O áudio do sistema está saindo mudo. O Windows captura o dispositivo de saída padrão: se ele for virtual (SteelSeries Sonar, Voicemod, NVIDIA) ou estiver sem volume, os espectadores não ouvem nada. Troque a saída padrão para o fone ou a caixa e use "Alterar janela" para recapturar o som.',
           )
         } else if (!paused) {
           setWarning('')
@@ -204,7 +206,7 @@ export function useAudioCapture(options: Options): AudioCapture {
       // Modo automático sem aplicativo correspondente: antes saía mudo e sem aviso.
       if (mode.kind === 'none' && includeAudio && audioChoice === 'auto') {
         setWarning(
-          'A transmissão saiu sem som: a janela escolhida não bateu com nenhum aplicativo tocando áudio. Em "Áudio de", escolha o app (ou "Todo o som do sistema") e transmita de novo.',
+          'A transmissão saiu sem som: a janela escolhida não bateu com nenhum aplicativo tocando áudio. Em "Áudio de", escolha o app (ou "Todo o som do sistema") e use "Alterar janela" para trocar a fonte com som.',
         )
       }
 
@@ -245,7 +247,7 @@ export function useAudioCapture(options: Options): AudioCapture {
         modeRef.current = { kind: 'none' }
         warnLog('audio', 'captura por aplicativo indisponível', { pid: mode.pid })
         setWarning(
-          'Não foi possível capturar o áudio desse aplicativo. A transmissão saiu sem som — confira em "Áudio de" se ele aparece tocando e transmita de novo.',
+          'Não foi possível capturar o áudio desse aplicativo. A transmissão saiu sem som — confira em "Áudio de" se ele aparece tocando e use "Alterar janela" para tentar de novo.',
         )
         return new MediaStream([...video.getVideoTracks()])
       }

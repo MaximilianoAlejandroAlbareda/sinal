@@ -9,7 +9,7 @@ import { initials } from '../lib/format'
 import { readVolumes, writeVolumes, type Volumes } from '../lib/volumes'
 import StageTile from '../components/room/StageTile'
 import DebugPanel from '../components/room/DebugPanel'
-import { CollapseIcon, ExpandIcon, EyeIcon, ScreenIcon, StopIcon } from '../components/room/icons'
+import { ChevronDownIcon, CollapseIcon, ExpandIcon, EyeIcon, ScreenIcon, StopIcon } from '../components/room/icons'
 import { Logo } from './Home'
 
 type Props = { code: string; isOwner: boolean }
@@ -85,6 +85,8 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
   } = useRoom(code, name, isOwner)
 
   const [picker, setPicker] = useState<CaptureSource[] | null>(null)
+  // Menu do botão de transmissão: trocar de janela ou encerrar, sem parar o vídeo.
+  const [shareMenu, setShareMenu] = useState(false)
   const [includeAudio, setIncludeAudio] = useState(true)
   const [frozen, setFrozen] = useState(false)
   const [shareError, setShareError] = useState('')
@@ -105,6 +107,7 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
   const [audioChoice, setAudioChoice] = useState('auto')
   const [debugOpen, setDebugOpen] = useState(() => new URLSearchParams(location.search).has('debug'))
   const toastTimer = useRef(0)
+  const shareMenuRef = useRef<HTMLDivElement>(null)
   // Tela cheia da janela pedida e ainda não confirmada. Enquanto a janela não avisa,
   // o clique seguinte parte do pedido — e não do estado antigo —, senão dois cliques
   // seguidos pediriam a mesma coisa e a janela ficaria do lado errado.
@@ -134,6 +137,12 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
   // Quando os bytes de um deles param de chegar, só o tile dele sai — a transmissão
   // (e a conexão) dos outros continua.
   const sharing = Boolean(localStream)
+
+  // Sem transmissão não há o que trocar nem encerrar: se ela cair (fonte fechada,
+  // recusa do servidor), o menu fecha junto.
+  useEffect(() => {
+    if (!sharing) setShareMenu(false)
+  }, [sharing])
   const youAreOwner = selfId !== null && ownerId === selfId
   const tiles: Tile[] = []
   if (localStream) {
@@ -541,7 +550,7 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
       })
       if (includeAudio && captured.getAudioTracks().length === 0) {
         audio.setWarning(
-          'A transmissão saiu sem áudio: marque "compartilhar o som da aba" na janela do navegador e transmita de novo.',
+          'A transmissão saiu sem áudio: marque "compartilhar o som da aba" na janela do navegador e use "Alterar janela" para escolher de novo com som.',
         )
       }
       publish(audio.boost(captured))
@@ -556,16 +565,96 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
   async function confirmSource(source: CaptureSource) {
     setPicker(null)
     if (!window.sinal) return
+    // Já transmitindo: a escolha troca a fonte que está no ar em vez de publicar
+    // de novo. replaceCapture acerta os senders sem renegociar, então quem assiste
+    // não vê o vídeo parar.
+    const changing = Boolean(localStream)
     try {
       const stream = await audio.captureSelection(source.id, source.name)
+      if (changing) {
+        replaceCapture(stream)
+        infoLog('capture', 'fonte da transmissão alterada', {
+          source: source.name,
+          video: describeVideoTrack(stream),
+        })
+        showToast(`Transmitindo: ${source.name}`)
+      } else {
+        publish(stream)
+        infoLog('capture', 'transmissão publicada', { source: source.name, video: describeVideoTrack(stream) })
+      }
       sourceIdRef.current = source.id
       sourceNameRef.current = source.name
-      publish(stream)
-      infoLog('capture', 'transmissão publicada', { source: source.name, video: describeVideoTrack(stream) })
     } catch (err) {
       const failure = describeError(err)
       incrementMetric('capture.failures')
       if (failure.name !== 'NotAllowedError') setShareError(`Não foi possível capturar a tela: ${failure.message}`)
+      // A captura nova libera a cadeia de áudio antiga antes de abrir; se ela falhar,
+      // o vídeo continua mas o som pode ter ficado para trás. Volta para a fonte que
+      // estava no ar, sem interromper a transmissão.
+      if (changing) void restoreSource()
+    }
+  }
+
+  // Reabre a captura da fonte atual. Usada quando a troca de janela falhou depois de
+  // já ter descartado o áudio da transmissão em andamento.
+  async function restoreSource() {
+    const sourceId = sourceIdRef.current
+    const sourceName = sourceNameRef.current
+    if (!sourceId) return
+    try {
+      const stream = await audio.captureSelection(sourceId, sourceName)
+      replaceCapture(stream)
+      infoLog('capture', 'captura anterior restaurada', { source: sourceName })
+    } catch (err) {
+      warnLog('capture', 'não foi possível restaurar a captura anterior', describeError(err))
+    }
+  }
+
+  // "Alterar janela": abre o mesmo seletor. No desktop a troca mantém a transmissão
+  // (e os espectadores) no ar; no navegador, o seletor é o do próprio navegador.
+  async function openSourcePickerForChange() {
+    setShareMenu(false)
+    setShareError('')
+    // Uma recaptura de reenquadramento em andamento disputaria a mesma track.
+    if (refitBusyRef.current) {
+      showToast('Aguarde um instante: a captura está sendo reenquadrada.')
+      return
+    }
+    if (!window.sinal?.isDesktop) {
+      await changeSourceOnWeb()
+      return
+    }
+    try {
+      const [sources, apps] = await Promise.all([
+        window.sinal.listSources(),
+        window.sinal.listAudioProcesses().catch(() => [] as AudioProcess[]),
+      ])
+      audio.clearWarning()
+      setAudioApps(apps)
+      setPicker(sources)
+    } catch (err) {
+      warnLog('capture', 'falha ao listar fontes para troca', describeError(err))
+      showToast('Não foi possível listar as janelas agora.')
+    }
+  }
+
+  async function changeSourceOnWeb() {
+    try {
+      const captured = await navigator.mediaDevices.getDisplayMedia({
+        video: CAPTURE_VIDEO,
+        audio: CAPTURE_AUDIO,
+      })
+      if (includeAudio && captured.getAudioTracks().length === 0) {
+        audio.setWarning(
+          'A transmissão saiu sem áudio: marque "compartilhar o som da aba" na janela do navegador e troque de novo.',
+        )
+      }
+      replaceCapture(audio.boost(captured))
+      showToast('Janela alterada.')
+    } catch (err) {
+      const failure = describeError(err)
+      warnLog('capture', 'falha ao alterar a janela', failure)
+      if (failure.name !== 'NotAllowedError') showToast('Não foi possível alterar a janela.')
     }
   }
 
@@ -632,6 +721,7 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
   }, [])
 
   function stopSharing() {
+    setShareMenu(false)
     infoLog('capture', 'transmissão encerrada pelo usuário')
     void window.sinal?.clearSource?.()
     audio.clearWarning()
@@ -653,6 +743,26 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
     },
     [],
   )
+
+  // Fecha o menu de transmissão ao clicar fora ou apertar Esc. O clique é capturado
+  // no mousedown para o menu sumir antes de qualquer ação da página.
+  useEffect(() => {
+    if (!shareMenu) return
+    const onPointer = (event: MouseEvent) => {
+      const menu = shareMenuRef.current
+      if (menu && event.target instanceof Node && menu.contains(event.target)) return
+      setShareMenu(false)
+    }
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setShareMenu(false)
+    }
+    window.addEventListener('mousedown', onPointer)
+    window.addEventListener('keydown', onKey)
+    return () => {
+      window.removeEventListener('mousedown', onPointer)
+      window.removeEventListener('keydown', onKey)
+    }
+  }, [shareMenu])
 
   // Métricas de saída: alimentam o painel e deixam o relatório com números reais.
   useEffect(() => {
@@ -686,10 +796,31 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
 
           <div className="topbar-right">
             {sharing ? (
-              <button className="button primary small" onClick={stopSharing}>
-                <StopIcon />
-                Encerrar transmissão
-              </button>
+              <div className="share-menu" ref={shareMenuRef}>
+                <button
+                  type="button"
+                  className="button primary small"
+                  onClick={() => setShareMenu((open) => !open)}
+                  aria-haspopup="menu"
+                  aria-expanded={shareMenu}
+                >
+                  <ScreenIcon />
+                  Transmitindo
+                  <ChevronDownIcon />
+                </button>
+                {shareMenu && (
+                  <div className="share-menu-list" role="menu">
+                    <button type="button" role="menuitem" onClick={() => void openSourcePickerForChange()}>
+                      <ScreenIcon />
+                      Alterar janela
+                    </button>
+                    <button type="button" role="menuitem" className="danger" onClick={stopSharing}>
+                      <StopIcon />
+                      Encerrar transmissão
+                    </button>
+                  </div>
+                )}
+              </div>
             ) : (
               <button className="button primary small" onClick={startSharing}>
                 <ScreenIcon />
@@ -924,11 +1055,11 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
       {picker && (
         <div className="overlay">
           <div className="card wide">
-            <h2>O que você quer transmitir?</h2>
+            <h2>{localStream ? 'Para qual janela você quer trocar?' : 'O que você quer transmitir?'}</h2>
             <p className="muted">
-              Escolha a tela ou a janela do jogo. O som vem só do aplicativo escolhido abaixo: quem assiste
-              não ouve o resto do PC nem a call. Janelas minimizadas não aparecem: restaure a janela para
-              ela entrar na lista.
+              {localStream
+                ? 'A troca não interrompe a transmissão: quem está assistindo passa a ver a nova janela assim que a captura começar. O áudio acompanha a nova escolha abaixo.'
+                : 'Escolha a tela ou a janela do jogo. O som vem só do aplicativo escolhido abaixo: quem assiste não ouve o resto do PC nem a call. Janelas minimizadas não aparecem: restaure a janela para ela entrar na lista.'}
             </p>
 
             <div className="sources">
