@@ -1,9 +1,38 @@
 'use strict'
 
+const { execFileSync } = require('node:child_process')
+const { VelopackApp, UpdateManager, HttpSource } = require('velopack')
+const { app, BrowserWindow, Menu, Tray, dialog, desktopCapturer, ipcMain, nativeImage, session } = require('electron')
+
+// Esquema do link do app (sinal://sala/ABCD). É o que o Windows entrega na linha de
+// comando quando alguém clica no convite com o Sinal instalado.
+const PROTOCOL = 'sinal'
+// Chave do protocolo no registro do usuário: a instalação é por usuário, sem admin.
+// O comando que o Windows executa fica em shell\open\command; o valor padrão da raiz
+// é a descrição da classe, não o comando.
+const PROTOCOL_KEY = `HKCU\\Software\\Classes\\${PROTOCOL}`
+const PROTOCOL_COMMAND_KEY = `${PROTOCOL_KEY}\\shell\\open\\command`
+
+/**
+ * Registra o sinal:// já na instalação, para quem instala e clica num convite antes de
+ * abrir o app uma vez cair na sala. O hook do Velopack roda antes de qualquer janela
+ * existir (e o processo é encerrado logo depois), então a API do Electron não serve
+ * aqui: ela só registra com o app pronto, e chamá-la neste ponto travava o instalador.
+ * A escrita é a mesma que ela faria, com o executável da versão recém-instalada.
+ */
+function registerProtocolAtInstall() {
+  const command = `"${process.execPath}" "%1"`
+  try {
+    execFileSync('reg', ['add', PROTOCOL_KEY, '/v', 'URL Protocol', '/d', '', '/f'], { stdio: 'ignore' })
+    execFileSync('reg', ['add', PROTOCOL_COMMAND_KEY, '/ve', '/d', command, '/f'], { stdio: 'ignore' })
+  } catch (err) {
+    console.warn(`Não foi possível registrar o link ${PROTOCOL}:// na instalação:`, err.message)
+  }
+}
+
 // Velopack precisa rodar primeiro: pode reiniciar o processo para aplicar
 // atualizações ou executar hooks de instalação/desinstalação.
-const { VelopackApp, UpdateManager, HttpSource } = require('velopack')
-VelopackApp.build().run()
+VelopackApp.build().onAfterInstallFastCallback(registerProtocolAtInstall).run()
 
 // O feed aponta para o download do último release, e não para a lista de releases da
 // API do GitHub. Ela já ficou fora de sincronia uma vez (a 0.6.3 existia, mas não
@@ -19,7 +48,6 @@ const UPDATE_SOURCE = new HttpSource(
 const os = require('node:os')
 const path = require('node:path')
 const fs = require('node:fs')
-const { app, BrowserWindow, Menu, Tray, dialog, desktopCapturer, ipcMain, nativeImage, session } = require('electron')
 // Sem o AppUserModelID os avisos e o agrupamento na barra de tarefas usam o nome do
 // electron.exe em vez do app; tem que ser o mesmo appId do empacotador.
 app.setAppUserModelId('com.sinal.desktop')
@@ -35,9 +63,6 @@ const PORT = Number.isInteger(requestedPort) && requestedPort > 0 ? requestedPor
 // local; a janela do app continua abrindo pelo loopback.
 const HOST = '0.0.0.0'
 const LOCAL = '127.0.0.1'
-// Esquema do link do app (sinal://sala/ABCD). É o que o Windows entrega na linha de
-// comando quando alguém clica no convite com o Sinal instalado.
-const PROTOCOL = 'sinal'
 // Preenchida no boot: se a porta padrão estiver ocupada por outra instância, a janela
 // sobe em outra porta em vez de carregar a página daquela instância.
 let activePort = PORT
@@ -184,8 +209,9 @@ function createWindow() {
 /**
  * Registra o sinal:// no sistema. Só vale para o app instalado: fora do pacote o alvo
  * seria o electron.exe e o registro apontaria para um executável que não é o Sinal.
- * Roda a cada boot porque o Velopack instala em pasta versionada — depois de uma
- * atualização o caminho antigo deixa de existir e o link abriria nada.
+ * Roda na instalação (para o primeiro convite já funcionar antes de abrir o app) e a
+ * cada boot, porque o Velopack instala em pasta versionada — depois de uma atualização
+ * o caminho antigo deixa de existir e o link abriria nada.
  */
 function registerProtocol() {
   if (!app.isPackaged) return
