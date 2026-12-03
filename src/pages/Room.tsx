@@ -15,6 +15,10 @@ import { Logo } from './Home'
 
 type Props = { code: string; isOwner: boolean }
 
+// Uma tentativa de abrir o app por aba: a sala web funciona, e levar para o sinal:// a
+// cada visita tiraria a escolha de quem quer assistir pelo navegador.
+const APP_LAUNCH_TRIED = 'sinal:tentouApp'
+
 // Um transmissor na sala: o seu preview ou o de outra pessoa.
 // client é o identificador estável de quem transmite (o do sessionStorage), não o id
 // da conexão: é ele que indexa o volume.
@@ -23,6 +27,21 @@ type Tile = { id: string; stream: MediaStream; name: string; client: string; sel
 export default function Room({ code, isOwner }: Props) {
   const [name, setName] = useState(() => localStorage.getItem('sinal:nome') ?? '')
   const [draft, setDraft] = useState('')
+
+  // Porteiro do convite https: o link que circula é o da página, e quem tem o app é
+  // levado para ele. Sem gesto do usuário o navegador costuma ignorar o sinal:// — por
+  // isso o botão na sala é o caminho garantido. No desktop a página já é o app.
+  useEffect(() => {
+    if (window.sinal) return
+    try {
+      if (sessionStorage.getItem(APP_LAUNCH_TRIED)) return
+      sessionStorage.setItem(APP_LAUNCH_TRIED, '1')
+    } catch {
+      // sem sessionStorage não dá para garantir a tentativa única: não tenta
+      return
+    }
+    location.href = appInviteLink(code)
+  }, [code])
 
   if (!name) {
     return (
@@ -88,9 +107,6 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
   const [picker, setPicker] = useState<CaptureSource[] | null>(null)
   // Menu do botão de transmissão: trocar de janela ou encerrar, sem parar o vídeo.
   const [shareMenu, setShareMenu] = useState(false)
-  // Menu do convite: link do navegador (serve para todos) ou convite sinal://, que
-  // abre o app direto na sala de quem tem o Sinal instalado.
-  const [inviteMenu, setInviteMenu] = useState(false)
   const [includeAudio, setIncludeAudio] = useState(true)
   const [frozen, setFrozen] = useState(false)
   const [shareError, setShareError] = useState('')
@@ -112,7 +128,6 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
   const [debugOpen, setDebugOpen] = useState(() => new URLSearchParams(location.search).has('debug'))
   const toastTimer = useRef(0)
   const shareMenuRef = useRef<HTMLDivElement>(null)
-  const inviteMenuRef = useRef<HTMLDivElement>(null)
   // Tela cheia da janela pedida e ainda não confirmada. Enquanto a janela não avisa,
   // o clique seguinte parte do pedido — e não do estado antigo —, senão dois cliques
   // seguidos pediriam a mesma coisa e a janela ficaria do lado errado.
@@ -448,13 +463,12 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
     toastTimer.current = window.setTimeout(() => setToast(null), ms)
   }
 
-  // Um copiar para os dois convites: o destino muda, a resposta ao usuário (o toast,
-  // inclusive quando o clipboard é negado) é a mesma.
-  async function copyInvite(link: string, title: string) {
-    setInviteMenu(false)
+  // O convite é o link https, o único que circula: quem não tem o app cai na sala web,
+  // e quem tem é levado ao app pela própria página.
+  async function copyInvite(link: string) {
     try {
       await navigator.clipboard.writeText(link)
-      showToast(title)
+      showToast('Link da sala copiado!')
     } catch {
       showToast('Copie o link abaixo:', link, 8000)
     }
@@ -752,22 +766,18 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
     [],
   )
 
-  // Fecha os menus (transmissão e convite) ao clicar fora ou apertar Esc. O clique é
-  // capturado no mousedown para o menu sumir antes de qualquer ação da página.
+  // Fecha o menu de transmissão ao clicar fora ou apertar Esc. O clique é capturado no
+  // mousedown para o menu sumir antes de qualquer ação da página.
   useEffect(() => {
-    if (!shareMenu && !inviteMenu) return
+    if (!shareMenu) return
     const onPointer = (event: MouseEvent) => {
-      const inside = [shareMenuRef.current, inviteMenuRef.current].some(
-        (menu) => menu && event.target instanceof Node && menu.contains(event.target),
-      )
-      if (inside) return
+      const menu = shareMenuRef.current
+      if (menu && event.target instanceof Node && menu.contains(event.target)) return
       setShareMenu(false)
-      setInviteMenu(false)
     }
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return
       setShareMenu(false)
-      setInviteMenu(false)
     }
     window.addEventListener('mousedown', onPointer)
     window.addEventListener('keydown', onKey)
@@ -775,7 +785,7 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
       window.removeEventListener('mousedown', onPointer)
       window.removeEventListener('keydown', onKey)
     }
-  }, [shareMenu, inviteMenu])
+  }, [shareMenu])
 
   // Métricas de saída: alimentam o painel e deixam o relatório com números reais.
   useEffect(() => {
@@ -795,40 +805,16 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
         <header className="topbar">
           <div className="topbar-left">
             <Logo />
-            <div className="share-menu" ref={inviteMenuRef}>
-              <button
-                type="button"
-                className="room-pill"
-                onClick={() => setInviteMenu((open) => !open)}
-                aria-haspopup="menu"
-                aria-expanded={inviteMenu}
-                title="Copiar o convite da sala"
-                aria-label={`Copiar o convite da sala ${code}`}
-              >
-                <span className="room-pill-label">SALA</span>
-                <span className="room-pill-code">{code}</span>
-              </button>
-              {inviteMenu && (
-                <div className="share-menu-list left" role="menu">
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => void copyInvite(viewerLink, 'Link da sala copiado!')}
-                    title="Abre no navegador de qualquer pessoa, mesmo sem o app"
-                  >
-                    Copiar link do navegador
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => void copyInvite(appInviteLink(code), 'Convite do app copiado!')}
-                    title="Abre o Sinal direto na sala em quem já tem o app instalado"
-                  >
-                    Copiar convite do app (sinal://)
-                  </button>
-                </div>
-              )}
-            </div>
+            <button
+              type="button"
+              className="room-pill"
+              onClick={() => void copyInvite(viewerLink)}
+              title="Copiar o link da sala"
+              aria-label={`Copiar o link da sala ${code}`}
+            >
+              <span className="room-pill-label">SALA</span>
+              <span className="room-pill-code">{code}</span>
+            </button>
           </div>
 
           <div className="topbar-right">
@@ -907,6 +893,17 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
             )}
           </div>
         </header>
+      )}
+
+      {/* O convite é um link só: a sala web atende quem não tem o app instalado, e o
+          botão é o caminho que o navegador não bloqueia (o clique é o gesto). */}
+      {!window.sinal && !immersive && (
+        <div className="app-hint">
+          <span>Você está vendo pelo navegador.</span>
+          <a className="button ghost small" href={appInviteLink(code)}>
+            Abrir no Sinal
+          </a>
+        </div>
       )}
 
       <main className="stage">

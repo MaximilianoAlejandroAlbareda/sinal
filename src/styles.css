@@ -162,12 +162,6 @@ select {
   opacity: 0.75;
 }
 
-/* Menu do convite: abre a partir do pill da sala, encostado à esquerda. */
-.share-menu-list.left {
-  left: 0;
-  right: auto;
-}
-
 .share-menu-list {
   position: absolute;
   top: calc(100% + 6px);
@@ -457,6 +451,26 @@ input:focus {
   border-bottom: 1px solid var(--line);
   background: var(--surface);
   flex: none;
+}
+
+/* Porteiro do convite: a faixa só existe no navegador, entre a topbar e o palco. */
+.app-hint {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  flex: none;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 12.5px;
+  text-align: center;
+}
+
+.app-hint .button {
+  flex: none;
+  text-decoration: none;
 }
 
 .topbar-left,

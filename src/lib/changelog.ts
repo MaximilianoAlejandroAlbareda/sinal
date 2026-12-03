@@ -31,6 +31,12 @@ export const RELEASES: Release[] = [
     date: '2026-12-03',
     groups: [
       {
+        kind: 'novidade',
+        items: [
+          'O convite da sala virou um link só: quem abre o endereço no navegador e tem o Sinal instalado é levado para o app, e a sala traz o botão "Abrir no Sinal" para quem preferir mandar. Sem o app, a mesma página continua abrindo a sala na web. Com um link só não havia mais o que escolher, então o pill da sala voltou a copiar o link no clique, sem menu.',
+        ],
+      },
+      {
         kind: 'melhoria',
         items: [
           'Cada transmissão perdeu o botão de tela cheia próprio. O maximizar ao lado do olho, no dock, já enche a tela, e clicar no vídeo (quando há mais de uma transmissão no palco) mostra só aquela — o mesmo que o botão fazia.',
