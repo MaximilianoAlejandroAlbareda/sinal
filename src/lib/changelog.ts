@@ -27,6 +27,18 @@ export const KIND_LABEL: Record<ChangeKind, string> = {
 // A mais recente primeiro: é o que a pessoa vê ao abrir.
 export const RELEASES: Release[] = [
   {
+    version: 'Não lançado',
+    date: '2026-12-03',
+    groups: [
+      {
+        kind: 'melhoria',
+        items: [
+          'Cada transmissão perdeu o botão de tela cheia próprio. O maximizar ao lado do olho, no dock, já enche a tela, e clicar no vídeo (quando há mais de uma transmissão no palco) mostra só aquela — o mesmo que o botão fazia.',
+        ],
+      },
+    ],
+  },
+  {
     version: '0.6.7',
     date: '2026-12-03',
     groups: [

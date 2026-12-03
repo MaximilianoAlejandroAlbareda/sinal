@@ -188,8 +188,8 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
       const target = event.target
       if (target instanceof HTMLElement && target.closest('input, textarea, select, [contenteditable="true"]')) return
       setFocusedId(null)
-      // Tela cheia de um elemento (o botão "Tela cheia" do vídeo): o navegador cuida
-      // do Esc sozinho.
+      // Tela cheia nativa já pedida (a página inteira): o navegador cuida do Esc
+      // sozinho e o evento de estado sincroniza o layout.
       if (document.fullscreenElement) return
       // Na janela do desktop, o Esc não desfaz o setFullScreen por conta própria —
       // sem isto a janela ficava em tela cheia com a topbar de volta. Quem devolve a

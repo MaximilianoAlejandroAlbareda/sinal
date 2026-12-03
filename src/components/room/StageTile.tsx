@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type CSSProperties, type RefObject } from 'react'
 
 // Um transmissor no palco. O volume é de cada transmissão mas mora no RoomView, para
-// sobreviver ao remount; a tela cheia é do próprio tile.
+// sobreviver ao remount. Tela cheia não mora aqui: quem expande é o dock (a janela
+// inteira) e o foco (uma transmissão ocupando o palco).
 export default function StageTile({
   stream,
   name,
@@ -31,9 +32,7 @@ export default function StageTile({
 }) {
   const ownRef = useRef<HTMLVideoElement>(null)
   const elementRef = videoRef ?? ownRef
-  const frameRef = useRef<HTMLDivElement>(null)
   const [hasAudio, setHasAudio] = useState(false)
-  const [isFullscreen, setIsFullscreen] = useState(false)
   // O navegador bloqueou o autoplay porque o som ainda não foi liberado por um clique.
   const [needsTap, setNeedsTap] = useState(false)
 
@@ -92,20 +91,6 @@ export default function StageTile({
     }
   }, [stream])
 
-  useEffect(() => {
-    const onChange = () => setIsFullscreen(document.fullscreenElement === frameRef.current)
-    document.addEventListener('fullscreenchange', onChange)
-    return () => document.removeEventListener('fullscreenchange', onChange)
-  }, [])
-
-  function toggleFullscreen() {
-    if (document.fullscreenElement) {
-      void document.exitFullscreen().catch(() => {})
-      return
-    }
-    void frameRef.current?.requestFullscreen?.().catch(() => {})
-  }
-
   // Clicar no quadro foca a transmissão; clicar de novo na principal volta à grade.
   function activate() {
     if (!focusable) return
@@ -126,7 +111,6 @@ export default function StageTile({
 
   return (
     <div
-      ref={frameRef}
       className={`video-frame is-live${focused ? ' is-focused' : ''}`}
       role={focusable ? 'button' : undefined}
       tabIndex={focusable ? 0 : undefined}
@@ -246,13 +230,6 @@ export default function StageTile({
           <span className="stage-hint" title="Quem transmite está sem áudio">
             Sem áudio
           </span>
-        )}
-        {/* A tela cheia vai no quadro, não no <video>: assim o som continua
-            acessível em vez dos controles nativos desabilitados. */}
-        {!self && (
-          <button className="button ghost small" onClick={toggleFullscreen}>
-            {isFullscreen ? 'Sair da tela cheia' : 'Tela cheia'}
-          </button>
         )}
       </div>
     </div>

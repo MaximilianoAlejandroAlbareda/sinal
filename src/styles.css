@@ -703,20 +703,6 @@ input:focus {
   background: #000;
 }
 
-.video-frame:fullscreen {
-  width: 100vw;
-  height: 100vh;
-  border: 0;
-  border-radius: 0;
-  background: #000;
-}
-
-/* Em tela cheia o dock não está dentro do quadro: os controles podem descer. */
-.video-frame:fullscreen .stage-tools {
-  bottom: 16px;
-  opacity: 1;
-}
-
 .tile-name {
   position: absolute;
   top: 14px;
@@ -777,8 +763,8 @@ input:focus {
   opacity: 1;
 }
 
-/* Controles do tile embaixo à direita, logo acima do dock: o volume fica ao lado
-   do botão de tela cheia e o topo do vídeo fica livre para o nome de quem transmite.
+/* Controles do tile embaixo à direita, logo acima do dock: o topo do vídeo fica
+   livre para o nome de quem transmite.
    A conta sobe a altura do dock, desce a margem do palco (que some no modo imersivo)
    e deixa 12px de respiro — assim a folga é a mesma nas duas telas. */
 .stage-tools {
