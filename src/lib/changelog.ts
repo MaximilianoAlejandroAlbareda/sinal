@@ -40,6 +40,7 @@ export const RELEASES: Release[] = [
         kind: 'melhoria',
         items: [
           'Cada transmissão perdeu o botão de tela cheia próprio. O maximizar ao lado do olho, no dock, já enche a tela, e clicar no vídeo (quando há mais de uma transmissão no palco) mostra só aquela — o mesmo que o botão fazia.',
+          'O painel de diagnóstico passou a medir o lado de quem assiste: por transmissão que chega entram taxa, fps, resolução, jitter, perda, ida e volta, áudio, quadros descartados, congelamentos e por onde o vídeo veio, na seção "Recebendo" e no relatório em JSON. Antes só o lado de quem transmite era medido.',
         ],
       },
     ],

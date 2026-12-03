@@ -22,6 +22,28 @@ export type PeerStat = {
   powerEfficientEncoder: boolean | null
 }
 
+// O que chega em quem assiste — o outro lado do StreamStats. Sem isso, um "a tela
+// travou" só podia ser investigado pela máquina de quem transmite.
+export type ViewerStat = {
+  id: string
+  kbps: number
+  fps: number
+  width: number
+  height: number
+  jitterMs: number
+  lossPct: number
+  rtt: number | null
+  audioKbps: number
+  audioJitterMs: number
+  // Quadros descartados pelo decodificador desde a amostra anterior: é o que separa
+  // "chegou pouco" de "chegou e a máquina não deu conta de decodificar".
+  droppedFrames: number
+  freezes: number
+  // Tipos dos candidatos selecionados (host/srflx/relay), para saber se o vídeo está
+  // indo direto ou passando por TURN.
+  route: string
+}
+
 export type StreamStats = {
   outKbps: number
   capture: { width: number; height: number; fps: number } | null
@@ -70,6 +92,7 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
   const [stalled, setStalled] = useState<string[]>([])
   const [localStream, setLocalStream] = useState<MediaStream | null>(null)
   const [stats, setStats] = useState<StreamStats>(EMPTY_STATS)
+  const [viewerStats, setViewerStats] = useState<ViewerStat[]>([])
 
   const sigRef = useRef<Signaling | null>(null)
   const selfIdRef = useRef<string | null>(null)
@@ -608,58 +631,163 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
     }
   }, [localStream])
 
-  // A captura de quem transmite pode parar sem aviso: a janela compartilhada fecha,
-  // o jogo pausa ou a captura é encerrada no sistema. A track remota continua "viva",
-  // mas sem frame novo, e quem assiste fica com o último quadro congelado. O contador
-  // de bytes que chegam é o sinal que sobra — por transmissor, para um não esconder o
-  // outro. Parado, o tile sai; voltando a subir, a imagem volta sozinha.
+  // Do lado de quem assiste o que importa é o que chega: bytes, fps, jitter, perda de
+  // pacotes e o caminho da conexão. A mesma amostra resolve o congelamento — a track
+  // remota continua "viva" sem frame novo quando a captura de quem transmite morre — e
+  // alimenta o diagnóstico, que antes só enxergava o lado de quem transmite.
   useEffect(() => {
-    let stopped = false
-    const track = new Map<string, { bytes: number; changedAt: number; started: boolean }>()
+    if (remoteStreams.size === 0) {
+      setViewerStats([])
+      setStalled((prev) => (prev.length ? [] : prev))
+      return
+    }
+
+    let cancelled = false
+    let stalledNow: string[] = []
+    const previous = new Map<
+      string,
+      {
+        bytes: number
+        at: number
+        audioBytes: number
+        audioAt: number
+        dropped: number
+        freezes: number
+        changedAt: number
+        started: boolean
+        logged: boolean
+        lossy: boolean
+      }
+    >()
 
     const sample = async () => {
+      const rows: ViewerStat[] = []
       const next = new Map<string, boolean>()
 
       for (const [key, pc] of pcsRef.current) {
         if (dirOf(key) !== 'in' || pc.connectionState !== 'connected') continue
         const peerId = peerOf(key)
 
-        let bytes = 0
+        let entries: any[]
         try {
           const report = await pc.getStats()
-          report.forEach((entry: any) => {
-            if (entry.type === 'inbound-rtp' && entry.kind === 'video') bytes += Number(entry.bytesReceived ?? 0)
-          })
+          entries = []
+          report.forEach((entry: any) => entries.push(entry))
         } catch {
           continue
         }
 
-        const prev = track.get(peerId)
+        const byId = new Map<string, any>(entries.map((entry) => [entry.id, entry]))
+        const video = entries.find((entry) => entry.type === 'inbound-rtp' && entry.kind === 'video')
+        const audio = entries.find((entry) => entry.type === 'inbound-rtp' && entry.kind === 'audio')
+        const bytes = Number(video?.bytesReceived ?? 0)
+        // timestamp do RTCStats vem em milissegundos: bits/ms é kbit/s.
+        const at = Number(video?.timestamp ?? performance.now())
+        const audioBytes = Number(audio?.bytesReceived ?? 0)
+        const dropped = Number(video?.framesDropped ?? 0)
+        const freezes = Number(video?.freezeCount ?? 0)
+
+        const prev = previous.get(peerId) ?? {
+          bytes,
+          at,
+          audioBytes,
+          audioAt: at,
+          dropped,
+          freezes,
+          changedAt: performance.now(),
+          started: bytes > 0,
+          logged: false,
+          lossy: false,
+        }
+
+        const kbps = at > prev.at ? Math.max(0, ((bytes - prev.bytes) * 8) / (at - prev.at)) : 0
+        const audioKbps = at > prev.audioAt ? Math.max(0, ((audioBytes - prev.audioBytes) * 8) / (at - prev.audioAt)) : 0
+
         // Antes do primeiro frame chegar não há o que comparar: o vídeo ainda está
         // conectando, não parado.
-        if (!prev) {
-          track.set(peerId, { bytes, changedAt: performance.now(), started: bytes > 0 })
-          continue
-        }
         if (bytes > prev.bytes) {
-          prev.bytes = bytes
           prev.changedAt = performance.now()
           prev.started = true
-          continue
+          next.set(peerId, false)
+        } else if (prev.started) {
+          next.set(peerId, performance.now() - prev.changedAt > 4000)
         }
-        prev.bytes = bytes
-        if (prev.started) next.set(peerId, performance.now() - prev.changedAt > 4000)
+
+        const lost = Number(video?.packetsLost ?? 0)
+        const received = Number(video?.packetsReceived ?? 0)
+        const totalPackets = lost + received
+        const lossPct = totalPackets > 0 ? Math.round((lost / totalPackets) * 1000) / 10 : 0
+        const droppedFrames = Math.max(0, dropped - prev.dropped)
+
+        const transport = entries.find((entry) => entry.type === 'transport')
+        const pair = transport?.selectedCandidatePairId ? byId.get(transport.selectedCandidatePairId) : null
+        const local = pair?.localCandidateId ? byId.get(pair.localCandidateId) : null
+        const remote = pair?.remoteCandidateId ? byId.get(pair.remoteCandidateId) : null
+        const route =
+          local?.candidateType && remote?.candidateType ? `${local.candidateType}→${remote.candidateType}` : ''
+
+        const row: ViewerStat = {
+          id: peerId,
+          kbps: Math.round(kbps),
+          fps: Math.round(Number(video?.framesPerSecond ?? 0)),
+          width: Number(video?.frameWidth ?? 0),
+          height: Number(video?.frameHeight ?? 0),
+          jitterMs: Math.round(Number(video?.jitter ?? 0) * 1000),
+          lossPct,
+          rtt: typeof pair?.currentRoundTripTime === 'number' ? Math.round(pair.currentRoundTripTime * 1000) : null,
+          audioKbps: Math.round(audioKbps),
+          audioJitterMs: Math.round(Number(audio?.jitter ?? 0) * 1000),
+          droppedFrames,
+          freezes,
+          route,
+        }
+
+        // Uma linha por transmissor: "a tela do Fulano travou" passa a vir com números.
+        if (!prev.logged && bytes > 0) {
+          prev.logged = true
+          infoLog('viewer', 'recebendo vídeo', { peer: peerId, size: `${row.width}×${row.height}`, route })
+        }
+        // Perda alta é avisada na entrada do estado, não a cada segundo — o histórico tem
+        // 400 eventos e uma rede ruim encheria tudo sozinha.
+        if (lossPct >= 5 && !prev.lossy) {
+          prev.lossy = true
+          warnLog('viewer', 'perda de pacotes na chegada', { peer: peerId, lossPct, rtt: row.rtt, route })
+        } else if (lossPct < 1) {
+          prev.lossy = false
+        }
+        if (droppedFrames > 0) incrementMetric('viewer.framesDropped', droppedFrames)
+        if (freezes > prev.freezes) incrementMetric('viewer.freezes', freezes - prev.freezes)
+
+        previous.set(peerId, { ...prev, bytes, at, audioBytes, audioAt: at, dropped, freezes })
+        rows.push(row)
       }
 
-      if (stopped) return
+      if (cancelled) return
+
       const list = [...next.entries()].filter(([, on]) => on).map(([id]) => id)
-      setStalled((prev) => (prev.length === list.length && prev.every((id, index) => id === list[index]) ? prev : list))
+      for (const id of list) if (!stalledNow.includes(id)) warnLog('viewer', 'imagem parou de chegar', { peer: id })
+      for (const id of stalledNow) if (!list.includes(id)) infoLog('viewer', 'imagem voltou', { peer: id })
+      stalledNow = list
+      setStalled((prevList) =>
+        prevList.length === list.length && prevList.every((id, index) => id === list[index]) ? prevList : list,
+      )
+
+      recordMetric('viewer.peers', rows.length)
+      for (const row of rows) {
+        recordMetric('viewer.kbps', row.kbps)
+        recordMetric('viewer.fps', row.fps)
+        recordMetric('viewer.jitterMs', row.jitterMs)
+        recordMetric('viewer.lossPct', row.lossPct)
+        if (row.audioKbps > 0) recordMetric('viewer.audioKbps', row.audioKbps)
+        if (row.rtt !== null) recordMetric('viewer.rttMs', row.rtt)
+      }
+      setViewerStats(rows)
     }
 
     void sample()
     const timer = window.setInterval(() => void sample(), 1000)
     return () => {
-      stopped = true
+      cancelled = true
       window.clearInterval(timer)
     }
   }, [remoteStreams.size])
@@ -679,6 +807,7 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
     remoteStreams,
     localStream,
     stats,
+    viewerStats,
     publish,
     unpublish,
     replaceCapture,

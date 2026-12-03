@@ -8,7 +8,7 @@ import {
 } from '../../lib/diagnostics'
 import { describeAudioTracks, describeVideoTrack } from '../../lib/captureConfig'
 import type { Peer } from '../../lib/signaling'
-import type { RoomState, StreamStats } from '../../lib/useRoom'
+import type { RoomState, StreamStats, ViewerStat } from '../../lib/useRoom'
 
 const LEVEL_COLOR: Record<LogEvent['level'], string> = {
   debug: '#8b8b96',
@@ -31,6 +31,7 @@ export default function DebugPanel({
   code,
   state,
   stats,
+  viewerStats,
   peers,
   localStream,
   sharing,
@@ -39,6 +40,7 @@ export default function DebugPanel({
   code: string
   state: RoomState
   stats: StreamStats
+  viewerStats: ViewerStat[]
   peers: Peer[]
   localStream: MediaStream | null
   sharing: boolean
@@ -77,6 +79,7 @@ export default function DebugPanel({
       room: { code, state, sharing },
       capture: { video, audio, constraints: 'ver captureConfig.ts' },
       stats,
+      viewer: viewerStats,
       peers: peers.map((peer) => ({ id: peer.id, client: peer.client, name: peer.name, live: peer.live })),
     })
     try {
@@ -163,6 +166,53 @@ export default function DebugPanel({
                 ))}
               </tbody>
             </table>
+          )}
+        </section>
+
+        <section>
+          <h4>Recebendo</h4>
+          {viewerStats.length === 0 ? (
+            <p className="debug-muted">Nenhuma transmissão chegando.</p>
+          ) : (
+            <>
+              <table className="debug-table">
+                <thead>
+                  <tr>
+                    <th>peer</th>
+                    <th>kb/s</th>
+                    <th>fps</th>
+                    <th>res</th>
+                    <th>jitter</th>
+                    <th>perda</th>
+                    <th>rtt</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {viewerStats.map((row) => (
+                    <tr
+                      key={row.id}
+                      title={`rota ${row.route || '—'} · áudio ${row.audioKbps} kb/s, jitter ${row.audioJitterMs} ms · ${row.freezes} congelamento(s)`}
+                    >
+                      <td>{row.id.slice(0, 6)}</td>
+                      <td>{row.kbps}</td>
+                      <td>{row.fps}</td>
+                      <td>
+                        {row.width}×{row.height}
+                      </td>
+                      <td>{row.jitterMs} ms</td>
+                      <td>{row.lossPct}%</td>
+                      <td>{row.rtt === null ? '—' : `${row.rtt} ms`}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {viewerStats.some((row) => row.droppedFrames > 0) && (
+                <p className="debug-muted">
+                  quadros descartados na última amostra:{' '}
+                  {viewerStats.reduce((sum, row) => sum + row.droppedFrames, 0)}
+                </p>
+              )}
+            </>
           )}
         </section>
 

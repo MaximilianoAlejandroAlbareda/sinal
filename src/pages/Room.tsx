@@ -102,6 +102,7 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
     selfId,
     selfClient,
     stats,
+    viewerStats,
   } = useRoom(code, name, isOwner)
 
   const [picker, setPicker] = useState<CaptureSource[] | null>(null)
@@ -1063,6 +1064,7 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
           code={code}
           state={state}
           stats={stats}
+          viewerStats={viewerStats}
           peers={peers}
           localStream={localStream}
           sharing={sharing}
