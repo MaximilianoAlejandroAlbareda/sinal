@@ -27,6 +27,33 @@ export const KIND_LABEL: Record<ChangeKind, string> = {
 // A mais recente primeiro: é o que a pessoa vê ao abrir.
 export const RELEASES: Release[] = [
   {
+    version: '0.6.7',
+    date: '2026-12-03',
+    groups: [
+      {
+        kind: 'novidade',
+        items: [
+          'Fechar a janela não encerra mais o Sinal: ele continua na bandeja, com a transmissão no ar, e o menu do ícone traz a janela de volta, liga o início com o sistema e encerra de verdade.',
+          'Convites sinal://: o convite do app abre o Sinal — inclusive com ele já aberto e escondido na bandeja, quando a janela volta e entra na sala — em vez de depender do link no navegador.',
+        ],
+      },
+      {
+        kind: 'melhoria',
+        items: [
+          'O menu de transmissão troca a janela transmitida na hora, sem encerrar a transmissão e sem pedir para quem assiste entrar de novo na sala.',
+          'O pill da sala passou a oferecer os dois convites: o link do navegador, para quem não tem o app, e o sinal://, para quem tem.',
+        ],
+      },
+      {
+        kind: 'correcao',
+        items: [
+          'O sinal:// é registrado já na instalação, então quem instala e clica num convite antes de abrir o app uma vez também cai na sala; antes o registro só existia depois da primeira abertura.',
+          'Desinstalar o Sinal remove o sinal:// do registro do Windows, em vez de deixar a chave apontando para um executável que já não existe.',
+        ],
+      },
+    ],
+  },
+  {
     version: '0.6.6',
     date: '2026-12-02',
     groups: [
