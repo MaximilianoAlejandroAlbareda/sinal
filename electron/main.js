@@ -19,7 +19,10 @@ const UPDATE_SOURCE = new HttpSource(
 const os = require('node:os')
 const path = require('node:path')
 const fs = require('node:fs')
-const { app, BrowserWindow, Menu, dialog, desktopCapturer, ipcMain, session } = require('electron')
+const { app, BrowserWindow, Menu, Tray, dialog, desktopCapturer, ipcMain, nativeImage, session } = require('electron')
+// Sem o AppUserModelID os avisos e o agrupamento na barra de tarefas usam o nome do
+// electron.exe em vez do app; tem que ser o mesmo appId do empacotador.
+app.setAppUserModelId('com.sinal.desktop')
 // Ícone da marca (as mesmas barras de sinal do app), usado pela janela e pelo
 // empacotador. Gerado por scripts/make-icon.mjs.
 const { startServer } = require('../server/signaling')
@@ -34,6 +37,12 @@ const LOCAL = '127.0.0.1'
 // Preenchida no boot: se a porta padrão estiver ocupada por outra instância, a janela
 // sobe em outra porta em vez de carregar a página daquela instância.
 let activePort = PORT
+
+// Janela única do app. Com a bandeja ela pode ficar escondida sem ser destruída, e o
+// "Sair" da bandeja é o único caminho que realmente encerra o processo.
+let mainWindow = null
+let tray = null
+let quitting = false
 
 /** IPv4 desta máquina na rede local, usado no link que os convidados abrem. */
 function lanAddresses() {
@@ -140,15 +149,97 @@ function createWindow() {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
+      // A janela pode ficar escondida na bandeja com uma transmissão no ar. Com o
+      // throttling ligado (padrão) o Chromium freia timers e o keepalive da
+      // sinalização, e quem está assistindo perde a sala enquanto o app está oculto.
+      backgroundThrottling: false,
     },
   })
+
+  // Fechar a janela não encerra o app: ele continua na bandeja (e transmitindo).
+  // Só o "Sair" da bandeja, ou a atualização do Velopack, destrói a janela.
+  win.on('close', (event) => {
+    if (quitting) return
+    event.preventDefault()
+    win.hide()
+  })
+
 
   // Em desenvolvimento, SINAL_DEV_URL abre a janela no Vite (ex.: http://127.0.0.1:5173),
   // que tem o mesmo preload do app mas recarrega a cada edição. Sem a variável, abre o
   // dist embutido, servido pelo servidor local do app.
   const devUrl = process.env.SINAL_DEV_URL
   win.loadURL(devUrl || `http://${LOCAL}:${activePort}/`)
+  mainWindow = win
   return win
+}
+
+/** Traz a janela de volta da bandeja, recriando-a se ela já tiver sido destruída. */
+function showWindow() {
+  // Um segundo lançamento durante o boot não deve abrir janela antes da sala subir.
+  if (!app.isReady()) return
+  if (!mainWindow || mainWindow.isDestroyed()) {
+    createWindow()
+    return
+  }
+  if (mainWindow.isMinimized()) mainWindow.restore()
+  mainWindow.show()
+  mainWindow.focus()
+}
+
+// "Iniciar com o sistema" é uma entrada de inicialização do Windows. Fora do pacote o
+// alvo é o electron.exe com a pasta do app — sem isso o teste no dev registraria um
+// caminho sem app nenhum; no pacote é o próprio Sinal.exe, sem argumentos.
+function loginItem(openAtLogin) {
+  const settings = { openAtLogin }
+  if (!app.isPackaged) {
+    settings.path = process.execPath
+    settings.args = [app.getAppPath()]
+  }
+  return settings
+}
+
+function autoStartEnabled() {
+  const current = app.isPackaged
+    ? app.getLoginItemSettings()
+    : app.getLoginItemSettings({ path: process.execPath, args: [app.getAppPath()] })
+  return Boolean(current.openAtLogin)
+}
+
+/**
+ * Bandeja do sistema: abrir a janela, ligar/desligar o início com o sistema e sair de
+ * verdade. O ícone é o mesmo da janela e do instalador.
+ */
+function buildTray() {
+  const icon = nativeImage.createFromPath(path.join(__dirname, '..', 'build', 'icon.ico'))
+  tray = new Tray(icon)
+  tray.setToolTip('Sinal')
+
+  const refresh = () => {
+    if (!tray || tray.isDestroyed()) return
+    tray.setContextMenu(
+      Menu.buildFromTemplate([
+        { label: 'Abrir o Sinal', click: () => showWindow() },
+        { type: 'separator' },
+        {
+          label: 'Iniciar com o sistema',
+          type: 'checkbox',
+          checked: autoStartEnabled(),
+          click: (item) => {
+            app.setLoginItemSettings(loginItem(item.checked))
+            // O Windows pode recusar (política da máquina): o menu mostra o que vale.
+            refresh()
+          },
+        },
+        { type: 'separator' },
+        { label: 'Sair', click: () => app.quit() },
+      ]),
+    )
+  }
+
+  refresh()
+  tray.on('click', () => showWindow())
+  tray.on('double-click', () => showWindow())
 }
 
 /**
@@ -171,7 +262,24 @@ async function listenOnFreePort() {
   throw new Error(`nenhuma porta livre entre ${PORT} e ${PORT + 9}`)
 }
 
+// Uma instância só: com o app na bandeja, abrir o atalho (ou o início com o sistema)
+// traz a janela que já existe em vez de subir outra instância e outra porta de sala.
+const hasSingleInstance = app.requestSingleInstanceLock()
+if (!hasSingleInstance) {
+  app.quit()
+} else {
+  app.on('second-instance', () => showWindow())
+}
+
+// "Sair" da bandeja, atualização do Velopack e encerramento do sistema passam por
+// aqui antes de fechar a janela; é o que diferencia fechar de esconder.
+app.on('before-quit', () => {
+  quitting = true
+})
+
 app.whenReady().then(async () => {
+  if (!hasSingleInstance) return
+
   const indexFile = path.join(__dirname, '..', 'dist', 'index.html')
   if (!fs.existsSync(indexFile)) {
     dialog.showErrorBox(
@@ -370,7 +478,8 @@ app.whenReady().then(async () => {
   })
 
   Menu.setApplicationMenu(null)
-  const mainWindow = createWindow()
+  createWindow()
+  buildTray()
   // A topbar precisa saber se a janela está maximizada para desenhar o ícone certo.
   const sendWindowState = () => {
     if (mainWindow.isDestroyed()) return
@@ -382,10 +491,13 @@ app.whenReady().then(async () => {
   mainWindow.on('leave-full-screen', sendWindowState)
 
   app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow()
+    if (!mainWindow || mainWindow.isDestroyed()) createWindow()
+    else showWindow()
   })
 })
 
+// A janela só é destruída no encerramento; escondida na bandeja ela continua viva e
+// este evento não dispara. Fica como rede de segurança para uma janela perdida.
 app.on('window-all-closed', () => {
-  app.quit()
+  if (quitting) app.quit()
 })
