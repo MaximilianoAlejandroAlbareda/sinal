@@ -27,8 +27,8 @@ export const KIND_LABEL: Record<ChangeKind, string> = {
 // A mais recente primeiro: é o que a pessoa vê ao abrir.
 export const RELEASES: Release[] = [
   {
-    version: 'Não lançado',
-    date: '2026-12-03',
+    version: '0.6.9',
+    date: '2026-12-04',
     groups: [
       {
         kind: 'novidade',
