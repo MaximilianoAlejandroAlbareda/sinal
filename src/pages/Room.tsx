@@ -47,15 +47,33 @@ type Props = { code: string; isOwner: boolean }
 // cada visita tiraria a escolha de quem quer assistir pelo navegador.
 const APP_LAUNCH_TRIED = 'sinal:tentouApp'
 
+// Decisão explícita de seguir no navegador. Enquanto ela não existe, a página é só o
+// porteiro do convite: entrar na sala e ainda chamar o app deixava a mesma pessoa
+// duas vezes na sala, uma pelo navegador e outra pelo app.
+const STAY_IN_WEB = 'sinal:segueNoNavegador'
+
+// A página só entra na sala depois de a pessoa escolher o navegador. No app desktop
+// não há porteiro: a página já é o app.
+function isGateway() {
+  if (window.sinal) return false
+  try {
+    return !sessionStorage.getItem(STAY_IN_WEB)
+  } catch {
+    // sem sessionStorage a escolha não sobrevive: a página entra como antes
+    return false
+  }
+}
+
 export default function Room({ code, isOwner }: Props) {
   const [name, setName] = useState(() => localStorage.getItem('sinal:nome') ?? '')
   const [draft, setDraft] = useState('')
+  const [gateway, setGateway] = useState(isGateway)
 
   // Porteiro do convite https: o link que circula é o da página, e quem tem o app é
   // levado para ele. Sem gesto do usuário o navegador costuma ignorar o sinal:// — por
   // isso o botão na sala é o caminho garantido. No desktop a página já é o app.
   useEffect(() => {
-    if (window.sinal) return
+    if (!gateway) return
     try {
       if (sessionStorage.getItem(APP_LAUNCH_TRIED)) return
       sessionStorage.setItem(APP_LAUNCH_TRIED, '1')
@@ -64,7 +82,51 @@ export default function Room({ code, isOwner }: Props) {
       return
     }
     location.href = appInviteLink(code)
-  }, [code])
+  }, [code, gateway])
+
+  // Seguir no navegador é a decisão desta aba: daqui em diante ela entra na sala e o
+  // convite não a manda mais para o app.
+  function continueInWeb() {
+    try {
+      sessionStorage.setItem(STAY_IN_WEB, '1')
+    } catch {
+      // sem storage a escolha vale só enquanto a página estiver aberta
+    }
+    setGateway(false)
+  }
+
+  // Chamar o app tira a página da sala antes: quem continuasse ligado apareceria duas
+  // vezes, uma por cada conexão.
+  function openInApp() {
+    try {
+      sessionStorage.removeItem(STAY_IN_WEB)
+    } catch {
+      // sem storage a tela de espera ainda sai da sala
+    }
+    setGateway(true)
+  }
+
+  if (gateway) {
+    return (
+      <div className="home">
+        <div className="home-bg" aria-hidden="true" />
+        <div className="home-drag" aria-hidden="true" />
+        <div className="card gate">
+          <Logo />
+          <h2>Abrindo o Sinal…</h2>
+          <p className="muted">
+            Se o app abriu, esta aba pode ser fechada. Se ele não abriu, a sala continua por aqui.
+          </p>
+          <button className="button primary large" onClick={continueInWeb}>
+            Continuar pelo navegador
+          </button>
+          <a className="button ghost large" href={appInviteLink(code)}>
+            Abrir no Sinal
+          </a>
+        </div>
+      </div>
+    )
+  }
 
   if (!name) {
     return (
@@ -105,12 +167,22 @@ export default function Room({ code, isOwner }: Props) {
     )
   }
 
-  return <RoomView code={code} name={name} isOwner={isOwner} />
+  return <RoomView code={code} name={name} isOwner={isOwner} onOpenInApp={openInApp} />
 }
 
 // isOwner aqui é o criador da sala (a URL dele leva ?host=1); quem está transmitindo
 // agora é outra coisa: qualquer pessoa pode estar, e mais de uma ao mesmo tempo.
-function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner: boolean }) {
+function RoomView({
+  code,
+  name,
+  isOwner,
+  onOpenInApp,
+}: {
+  code: string
+  name: string
+  isOwner: boolean
+  onOpenInApp: () => void
+}) {
   const {
     state,
     error,
@@ -1174,7 +1246,19 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
       {!window.sinal && !immersive && (
         <div className="app-hint">
           <span>Você está vendo pelo navegador.</span>
-          <a className="button ghost small" href={appInviteLink(code)}>
+          {/* Sair da sala ao chamar o app: a aba deixaria a mesma pessoa conectada duas
+              vezes, uma aqui e outra no app. */}
+          <a
+            className="button ghost small"
+            href={appInviteLink(code)}
+            onClick={(event) => {
+              // A navegação é disparada aqui e não pelo padrão do link: sair da sala
+              // desmonta este botão, e o clique cancelaria a abertura do app.
+              event.preventDefault()
+              onOpenInApp()
+              location.href = appInviteLink(code)
+            }}
+          >
             Abrir no Sinal
           </a>
         </div>
