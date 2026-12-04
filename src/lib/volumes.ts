@@ -16,6 +16,20 @@ export type StorageLike = {
 
 export const VOLUME_KEY = 'sinal:volume'
 
+// Ganho do microfone: 1 é o nível natural da voz, até 2 amplifica quem fala baixo.
+// É um ajuste separado do volume da transmissão — silenciar a tela não pode calar a
+// voz de quem está falando.
+export const GAIN_KEY = 'sinal:mic-gain'
+export const GAIN_MAX = 2
+
+export type Gain = { gain: number }
+export type Gains = Record<string, Gain>
+
+export function readGain(value: unknown): number | null {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return null
+  return Math.min(GAIN_MAX, Math.max(0, value))
+}
+
 export function readVolume(value: unknown): number | null {
   if (typeof value !== 'number' || !Number.isFinite(value)) return null
   return Math.min(1, Math.max(0, value))
@@ -35,6 +49,23 @@ export function parseVolumes(raw: string | null | undefined): Volumes {
       volumes[key] = { volume, last: last ? last : 1 }
     }
     return volumes
+  } catch {
+    return {}
+  }
+}
+
+export function parseGains(raw: string | null | undefined): Gains {
+  try {
+    const parsed: unknown = JSON.parse(raw ?? '{}')
+    if (!parsed || typeof parsed !== 'object') return {}
+    const gains: Gains = {}
+    for (const [key, entry] of Object.entries(parsed as Record<string, unknown>)) {
+      if (!entry || typeof entry !== 'object') continue
+      const gain = readGain((entry as Record<string, unknown>).gain)
+      if (gain === null) continue
+      gains[key] = { gain }
+    }
+    return gains
   } catch {
     return {}
   }
@@ -66,5 +97,25 @@ export function writeVolumes(volumes: Volumes, storage?: StorageLike | null) {
     store.setItem(VOLUME_KEY, JSON.stringify(volumes))
   } catch {
     // sem storage o volume continua valendo nesta montagem
+  }
+}
+
+export function readGains(storage?: StorageLike | null): Gains {
+  const store = storage ?? defaultStorage()
+  if (!store) return {}
+  try {
+    return parseGains(store.getItem(GAIN_KEY))
+  } catch {
+    return {}
+  }
+}
+
+export function writeGains(gains: Gains, storage?: StorageLike | null) {
+  const store = storage ?? defaultStorage()
+  if (!store) return
+  try {
+    store.setItem(GAIN_KEY, JSON.stringify(gains))
+  } catch {
+    // sem storage o ganho continua valendo nesta montagem
   }
 }

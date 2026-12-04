@@ -1,13 +1,17 @@
 import { describe, expect, it } from 'bun:test'
 import { readMetrics } from '../src/lib/diagnostics'
 import {
+  audioRoleForMid,
+  cameraProfile,
   connKey,
   dirOf,
   peerOf,
   preferHardwareCodecs,
   preferHardwareEncoding,
   rtcConfig,
+  sdpDirections,
   tuneVideoSender,
+  videoRoleForMid,
   viewerProfile,
   type VideoCodecCapability,
 } from '../src/lib/webrtc'
@@ -86,6 +90,85 @@ describe('tuneVideoSender', () => {
       },
     } as unknown as RTCRtpSender
     await expect(tuneVideoSender(sender, 1, 1080)).resolves.toBeUndefined()
+  })
+})
+
+describe('cameraProfile', () => {
+  // A câmera tem teto próprio: ela não acompanha o número de espectadores, senão
+  // disputaria com a tela a banda que o PiP pequeno não precisa.
+  it('é fixo, independente de espectadores', () => {
+    expect(cameraProfile()).toEqual({ maxBitrate: 1_200_000, maxFramerate: 30 })
+  })
+})
+
+describe('tuneVideoSender da câmera', () => {
+  it('usa o perfil próprio e não reduz a resolução', async () => {
+    const { sender, calls } = fakeSender()
+    await tuneVideoSender(sender, 1, 720, 'camera')
+    expect(calls[0].encodings[0].maxBitrate).toBe(1_200_000)
+    expect(calls[0].encodings[0].maxFramerate).toBe(30)
+    expect(calls[0].encodings[0].scaleResolutionDownBy).toBe(1)
+  })
+
+  it('continua barata com a sala cheia', async () => {
+    const { sender, calls } = fakeSender()
+    await tuneVideoSender(sender, 4, 1080, 'camera')
+    expect(calls[0].encodings[0].maxBitrate).toBe(1_200_000)
+    expect(calls[0].encodings[0].scaleResolutionDownBy).toBe(1)
+  })
+})
+
+describe('sdpDirections', () => {
+  it('lê a direção de cada m-line na ordem da oferta', () => {
+    const sdp = [
+      'v=0',
+      'm=video 9 UDP/TLS/RTP/SAVPF 96',
+      'a=mid:0',
+      'a=recvonly',
+      'm=video 9 UDP/TLS/RTP/SAVPF 96',
+      'a=mid:1',
+      'a=inactive',
+      'm=audio 9 UDP/TLS/RTP/SAVPF 111',
+      'a=mid:2',
+      'a=recvonly',
+    ].join('\r\n')
+    expect(sdpDirections(sdp)).toEqual(['recvonly', 'inactive', 'recvonly'])
+  })
+
+  it('sem m-lines devolve vazio', () => {
+    expect(sdpDirections('v=0')).toEqual([])
+  })
+})
+
+describe('videoRoleForMid', () => {
+  // A ordem da oferta é tela (m0), câmera (m1), áudio (m2): o mid é a única marca
+  // que chega junto com a track de quem assiste.
+  it('m0 é a tela e m1 a câmera, com ou sem prefixo', () => {
+    expect(videoRoleForMid('0')).toBe('screen')
+    expect(videoRoleForMid('1')).toBe('camera')
+    expect(videoRoleForMid('m0')).toBe('screen')
+    expect(videoRoleForMid('m1')).toBe('camera')
+  })
+
+  it('sem mid cai na tela, que é o que um cliente antigo também assume', () => {
+    expect(videoRoleForMid(null)).toBe('screen')
+    expect(videoRoleForMid(undefined)).toBe('screen')
+    expect(videoRoleForMid('')).toBe('screen')
+  })
+})
+
+describe('audioRoleForMid', () => {
+  // A ordem da oferta é tela (m0), câmera (m1), áudio do app (m2), microfone (m3):
+  // separar a voz do som da transmissão é o que impede o mudo de calar o microfone.
+  it('m3 é o microfone e m2 o áudio da transmissão', () => {
+    expect(audioRoleForMid('2')).toBe('stream')
+    expect(audioRoleForMid('3')).toBe('mic')
+    expect(audioRoleForMid('m3')).toBe('mic')
+  })
+
+  it('cliente antigo (só m2) cai no áudio da transmissão', () => {
+    expect(audioRoleForMid(null)).toBe('stream')
+    expect(audioRoleForMid('')).toBe('stream')
   })
 })
 

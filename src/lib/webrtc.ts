@@ -16,6 +16,66 @@ export function viewerProfile(viewers: number): { maxBitrate: number; maxHeight:
   return { maxBitrate: 2_500_000, maxHeight: 720 }
 }
 
+/** Papel de uma track de vídeo publicada: a tela (principal) ou a câmera (PiP). */
+export type VideoRole = 'screen' | 'camera'
+
+/**
+ * Perfil da câmera: fixo e independente do número de espectadores.
+ *
+ * A tela pode cair de qualidade quando entra gente (é o que `viewerProfile` faz),
+ * mas a câmera é um PiP pequeno: 720p30 a 1,2 Mb/s já entrega imagem melhor do que
+ * o tamanho em que ela aparece. Um teto próprio também impede que ela dispute
+ * banda com a tela — dois encoders por espectador custam upload e CPU.
+ */
+export function cameraProfile(): { maxBitrate: number; maxFramerate: number } {
+  return { maxBitrate: 1_200_000, maxFramerate: 30 }
+}
+
+/**
+ * Papel de uma track de vídeo recebida, lido do mid da transceiver.
+ *
+ * As transceivers são criadas sempre na mesma ordem na oferta — tela (m0), câmera
+ * (m1), áudio (m2) —, então o mid é o que identifica o papel do outro lado, onde
+ * não existe o mapa de senders. Chrome entrega o mid como "0"/"1"; o prefixo "m"
+ * é aceito porque outras implementações o incluem. Sem mid (ou fora do padrão) o
+ * primeiro vídeo é a tela, que é o que um cliente antigo também assume.
+ */
+/**
+ * Direções (`sendrecv`/`sendonly`/`recvonly`/`inactive`) de cada m-line de um SDP,
+ * na ordem em que aparecem.
+ *
+ * Serve para ver o que o outro lado aceitou: `replaceTrack` só envia mídia se o
+ * envelope já negociado permitir. Uma m-line aceita como `inactive` não carrega
+ * nada até uma nova oferta — e é isso que o fallback da câmera precisa detectar.
+ */
+export function sdpDirections(sdp: string): string[] {
+  return sdp
+    .split(/\r?\nm=/)
+    .slice(1)
+    .map((section) => /a=(sendrecv|sendonly|recvonly|inactive)/.exec(section)?.[1] ?? '')
+}
+
+export function videoRoleForMid(mid: string | null | undefined): VideoRole {
+  const match = /^m?(\d+)$/.exec(String(mid ?? '').trim())
+  if (!match) return 'screen'
+  return Number(match[1]) === 1 ? 'camera' : 'screen'
+}
+
+/**
+ * Papel de uma track de áudio recebida, lido do mid da transceiver.
+ *
+ * A ordem fixa da oferta é tela (m0), câmera (m1), áudio do app (m2) e microfone
+ * (m3). O microfone tem track e volume próprios: separá-lo é o que impede o mudo da
+ * transmissão de calar a voz. Cliente antigo (só três m-lines) manda tudo em m2.
+ */
+export type AudioRole = 'stream' | 'mic'
+
+export function audioRoleForMid(mid: string | null | undefined): AudioRole {
+  const match = /^m?(\d+)$/.exec(String(mid ?? '').trim())
+  if (!match) return 'stream'
+  return Number(match[1]) === 3 ? 'mic' : 'stream'
+}
+
 type ViteEnv = { VITE_TURN_URL?: string; VITE_TURN_USER?: string; VITE_TURN_CREDENTIAL?: string }
 
 function viteEnv(): ViteEnv {
@@ -74,21 +134,35 @@ function appliedMaxBitrate(sender: RTCRtpSender, requested: number): number {
   }
 }
 
-export async function tuneVideoSender(sender: RTCRtpSender, viewers: number, sourceHeight: number) {
-  const profile = viewerProfile(viewers)
+export async function tuneVideoSender(
+  sender: RTCRtpSender,
+  viewers: number,
+  sourceHeight: number,
+  role: VideoRole = 'screen',
+) {
+  // A câmera não acompanha o número de espectadores: 720p30 a 1,2 Mb/s basta para um
+  // PiP e assim ela não consome a banda que a tela precisa.
+  const camera = role === 'camera'
+  const profile = camera
+    ? { maxBitrate: cameraProfile().maxBitrate, maxHeight: 0 }
+    : viewerProfile(viewers)
   const height = Number(sourceHeight) || 0
   const scale = profile.maxHeight && height > profile.maxHeight ? height / profile.maxHeight : 1
   try {
     const params = sender.getParameters()
     params.encodings = params.encodings?.length ? params.encodings : [{}]
     params.encodings[0].maxBitrate = profile.maxBitrate
-    params.encodings[0].maxFramerate = 60
-    params.encodings[0].scaleResolutionDownBy = Math.max(1, Math.min(4, Math.round(scale * 100) / 100))
+    params.encodings[0].maxFramerate = camera ? cameraProfile().maxFramerate : 60
+    // A fonte da câmera já é 720p: reduzir mais só borra o rosto.
+    params.encodings[0].scaleResolutionDownBy = camera
+      ? 1
+      : Math.max(1, Math.min(4, Math.round(scale * 100) / 100))
     params.degradationPreference = 'maintain-framerate'
     await sender.setParameters(params)
     const applied = appliedMaxBitrate(sender, profile.maxBitrate)
     recordMetric('rtc.maxBitrateKbps', Math.round(applied / 1000))
     debugLog('rtc', 'sender de vídeo ajustado', {
+      role,
       viewers,
       maxBitrate: profile.maxBitrate,
       appliedMaxBitrate: applied,

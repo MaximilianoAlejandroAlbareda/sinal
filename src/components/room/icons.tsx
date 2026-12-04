@@ -10,6 +10,30 @@ export function ScreenIcon() {
   )
 }
 
+export function CameraIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+      <rect x="3" y="7" width="12" height="10" rx="2" fill="none" stroke="currentColor" strokeWidth="1.7" />
+      <path d="M15 11l6-3v8l-6-3z" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" />
+    </svg>
+  )
+}
+
+export function MicIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+      <rect x="9" y="2.8" width="6" height="11.4" rx="3" fill="none" stroke="currentColor" strokeWidth="1.7" />
+      <path
+        d="M5.4 11.4a6.6 6.6 0 0013.2 0M12 18v3M8.6 21h6.8"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.7"
+        strokeLinecap="round"
+      />
+    </svg>
+  )
+}
+
 export function StopIcon() {
   return (
     <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">

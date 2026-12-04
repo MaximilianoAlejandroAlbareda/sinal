@@ -1,12 +1,19 @@
 import { useEffect, useRef, useState, type CSSProperties, type RefObject } from 'react'
+import { hasAudibleAudio } from '../../lib/stage'
 
 // Um transmissor no palco. O volume é de cada transmissão mas mora no RoomView, para
 // sobreviver ao remount. Tela cheia não mora aqui: quem expande é o dock (a janela
 // inteira) e o foco (uma transmissão ocupando o palco).
 export default function StageTile({
   stream,
+  camera,
+  mirror = false,
+  // A câmera é a única imagem: não existe som de transmissão para controlar aqui, só
+  // a voz (que tem o próprio volume no dock).
+  cameraOnly = false,
   name,
   self,
+  voice = false,
   volume,
   lastVolume,
   onVolumeChange,
@@ -16,8 +23,18 @@ export default function StageTile({
   onToggleFocus,
 }: {
   stream: MediaStream
+  // Câmera de quem transmite, mostrada como PiP sobre a tela. Quando é a única
+  // imagem (transmissão só da câmera), ela chega em `stream` e isto fica indefinido.
+  camera?: MediaStream
+  // Espelha o vídeo principal: só quando ele é a própria câmera do preview local.
+  mirror?: boolean
+  // Sem tela no ar: o tile não mostra controle de som da transmissão.
+  cameraOnly?: boolean
   name: string
   self: boolean
+  // A voz de quem transmite chega numa track própria: sem ela, "sem áudio" seria
+  // mentira quando a pessoa está falando mesmo sem o som da janela.
+  voice?: boolean
   // Volume da transmissão, vindo do RoomView (0 = mudo) e o último nível usado.
   volume: number
   lastVolume: number
@@ -31,8 +48,11 @@ export default function StageTile({
   onToggleFocus?: () => void
 }) {
   const ownRef = useRef<HTMLVideoElement>(null)
+  const cameraRef = useRef<HTMLVideoElement>(null)
   const elementRef = videoRef ?? ownRef
   const [hasAudio, setHasAudio] = useState(false)
+  // Só aparece o PiP quando chegam quadros da câmera (ver o efeito abaixo).
+  const [cameraFrames, setCameraFrames] = useState(false)
   // O navegador bloqueou o autoplay porque o som ainda não foi liberado por um clique.
   const [needsTap, setNeedsTap] = useState(false)
 
@@ -41,6 +61,52 @@ export default function StageTile({
   useEffect(() => {
     if (elementRef.current) elementRef.current.srcObject = stream
   }, [elementRef, stream])
+
+  // O PiP da câmera é um elemento próprio: recebe o stream dele e toca sempre mudo
+  // (o áudio é o da captura da tela, no vídeo principal).
+  useEffect(() => {
+    const element = cameraRef.current
+    if (!element || !camera) return
+    element.srcObject = camera
+    void element.play().catch(() => {})
+  }, [camera])
+
+  // A m-line da câmera nasce na primeira oferta, mesmo com a câmera desligada, e a
+  // track recebida fica viva sem entregar mídia nenhuma (nem sempre muda). Montado
+  // assim, o <video> desenhava um quadro preto no canto de quem só transmite a tela.
+  // O que responde "existe câmera?" é chegar quadro: sem `requestVideoFrameCallback`
+  // disparando, o PiP fica escondido — e volta sozinho se a câmera for ligada.
+  useEffect(() => {
+    const element = cameraRef.current
+    if (!camera || !element) {
+      setCameraFrames(false)
+      return
+    }
+    if (typeof element.requestVideoFrameCallback !== 'function') {
+      setCameraFrames(true)
+      return
+    }
+    setCameraFrames(false)
+    let alive = true
+    let frames = 0
+    const onFrame = () => {
+      if (!alive) return
+      frames += 1
+      element.requestVideoFrameCallback(onFrame)
+    }
+    element.requestVideoFrameCallback(onFrame)
+    const timer = window.setInterval(() => {
+      if (!alive) return
+      // Segue o contador nas duas direções: ao desligar a câmera a mídia para, o
+      // <video> congela no último quadro e o PiP tem de sair — não ficar travado.
+      setCameraFrames(frames > 0)
+      frames = 0
+    }, 400)
+    return () => {
+      alive = false
+      window.clearInterval(timer)
+    }
+  }, [camera])
 
   // Autoplay com som só é liberado depois de um clique na página. Quem abre o link
   // direto não clica em nada — o nome já está salvo, então nem a tela de entrada
@@ -79,15 +145,33 @@ export default function StageTile({
   }, [elementRef, volume, stream])
 
   // A track de áudio chega em um evento separado do vídeo e pode nem existir: sem
-  // isso o botão de som ficava ativo sem nada para silenciar.
+  // isso o botão de som ficava ativo sem nada para silenciar. Track `muted` é uma
+  // m-line negociada sem mídia (quem transmite só a câmera): o controle de volume
+  // aparecia sem haver som nenhum para ajustar.
   useEffect(() => {
-    const sync = () => setHasAudio(stream.getAudioTracks().length > 0)
-    sync()
-    stream.addEventListener('addtrack', sync)
-    stream.addEventListener('removetrack', sync)
+    const sync = () => setHasAudio(hasAudibleAudio(stream))
+    const bound = new Set<MediaStreamTrack>()
+    const bind = () => {
+      for (const track of stream.getAudioTracks()) {
+        if (bound.has(track)) continue
+        bound.add(track)
+        track.addEventListener('mute', sync)
+        track.addEventListener('unmute', sync)
+        track.addEventListener('ended', sync)
+      }
+      sync()
+    }
+    bind()
+    stream.addEventListener('addtrack', bind)
+    stream.addEventListener('removetrack', bind)
     return () => {
-      stream.removeEventListener('addtrack', sync)
-      stream.removeEventListener('removetrack', sync)
+      stream.removeEventListener('addtrack', bind)
+      stream.removeEventListener('removetrack', bind)
+      for (const track of bound) {
+        track.removeEventListener('mute', sync)
+        track.removeEventListener('unmute', sync)
+        track.removeEventListener('ended', sync)
+      }
     }
   }, [stream])
 
@@ -130,7 +214,25 @@ export default function StageTile({
     >
       {/* Quem transmite já ouve o próprio áudio direto no sistema: tocar o preview
           aqui fazia o loopback recapturar esse som em laço (o retorno). */}
-      <video ref={elementRef} autoPlay playsInline muted={silent} />
+      <video
+        ref={elementRef}
+        className={mirror ? 'is-mirrored' : undefined}
+        autoPlay
+        playsInline
+        muted={silent}
+      />
+
+      {/* Câmera do mesmo transmissor: um PiP sobre a tela, sem som. Para os demais a
+          imagem é a normal; só o preview local aparece espelhado, como num espelho. */}
+      {camera && (
+        <video
+          ref={cameraRef}
+          className={`tile-pip${self ? ' is-mirrored' : ''}${cameraFrames ? '' : ' is-waiting'}`}
+          autoPlay
+          playsInline
+          muted
+        />
+      )}
 
       {/* Sair do foco: mesmo estilo dos controles, no hover, no topo-esquerdo. */}
       {focused && (
@@ -167,7 +269,7 @@ export default function StageTile({
           </button>
         )}
         {/* Sem track de áudio não há o que silenciar: um botão ativo aqui só confundia. */}
-        {!self && hasAudio && (
+        {!self && hasAudio && !cameraOnly && (
           <div className={`volume${volume === 0 ? ' is-muted' : ''}`}>
             <button
               type="button"
@@ -226,7 +328,7 @@ export default function StageTile({
             />
           </div>
         )}
-        {!self && !hasAudio && (
+        {!self && !hasAudio && !voice && !cameraOnly && (
           <span className="stage-hint" title="Quem transmite está sem áudio">
             Sem áudio
           </span>

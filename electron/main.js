@@ -473,6 +473,31 @@ app.whenReady().then(async () => {
     { useSystemPicker: false },
   )
 
+  // Câmera e microfone: sem um handler explícito o app empacotado nega mídia, e o
+  // getUserMedia do preview da câmera falhava com NotAllowedError. A permissão vale
+  // só para a página do próprio app (loopback, arquivo local ou o Vite de
+  // desenvolvimento); as outras permissões seguem como o Electron já as tratava.
+  const isAppOrigin = (url) => {
+    try {
+      const parsed = new URL(url)
+      if (parsed.protocol === 'file:') return true
+      return parsed.hostname === LOCAL || parsed.hostname === 'localhost'
+    } catch {
+      return false
+    }
+  }
+  session.defaultSession.setPermissionRequestHandler((webContents, permission, callback, details) => {
+    if (permission !== 'media') {
+      callback(true)
+      return
+    }
+    callback(isAppOrigin(details?.requestingUrl || webContents.getURL()))
+  })
+  session.defaultSession.setPermissionCheckHandler((_webContents, permission, requestingOrigin) => {
+    if (permission === 'media') return isAppOrigin(requestingOrigin)
+    return true
+  })
+
   ipcMain.handle('capture:list', async () => {
     // Aquece o mapa janela -> processo enquanto o seletor está aberto: quando a
     // pessoa escolhe a janela, o áudio do app já pode ser identificado na hora.

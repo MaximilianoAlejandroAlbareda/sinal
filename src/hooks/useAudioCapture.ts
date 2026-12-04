@@ -10,6 +10,7 @@ import {
   type AudioMode,
 } from '../lib/captureConfig'
 import { debugLog, describeError, infoLog, warnLog } from '../lib/diagnostics'
+import { createMixer, type Mixer } from '../lib/mixer'
 import type { AudioProcess } from '../env'
 
 type Options = {
@@ -33,6 +34,16 @@ export type AudioCapture = {
   release: () => void
   captureSystem: (sourceId: string, audio: boolean, sourceName?: string) => Promise<MediaStream>
   captureSelection: (sourceId: string, sourceName: string) => Promise<MediaStream>
+  /** O microfone está aberto e entra na mistura. */
+  micOn: boolean
+  /** Abre o mic e devolve a track publicável (a do mixer, quando existe). */
+  startMic: (stream: MediaStream) => MediaStreamTrack | null
+  /** Fecha o mic e libera o dispositivo; o áudio do app continua na mistura. */
+  stopMic: () => void
+  /** Track do microfone publicável agora (separada do áudio do app). */
+  micTrack: () => MediaStreamTrack | null
+  /** Ganho do microfone publicado: 1 é o nível do dispositivo, até 2 amplifica. */
+  setMicGain: (gain: number) => void
 }
 
 /**
@@ -45,10 +56,18 @@ export type AudioCapture = {
  */
 export function useAudioCapture(options: Options): AudioCapture {
   const [warning, setWarning] = useState('')
+  const [micOn, setMicOn] = useState(false)
   const checkRef = useRef<{ timer: number; ctx: AudioContext } | null>(null)
   const chainRef = useRef<AudioChain | null>(null)
   const processRef = useRef<ProcessAudio | null>(null)
   const modeRef = useRef<AudioMode>({ kind: 'none' })
+  // A mistura vive enquanto a sala viver: as tracks que saem dela são as mesmas
+  // durante toda a transmissão, então ligar/desligar o mic não mexe no sender.
+  const mixerRef = useRef<Mixer | null>(null)
+  const micStreamRef = useRef<MediaStream | null>(null)
+  // O ganho pode ser escolhido antes do mixer nascer (mic ainda desligado): fica
+  // guardado para ser aplicado quando ele existir.
+  const micGainRef = useRef(1)
   // As opções mudam a cada render; os callbacks estáveis leem sempre a última.
   const optionsRef = useRef(options)
   optionsRef.current = options
@@ -62,6 +81,51 @@ export function useAudioCapture(options: Options): AudioCapture {
   }, [])
 
   const clearWarning = useCallback(() => setWarning(''), [])
+
+  const ensureMixer = useCallback(() => {
+    if (!mixerRef.current) mixerRef.current = createMixer()
+    return mixerRef.current
+  }, [])
+
+  const micTrack = useCallback(
+    () => mixerRef.current?.micTrack ?? micStreamRef.current?.getAudioTracks()[0] ?? null,
+    [],
+  )
+
+  const setMicGain = useCallback((gain: number) => {
+    micGainRef.current = Math.min(2, Math.max(0, gain))
+    mixerRef.current?.setMicGain(micGainRef.current)
+  }, [])
+
+  const startMic = useCallback(
+    (stream: MediaStream): MediaStreamTrack | null => {
+      const track = stream.getAudioTracks()[0]
+      if (!track) return null
+      const previous = micStreamRef.current
+      micStreamRef.current = stream
+      track.contentHint = 'speech'
+      setMicOn(true)
+      const mixer = ensureMixer()
+      mixer?.setMicGain(micGainRef.current)
+      mixer?.setMic(track)
+      // A track anterior só é parada depois que a nova já entrou na mistura.
+      previous?.getTracks().forEach((old) => {
+        if (old !== track) old.stop()
+      })
+      infoLog('audio', 'microfone aberto', { label: track.label, settings: track.getSettings() })
+      return mixer?.micTrack ?? track
+    },
+    [ensureMixer],
+  )
+
+  const stopMic = useCallback(() => {
+    const stream = micStreamRef.current
+    micStreamRef.current = null
+    mixerRef.current?.setMic(null)
+    stream?.getTracks().forEach((track) => track.stop())
+    setMicOn(false)
+    infoLog('audio', 'microfone fechado')
+  }, [])
 
   // O loopback do Windows captura a saída padrão; se ela for um dispositivo
   // virtual (Sonar, Voicemod, NVIDIA) ou estiver sem volume, sai silêncio e o
@@ -131,17 +195,32 @@ export function useAudioCapture(options: Options): AudioCapture {
 
   // Publica o áudio já ampliado: o que sai para os espectadores tem nível audível
   // e silêncio de verdade nas pausas, sem depender do dispositivo de saída do PC.
-  const boost = useCallback((captured: MediaStream, onSwitch?: () => void): MediaStream => {
-    chainRef.current?.dispose()
-    chainRef.current = null
-    const chain = boostAudio(captured, onSwitch)
-    if (!chain) return captured
-    chainRef.current = chain
-    return new MediaStream([...captured.getVideoTracks(), ...chain.stream.getAudioTracks()])
-  }, [])
+  const boost = useCallback(
+    (captured: MediaStream, onSwitch?: () => void): MediaStream => {
+      chainRef.current?.dispose()
+      chainRef.current = null
+      const chain = boostAudio(captured, onSwitch)
+      if (!chain) {
+        // Captura sem som nesta troca: a mistura não pode ficar com a fonte antiga.
+        // O microfone é uma track à parte e não entra aqui — o vídeo vai sozinho.
+        mixerRef.current?.setApp(null)
+        return new MediaStream([...captured.getVideoTracks()])
+      }
+      chainRef.current = chain
+      const appTrack = chain.stream.getAudioTracks()[0] ?? null
+      const mixer = ensureMixer()
+      mixer?.setApp(appTrack)
+      const audio = mixer ? mixer.track : appTrack
+      return new MediaStream([...captured.getVideoTracks(), ...(audio ? [audio] : [])])
+    },
+    [ensureMixer],
+  )
 
   const release = useCallback(() => {
     stopCheck()
+    // Só a fonte do app sai da mistura: o microfone é uma captura à parte e continua
+    // no ar quando a tela é encerrada.
+    mixerRef.current?.setApp(null)
     chainRef.current?.dispose()
     chainRef.current = null
     processRef.current?.dispose()
@@ -270,9 +349,28 @@ export function useAudioCapture(options: Options): AudioCapture {
       chainRef.current = null
       processRef.current?.dispose()
       processRef.current = null
+      micStreamRef.current?.getTracks().forEach((track) => track.stop())
+      micStreamRef.current = null
+      mixerRef.current?.dispose()
+      mixerRef.current = null
     },
     [],
   )
 
-  return { warning, setWarning, clearWarning, modeRef, check, boost, release, captureSystem, captureSelection }
+  return {
+    warning,
+    setWarning,
+    clearWarning,
+    modeRef,
+    check,
+    boost,
+    release,
+    captureSystem,
+    captureSelection,
+    micOn,
+    startMic,
+    stopMic,
+    micTrack,
+    setMicGain,
+  }
 }

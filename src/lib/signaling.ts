@@ -5,7 +5,33 @@ import { debugLog, incrementMetric, warnLog } from './diagnostics'
 // reconexão e o nome é escolhido por quem entra (duas pessoas podem escolher o mesmo),
 // então é o client que serve de chave para o volume de cada transmissão. Servidor
 // antigo não manda o campo: quem usa precisa cair no nome.
-export type Peer = { id: string; client?: string; name: string; live: boolean }
+// video: diferencia quem transmite tela/câmera de quem só abriu o microfone — só o
+// primeiro ocupa vaga no teto da sala. Servidor antigo não manda o campo: quem usa
+// precisa cair em `live`.
+// screen: a tela é a imagem no ar (false = câmera sozinha, ou só microfone). A track
+// remota da tela continua "ao vivo" depois que a captura acaba, então é este campo que
+// separa uma tela parada por um instante de uma tela encerrada. Servidor antigo não
+// manda o campo: fica `undefined` (desconhecido) e o palco decide pelos quadros.
+export type Peer = { id: string; client?: string; name: string; live: boolean; video?: boolean; screen?: boolean }
+
+/**
+ * Papéis anunciados num `live`, com as quedas para servidor antigo.
+ *
+ * `screen` desconhecido (`undefined`) é diferente de `false`: falso é "não tem tela",
+ * e o palco nem tenta usar a m-line dela; desconhecido é "não sei", e o palco usa o que
+ * chegou de mídia. Guardar o valor anterior em vez de deixar desconhecido grudava o
+ * "sem tela" de uma transmissão só de câmera e escondia a tela compartilhada depois dela.
+ */
+export function rolesFromLive(message: { live: boolean; video?: boolean; screen?: boolean }): {
+  video: boolean
+  screen: boolean | undefined
+} {
+  if (!message.live) return { video: false, screen: false }
+  return {
+    video: typeof message.video === 'boolean' ? message.video : true,
+    screen: typeof message.screen === 'boolean' ? message.screen : undefined,
+  }
+}
 
 export type ServerMessage =
   | { type: 'joined'; self: Peer; room: { code: string; ownerId: string | null; locked: boolean }; peers: Peer[] }
@@ -13,7 +39,7 @@ export type ServerMessage =
   | { type: 'peer-left'; id: string }
   | { type: 'chat'; from: string; name: string; text: string; ts: number }
   | { type: 'signal'; from: string; data: unknown }
-  | { type: 'live'; live: boolean; from: string; name: string }
+  | { type: 'live'; live: boolean; video?: boolean; screen?: boolean; from: string; name: string }
   | { type: 'lock'; locked: boolean; ownerId: string | null; reason?: 'owner-left' }
   // Aviso que não derruba a sala (diferente de error): transmissão recusada pelo
   // cadeado, limite de transmissões simultâneas etc.
