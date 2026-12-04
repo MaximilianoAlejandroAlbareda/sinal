@@ -34,6 +34,9 @@ export const RELEASES: Release[] = [
         kind: 'novidade',
         items: [
           'O convite da sala virou um link só: quem abre o endereço no navegador e tem o Sinal instalado é levado para o app, e a sala traz o botão "Abrir no Sinal" para quem preferir mandar. Sem o app, a mesma página continua abrindo a sala na web. Com um link só não havia mais o que escolher, então o pill da sala voltou a copiar o link no clique, sem menu.',
+          'Microfone na sala: cada pessoa liga o próprio microfone no dock, escolhe o dispositivo e aparece na lista de quem está falando — sem precisar transmitir tela nem câmera.',
+          'A voz e o som da transmissão agora são canais separados: cada um tem o próprio volume, e abaixar ou silenciar a transmissão não cala mais quem está falando.',
+          'Quem fala baixo pode ampliar o próprio microfone em até 200%, e o ajuste fica salvo no aparelho.',
         ],
       },
       {
@@ -41,6 +44,16 @@ export const RELEASES: Release[] = [
         items: [
           'Cada transmissão perdeu o botão de tela cheia próprio. O maximizar ao lado do olho, no dock, já enche a tela, e clicar no vídeo (quando há mais de uma transmissão no palco) mostra só aquela — o mesmo que o botão fazia.',
           'O painel de diagnóstico passou a medir o lado de quem assiste: por transmissão que chega entram taxa, fps, resolução, jitter, perda, ida e volta, áudio, quadros descartados, congelamentos e por onde o vídeo veio, na seção "Recebendo" e no relatório em JSON. Antes só o lado de quem transmite era medido.',
+          'Quem só está no microfone não ocupa mais vaga de transmissão: a sala aceita mais gente falando ao mesmo tempo, e a vaga é liberada quando a tela ou a câmera sai do ar.',
+          'O palco passou a trocar para a câmera quando a tela sai do ar com a câmera ligada, em poucos segundos, em vez de manter a tela congelada até a conexão cair.',
+        ],
+      },
+      {
+        kind: 'correcao',
+        items: [
+          'Quem transmitia só a câmera e depois compartilhava a tela ficava sem imagem no palco: o aviso de uma transmissão anterior continuava valendo. A tela agora aparece e volta a ter os controles de volume e de tela cheia.',
+          'Transmissão só de câmera não mostra mais um controle de volume para um som que não existe.',
+          'Quem só ligou o microfone não deixa mais um tile preto no palco nem aparece como transmissão para os outros.',
         ],
       },
     ],

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'bun:test'
 import { readMetrics } from '../src/lib/diagnostics'
 import {
+  audioRoleForMid,
   cameraProfile,
   connKey,
   dirOf,
@@ -153,6 +154,21 @@ describe('videoRoleForMid', () => {
     expect(videoRoleForMid(null)).toBe('screen')
     expect(videoRoleForMid(undefined)).toBe('screen')
     expect(videoRoleForMid('')).toBe('screen')
+  })
+})
+
+describe('audioRoleForMid', () => {
+  // A ordem da oferta é tela (m0), câmera (m1), áudio do app (m2), microfone (m3):
+  // separar a voz do som da transmissão é o que impede o mudo de calar o microfone.
+  it('m3 é o microfone e m2 o áudio da transmissão', () => {
+    expect(audioRoleForMid('2')).toBe('stream')
+    expect(audioRoleForMid('3')).toBe('mic')
+    expect(audioRoleForMid('m3')).toBe('mic')
+  })
+
+  it('cliente antigo (só m2) cai no áudio da transmissão', () => {
+    expect(audioRoleForMid(null)).toBe('stream')
+    expect(audioRoleForMid('')).toBe('stream')
   })
 })
 

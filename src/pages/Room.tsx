@@ -1,21 +1,41 @@
 import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { publicAppUrl } from '../lib/signaling'
 import { useRoom } from '../lib/useRoom'
 import { useAudioCapture } from '../hooks/useAudioCapture'
 import type { AudioProcess, CaptureSource } from '../env'
-import { CAPTURE_AUDIO, CAPTURE_VIDEO, cameraConstraints, describeAudioTracks, describeVideoTrack } from '../lib/captureConfig'
+import {
+  CAPTURE_AUDIO,
+  CAPTURE_VIDEO,
+  cameraConstraints,
+  describeAudioTracks,
+  describeVideoTrack,
+  micConstraints,
+} from '../lib/captureConfig'
 import { debugLog, describeError, incrementMetric, infoLog, recordMetric, warnLog } from '../lib/diagnostics'
 import { initials } from '../lib/format'
-import { readVolumes, writeVolumes, type Volumes } from '../lib/volumes'
+import {
+  GAIN_MAX,
+  readGain,
+  readGains,
+  readVolumes,
+  writeGains,
+  writeVolumes,
+  type Gains,
+  type Volumes,
+} from '../lib/volumes'
 import { appInviteLink } from '../lib/invite'
+import { planStageTiles } from '../lib/stage'
 import StageTile from '../components/room/StageTile'
 import DebugPanel from '../components/room/DebugPanel'
+import RemoteAudio from '../components/room/RemoteAudio'
 import {
   CameraIcon,
   ChevronDownIcon,
   CollapseIcon,
   ExpandIcon,
   EyeIcon,
+  MicIcon,
   ScreenIcon,
   StopIcon,
 } from '../components/room/icons'
@@ -26,23 +46,6 @@ type Props = { code: string; isOwner: boolean }
 // Uma tentativa de abrir o app por aba: a sala web funciona, e levar para o sinal:// a
 // cada visita tiraria a escolha de quem quer assistir pelo navegador.
 const APP_LAUNCH_TRIED = 'sinal:tentouApp'
-
-// Um transmissor na sala: o seu preview ou o de outra pessoa.
-// client é o identificador estável de quem transmite (o do sessionStorage), não o id
-// da conexão: é ele que indexa o volume.
-type Tile = {
-  id: string
-  stream: MediaStream
-  // Câmera do mesmo transmissor, quando há tela e câmera no ar: ela entra como PiP
-  // do mesmo tile em vez de ocupar uma vaga na grade.
-  camera?: MediaStream
-  name: string
-  client: string
-  self: boolean
-  // O vídeo principal é a própria câmera (não há tela). É o único caso em que o
-  // preview local aparece espelhado: uma tela compartilhada nunca é espelhada.
-  cameraOnly: boolean
-}
 
 export default function Room({ code, isOwner }: Props) {
   const [name, setName] = useState(() => localStorage.getItem('sinal:nome') ?? '')
@@ -113,8 +116,8 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
     error,
     peers,
     ownerId,
-    stalled,
     remoteStreams,
+    delivered,
     localStream,
     localCameraStream,
     cameraOn,
@@ -124,10 +127,13 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
     startCamera,
     stopCamera,
     endScreen,
+    setAudio,
+    setMic,
     selfId,
     selfClient,
     stats,
     viewerStats,
+    denied,
   } = useRoom(code, name, isOwner)
 
   const [picker, setPicker] = useState<CaptureSource[] | null>(null)
@@ -148,6 +154,18 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
   const [toast, setToast] = useState<{ title: string; link?: string } | null>(null)
   // Volume por transmissão: vive aqui para sobreviver ao remount do tile.
   const [volumes, setVolumes] = useState<Volumes>(readVolumes)
+  // Ganho do microfone de cada pessoa: separado do volume da transmissão, porque a
+  // voz e o som do app viajam em tracks diferentes.
+  const [gains, setGains] = useState<Gains>(readGains)
+  // Ganho do próprio microfone: é um ajuste do aparelho, então fica no localStorage.
+  const [micGain, setMicGain] = useState(() => {
+    const stored = localStorage.getItem('sinal:mic-gain')
+    return stored === null ? 1 : (readGain(Number(stored)) ?? 1)
+  })
+  // Menu de volume do microfone no dock: a pessoa clicada com o botão direito.
+  // Guarda também onde ancorar o cartão (coordenadas da tela): ele é desenhado fora
+  // do dock, porque a lista de pessoas rola na horizontal e cortaria o cartão.
+  const [gainMenu, setGainMenu] = useState<{ key: string; left: number; bottom: number } | null>(null)
   const [lan, setLan] = useState<{ host: string; port: number } | null>(null)
   const [audioApps, setAudioApps] = useState<AudioProcess[]>([])
   const [audioChoice, setAudioChoice] = useState('auto')
@@ -156,12 +174,18 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
   const [cameras, setCameras] = useState<MediaDeviceInfo[]>([])
   const [cameraId, setCameraId] = useState(() => localStorage.getItem('sinal:camera') ?? '')
   const [cameraError, setCameraError] = useState('')
-  // Menu da câmera no dock: abre para cima, com a lista de dispositivos.
+  // Microfone: mesmo desenho da câmera — lista de dispositivos e a preferência salva.
+  const [mics, setMics] = useState<MediaDeviceInfo[]>([])
+  const [micId, setMicId] = useState(() => localStorage.getItem('sinal:mic') ?? '')
+  const [micError, setMicError] = useState('')
+  // Menus do dock (câmera e microfone): abrem para cima, com a lista de dispositivos.
   const [cameraMenu, setCameraMenu] = useState(false)
+  const [micMenu, setMicMenu] = useState(false)
   const [debugOpen, setDebugOpen] = useState(() => new URLSearchParams(location.search).has('debug'))
   const toastTimer = useRef(0)
   const shareMenuRef = useRef<HTMLDivElement>(null)
   const cameraMenuRef = useRef<HTMLDivElement>(null)
+  const micMenuRef = useRef<HTMLDivElement>(null)
   // Tela cheia da janela pedida e ainda não confirmada. Enquanto a janela não avisa,
   // o clique seguinte parte do pedido — e não do estado antigo —, senão dois cliques
   // seguidos pediriam a mesma coisa e a janela ficaria do lado errado.
@@ -192,53 +216,30 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
   // (e a conexão) dos outros continua.
   const sharing = Boolean(localStream || localCameraStream)
 
-  // Sem transmissão não há o que trocar nem encerrar: se ela cair (fonte fechada,
-  // recusa do servidor), o menu fecha junto.
+  // O menu do topo é da tela: "alterar janela" e "encerrar transmissão" não existem
+  // quando só a câmera está no ar (ela tem o próprio controle no dock).
   useEffect(() => {
-    if (!sharing) setShareMenu(false)
-  }, [sharing])
+    if (!localStream) setShareMenu(false)
+  }, [localStream])
   const youAreOwner = selfId !== null && ownerId === selfId
   // O tile é por transmissor: quem tem tela e câmera aparece uma vez, com a câmera
-  // como PiP. A câmera vira o vídeo principal quando não há tela.
-  const hasLiveVideo = (stream?: MediaStream | null) =>
-    Boolean(stream?.getVideoTracks().some((track) => track.readyState === 'live'))
-  const tiles: Tile[] = []
-  if (localStream || localCameraStream) {
-    const screenLive = hasLiveVideo(localStream)
-    const cameraLive = hasLiveVideo(localCameraStream)
-    tiles.push({
-      id: 'self',
-      stream: screenLive ? localStream! : localCameraStream!,
-      camera: screenLive && cameraLive ? localCameraStream! : undefined,
-      name: `${name} (você)`,
-      client: selfClient ?? name,
-      self: true,
-      cameraOnly: !screenLive,
-    })
-  }
-  for (const peer of peers) {
-    if (!peer.live || stalled.includes(peer.id)) continue
-    const remote = remoteStreams.get(peer.id)
-    const screenLive = hasLiveVideo(remote?.screen)
-    const cameraLive = hasLiveVideo(remote?.camera)
-    // Sem track viva não há imagem: a conexão já morreu e o servidor ainda não
-    // tirou a pessoa da lista. Um tile preto aqui só confundia.
-    if (!remote || (!screenLive && !cameraLive)) continue
-    tiles.push({
-      id: peer.id,
-      stream: screenLive ? remote.screen : remote.camera,
-      camera: screenLive && cameraLive ? remote.camera : undefined,
-      name: peer.name,
-      client: peer.client ?? peer.name,
-      self: false,
-      cameraOnly: !screenLive,
-    })
-  }
+  // como PiP. A câmera vira o vídeo principal quando não há tela. A decisão mora em
+  // lib/stage (com testes): track remota "viva" não é imagem, e é o que entregou
+  // bytes que diz qual vídeo ocupa o palco.
+  const tiles = planStageTiles<MediaStream>({
+    self:
+      localStream || localCameraStream
+        ? { screen: localStream, camera: localCameraStream, name, client: selfClient ?? name }
+        : null,
+    peers,
+    remoteStreams,
+    delivered,
+  })
 
   // Modo foco: uma transmissão ocupa o palco inteiro e as demais somem (e emudecem,
   // porque o <video> delas sai da árvore). `focused` deriva de `tiles`: se o tile
-  // sair, a pessoa parar de transmitir ou ficar stalled, o palco volta à grade no
-  // mesmo render.
+  // sair, a pessoa parar de transmitir ou parar de entregar imagem, o palco volta à
+  // grade no mesmo render.
   const focused = focusedId && tiles.some((tile) => tile.id === focusedId) ? focusedId : null
   const focusMode = focused !== null && tiles.length > 1
   const visibleTiles = focusMode ? tiles.filter((tile) => tile.id === focused) : tiles
@@ -483,28 +484,62 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
     ? `${publicUrl}/#/sala/${code}`
     : (lanLink ?? `${location.origin}${location.pathname}#/sala/${code}`)
 
+  // Microfone de cada peer que está no ar: uma track própria, com o volume do seu
+  // controle no dock (sem ele, a voz chegaria e ninguém acharia onde ajustar).
+  const peerMics = new Map<string, { stream: MediaStream; client: string }>()
+  for (const peer of peers) {
+    if (!peer.live) continue
+    const remote = remoteStreams.get(peer.id)
+    const track = remote?.mic.getAudioTracks()[0]
+    if (!remote || !track || track.readyState !== 'live') continue
+    peerMics.set(peer.id, { stream: remote.mic, client: peer.client ?? peer.name })
+  }
+
   // Lista do dock: você e todo mundo na sala, com o selo de quem transmite.
   const members = [
     {
       key: 'self',
       name,
       tileId: localStream || localCameraStream ? 'self' : null,
-      live: sharing,
+      live: sharing || audio.micOn,
       owner: youAreOwner,
       self: true,
+      micClient: 'self',
+      // O ganho do próprio mic vale mesmo desligado: é uma preferência salva e passa a
+      // valer quando ele abrir.
+      micAvailable: true,
     },
     ...peers.map((peer) => {
-      const live = peer.live && tiles.some((tile) => tile.id === peer.id)
+      // Quem só está no microfone está ao vivo sem tile no palco: o cartão do dock
+      // continua dizendo que a pessoa está no ar.
+      const hasVideo = tiles.some((tile) => tile.id === peer.id)
       return {
         key: peer.id,
         name: peer.name,
-        tileId: live ? peer.id : null,
-        live,
+        tileId: peer.live && hasVideo ? peer.id : null,
+        live: peer.live,
         owner: peer.id === ownerId,
         self: false,
+        micClient: peer.client ?? peer.name,
+        micAvailable: peerMics.has(peer.id),
       }
     }),
   ]
+
+  // Quem está com o cartão de ganho aberto (só existe um, fora da lista do dock).
+  const gainMember = gainMenu ? (members.find((member) => member.key === gainMenu.key) ?? null) : null
+  const gainValue = gainMember ? (gainMember.self ? micGain : (gains[gainMember.micClient]?.gain ?? 1)) : 1
+
+  // O cartão abre logo acima do nome clicado. Como ele vive no body, as coordenadas
+  // são de tela: dentro do dock a rolagem horizontal da lista o cortava (aparecia só
+  // uma barra de rolagem no lugar do controle).
+  function openGainMenu(element: HTMLElement, key: string) {
+    const rect = element.getBoundingClientRect()
+    const left = Math.min(Math.max(8, rect.left), Math.max(8, window.innerWidth - 228))
+    setGainMenu((open) =>
+      open?.key === key ? null : { key, left, bottom: window.innerHeight - rect.top + 10 },
+    )
+  }
 
   // O volume muda no botão de mudo e no slider: os dois passam por aqui, que é o
   // único lugar que grava. A chave é o client de quem transmite.
@@ -514,6 +549,22 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
       writeVolumes(next)
       return next
     })
+  }
+
+  // Ganho do microfone de outra pessoa: a chave é a mesma do volume, o armazenamento é
+  // outro — silenciar a transmissão não pode mexer na voz.
+  function changeGain(key: string, gain: number) {
+    setGains((current) => {
+      const next = { ...current, [key]: { gain } }
+      writeGains(next)
+      return next
+    })
+  }
+
+  // Ganho do próprio microfone: muda o que os outros ouvem e fica salvo no aparelho.
+  function changeMyMicGain(gain: number) {
+    setMicGain(gain)
+    localStorage.setItem('sinal:mic-gain', String(gain))
   }
 
   // Aviso passageiro no topo. O do link fica mais tempo e mostra o endereço quando o
@@ -607,14 +658,15 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
     }
   }
 
-  // A lista de câmeras só traz rótulos depois que a permissão foi dada; por isso é
-  // atualizada ao abrir o menu e depois de ligar a câmera.
-  async function refreshCameras() {
+  // A lista de dispositivos só traz rótulos depois que a permissão foi dada; por isso
+  // é atualizada ao abrir cada menu e depois de ligar a câmera ou o microfone.
+  async function refreshDevices() {
     try {
       const devices = await navigator.mediaDevices.enumerateDevices()
       setCameras(devices.filter((device) => device.kind === 'videoinput'))
+      setMics(devices.filter((device) => device.kind === 'audioinput'))
     } catch {
-      // sem lista: o seletor mostra só a padrão do sistema
+      // sem lista: os menus mostram só o padrão do sistema
     }
   }
 
@@ -636,7 +688,7 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
       }
       startCamera(stream)
       infoLog('capture', 'câmera iniciada', { deviceId: deviceId ?? '', tracks: stream.getTracks().length })
-      void refreshCameras()
+      void refreshDevices()
     } catch (err) {
       const failure = describeError(err)
       warnLog('capture', 'falha ao ligar a câmera', failure)
@@ -665,11 +717,84 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
     if (cameraOn) void startMyCamera(id)
   }
 
-  // Abrir um dos menus é a hora de atualizar a lista de câmeras.
+  // Abrir um dos menus é a hora de atualizar a lista de dispositivos.
   useEffect(() => {
-    if (shareMenu || cameraMenu) void refreshCameras()
+    if (shareMenu || cameraMenu || micMenu) void refreshDevices()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [shareMenu, cameraMenu])
+  }, [shareMenu, cameraMenu, micMenu])
+
+  // O microfone é uma captura própria: entra na mistura e pode ir ao ar sem tela nem
+  // câmera, então ligar e desligar não passa pelo menu de transmissão.
+  async function startMyMic(id = micId) {
+    setMicError('')
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setMicError(
+        'O microfone precisa de uma conexão segura: no navegador ele só funciona em localhost ou no link https. No app do Sinal funciona normalmente.',
+      )
+      return
+    }
+    incrementMetric('capture.micAttempts')
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: micConstraints(id) })
+      const deviceId = stream.getAudioTracks()[0]?.getSettings().deviceId
+      if (deviceId && deviceId !== micId) {
+        setMicId(deviceId)
+        localStorage.setItem('sinal:mic', deviceId)
+      }
+      audio.startMic(stream)
+      infoLog('capture', 'microfone iniciado', { deviceId: deviceId ?? '' })
+      void refreshDevices()
+    } catch (err) {
+      const failure = describeError(err)
+      warnLog('capture', 'falha ao ligar o microfone', failure)
+      incrementMetric('capture.micFailures')
+      setMicError(
+        failure.name === 'NotAllowedError'
+          ? 'O microfone foi negado. Libere o acesso nas permissões do app e tente de novo.'
+          : failure.name === 'NotReadableError'
+            ? 'O microfone está em uso por outro programa. Feche-o e tente de novo.'
+            : `Não foi possível ligar o microfone: ${failure.message}`,
+      )
+    }
+  }
+
+  function stopMyMic() {
+    setMicError('')
+    audio.stopMic()
+  }
+
+  // Trocar de microfone com ele aberto: a mistura recebe a track nova e quem assiste
+  // não ouve interrupção.
+  function changeMic(id: string) {
+    setMicId(id)
+    localStorage.setItem('sinal:mic', id)
+    if (audio.micOn) void startMyMic(id)
+  }
+
+  // O som da transmissão é o áudio capturado da janela. O microfone vai numa track
+  // própria: no espectador, os dois têm volume separado.
+  useEffect(() => {
+    setAudio(localStream?.getAudioTracks()[0] ?? null)
+  }, [localStream, setAudio])
+
+  // O microfone entra e sai do ar sozinho, sem depender de tela ou câmera.
+  useEffect(() => {
+    setMic(audio.micOn ? audio.micTrack() : null)
+  }, [audio.micOn, audio.micTrack, setMic])
+
+  // O ganho escolhido vale para o que os outros ouvem; pode ser ajustado antes de o
+  // microfone ser ligado, quando ele é aplicado na abertura.
+  useEffect(() => {
+    audio.setMicGain(micGain)
+  }, [audio.setMicGain, micGain])
+
+  // Publicação recusada pelo servidor (cadeado ou teto de vídeo): o microfone sai do
+  // ar junto, para o ícone não ficar aceso sem nada publicado, e o aviso explica por quê.
+  useEffect(() => {
+    if (!denied || !audio.micOn) return
+    audio.stopMic()
+    setMicError(`${denied.message} O microfone foi desligado junto.`)
+  }, [denied, audio.micOn, audio.stopMic])
 
   async function startSharing() {
     setShareError('')
@@ -901,19 +1026,28 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
   // Fecha os menus da topbar e do dock ao clicar fora ou apertar Esc. O clique é
   // capturado no mousedown para o menu sumir antes de qualquer ação da página.
   useEffect(() => {
-    if (!shareMenu && !cameraMenu) return
+    if (!shareMenu && !cameraMenu && !micMenu && !gainMenu) return
     const onPointer = (event: MouseEvent) => {
       const target = event.target
       if (!(target instanceof Node)) return
       if (shareMenu && shareMenuRef.current?.contains(target)) return
       if (cameraMenu && cameraMenuRef.current?.contains(target)) return
+      if (micMenu && micMenuRef.current?.contains(target)) return
+      if (gainMenu && target instanceof Element && target.closest('.dock-gain')) return
+      // Clique numa pessoa: quem decide é o contexto/menu dela. Sem isso, o mousedown
+      // fecharia o cartão antes do clique direito poder alterná-lo.
+      if (gainMenu && target instanceof Element && target.closest('.dock-people')) return
       setShareMenu(false)
       setCameraMenu(false)
+      setMicMenu(false)
+      setGainMenu(null)
     }
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return
       setShareMenu(false)
       setCameraMenu(false)
+      setMicMenu(false)
+      setGainMenu(null)
     }
     window.addEventListener('mousedown', onPointer)
     window.addEventListener('keydown', onKey)
@@ -921,7 +1055,7 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
       window.removeEventListener('mousedown', onPointer)
       window.removeEventListener('keydown', onKey)
     }
-  }, [shareMenu, cameraMenu])
+  }, [shareMenu, cameraMenu, micMenu, gainMenu])
 
   // Métricas de saída: alimentam o painel e deixam o relatório com números reais.
   useEffect(() => {
@@ -936,6 +1070,7 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
   // O "Padrão do sistema" fica marcado quando nenhuma câmera da lista é a salva
   // (primeira vez ou dispositivo desconectado).
   const cameraIsDefault = !cameraId || cameras.every((device) => device.deviceId !== cameraId)
+  const micIsDefault = !micId || mics.every((device) => device.deviceId !== micId)
 
   return (
     // A classe do dock oculto desce os controles do vídeo, que ficam logo acima dele.
@@ -957,7 +1092,7 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
           </div>
 
           <div className="topbar-right">
-            {sharing ? (
+            {localStream ? (
               <div className="share-menu" ref={shareMenuRef}>
                 <button
                   type="button"
@@ -1056,8 +1191,10 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
                 stream={tile.stream}
                 camera={tile.camera}
                 mirror={tile.self && tile.cameraOnly}
+                cameraOnly={tile.cameraOnly}
                 name={tile.name}
                 self={tile.self}
+                voice={!tile.self && peerMics.has(tile.id)}
                 volume={saved?.volume ?? 1}
                 lastVolume={saved?.last ?? 1}
                 onVolumeChange={(volume, last) => changeVolume(tile.client, volume, last)}
@@ -1085,10 +1222,11 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
         </div>
 
         {/* Avisos flutuam sobre a imagem: não roubam altura do palco. */}
-        {(shareError || cameraError || (sharing && (audioWarning || frozen))) && (
+        {(shareError || cameraError || micError || (sharing && (audioWarning || frozen))) && (
           <div className="stage-alerts">
             {shareError && <p className="stage-alert">{shareError}</p>}
             {cameraError && <p className="stage-alert">{cameraError}</p>}
+            {micError && <p className="stage-alert">{micError}</p>}
             {sharing && audioWarning && <p className="stage-alert">{audioWarning}</p>}
             {sharing && frozen && (
               <p className="stage-alert">
@@ -1107,18 +1245,30 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
           {members.map((member) => {
             const active = member.tileId !== null && member.tileId === focused
             return (
-              <li key={member.key}>
+              <li key={member.key} className="dock-slot">
                 <button
                   type="button"
                   className={`dock-person${member.live ? ' is-live' : ''}${active ? ' is-focused' : ''}`}
-                  onClick={() => member.tileId && setFocusedId(active ? null : member.tileId)}
-                  disabled={!member.tileId}
+                  onClick={(event) => {
+                    // Sem transmissão não há o que focar: o clique abre o volume do
+                    // microfone (no próprio nome, antes não acontecia nada).
+                    if (!member.tileId) {
+                      openGainMenu(event.currentTarget, member.key)
+                      return
+                    }
+                    setFocusedId(active ? null : member.tileId)
+                  }}
+                  // O volume do microfone também mora no clique direito. O botão não
+                  // pode ser `disabled`: controle desabilitado não recebe o clique direito.
+                  onContextMenu={(event) => {
+                    event.preventDefault()
+                    openGainMenu(event.currentTarget, member.key)
+                  }}
+                  aria-disabled={!member.tileId}
                   aria-pressed={active}
                   title={
                     member.tileId
-                      ? active
-                        ? 'Voltar à grade'
-                        : `Focar a transmissão de ${member.name}`
+                      ? `${active ? 'Voltar à grade' : `Focar a transmissão de ${member.name}`} — clique direito para o volume do microfone`
                       : `${member.name} não está transmitindo`
                   }
                 >
@@ -1140,15 +1290,64 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
                     ) : (
                       <span className={`dock-status${member.live ? ' live' : ''}`}>
                         {member.live && <span className="dock-dot" aria-hidden="true" />}
-                        {member.live ? 'transmitindo' : 'espectador'}
+                        {member.live ? (member.tileId ? 'transmitindo' : 'no microfone') : 'espectador'}
                       </span>
                     )}
                   </span>
                 </button>
+
               </li>
             )
           })}
         </ul>
+
+        {/* Volume do microfone de quem foi clicado no dock (inclusive o próprio):
+            muda o ganho da voz sem tocar no som da transmissão. Desenhado no body,
+            preso à tela, para a rolagem da lista de pessoas não cortar o cartão. */}
+        {gainMenu &&
+          gainMember &&
+          createPortal(
+            <div
+              className="dock-gain"
+              style={{ left: gainMenu.left, bottom: gainMenu.bottom }}
+              role="dialog"
+              aria-label={`Volume do microfone de ${gainMember.name}`}
+            >
+              <span className="dock-menu-heading">Microfone</span>
+              {gainMember.micAvailable ? (
+                <>
+                  {/* Nome e porcentagem na mesma linha: o cartão fica baixo, sem
+                      gastar uma linha só para o número. */}
+                  <div className="dock-gain-head">
+                    <span className="dock-gain-title">{gainMember.name}</span>
+                    <span className="dock-gain-value">{Math.round(gainValue * 100)}%</span>
+                  </div>
+                  <input
+                    type="range"
+                    className="dock-gain-slider"
+                    min={0}
+                    max={GAIN_MAX}
+                    step={0.05}
+                    value={gainValue}
+                    aria-label={`Volume do microfone de ${gainMember.name}`}
+                    onChange={(event) => {
+                      const next = Number(event.target.value)
+                      if (gainMember.self) changeMyMicGain(next)
+                      else changeGain(gainMember.micClient, next)
+                    }}
+                  />
+                </>
+              ) : (
+                <>
+                  <span className="dock-gain-title">{gainMember.name}</span>
+                  <span className="dock-menu-empty">
+                    {gainMember.self ? 'Ligue o microfone para ajustar o ganho.' : 'Sem microfone no ar.'}
+                  </span>
+                </>
+              )}
+            </div>,
+            document.body,
+          )}
 
         <div className="dock-actions">
           <button
@@ -1162,10 +1361,10 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
           </button>
           {/* Câmera: o ícone liga/desliga e o chevron ao lado abre a escolha do
               dispositivo, para cima, por cima do vídeo. */}
-          <div className={`dock-camera${cameraOn ? ' is-on' : ''}`} ref={cameraMenuRef}>
+          <div className={`dock-device${cameraOn ? ' is-on' : ''}`} ref={cameraMenuRef}>
             <button
               type="button"
-              className="dock-camera-toggle"
+              className="dock-device-main"
               onClick={() => (cameraOn ? stopMyCamera() : void startMyCamera())}
               title={cameraOn ? 'Desligar câmera' : 'Ligar câmera'}
               aria-label={cameraOn ? 'Desligar câmera' : 'Ligar câmera'}
@@ -1175,7 +1374,7 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
             </button>
             <button
               type="button"
-              className="dock-camera-more"
+              className="dock-device-more"
               onClick={() => setCameraMenu((open) => !open)}
               title="Escolher a câmera"
               aria-label="Escolher a câmera"
@@ -1194,31 +1393,96 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
               </svg>
             </button>
             {cameraMenu && (
-              <div className="dock-camera-menu" role="menu" aria-label="Câmera">
-                <span className="dock-camera-heading">Câmera</span>
+              <div className="dock-menu" role="menu" aria-label="Câmera">
+                <span className="dock-menu-heading">Câmera</span>
                 {cameras.length === 0 ? (
-                  <span className="dock-camera-empty">Nenhuma câmera encontrada</span>
+                  <span className="dock-menu-empty">Nenhuma câmera encontrada</span>
                 ) : (
                   <>
                     <button
                       type="button"
                       role="menuitemradio"
-                      className="dock-camera-item"
+                      className="dock-menu-item"
                       aria-checked={cameraIsDefault}
                       onClick={() => changeCamera('')}
                     >
-                      <span className="dock-camera-label">Padrão do sistema</span>
+                      <span className="dock-menu-label">Padrão do sistema</span>
                     </button>
                     {cameras.map((device, index) => (
                       <button
                         key={device.deviceId || index}
                         type="button"
                         role="menuitemradio"
-                        className="dock-camera-item"
+                        className="dock-menu-item"
                         aria-checked={device.deviceId === cameraId}
                         onClick={() => changeCamera(device.deviceId)}
                       >
-                        <span className="dock-camera-label">{device.label || `Câmera ${index + 1}`}</span>
+                        <span className="dock-menu-label">{device.label || `Câmera ${index + 1}`}</span>
+                      </button>
+                    ))}
+                  </>
+                )}
+              </div>
+            )}
+          </div>
+          {/* Microfone: o ícone abre e fecha o mic; o chevron escolhe o dispositivo. */}
+          <div className={`dock-device${audio.micOn ? ' is-on' : ''}`} ref={micMenuRef}>
+            <button
+              type="button"
+              className="dock-device-main"
+              onClick={() => (audio.micOn ? stopMyMic() : void startMyMic())}
+              title={audio.micOn ? 'Desligar microfone' : 'Ligar microfone'}
+              aria-label={audio.micOn ? 'Desligar microfone' : 'Ligar microfone'}
+              aria-pressed={audio.micOn}
+            >
+              <MicIcon />
+            </button>
+            <button
+              type="button"
+              className="dock-device-more"
+              onClick={() => setMicMenu((open) => !open)}
+              title="Escolher o microfone"
+              aria-label="Escolher o microfone"
+              aria-haspopup="menu"
+              aria-expanded={micMenu}
+            >
+              <svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true">
+                <path
+                  d="M6 14.5l6-6 6 6"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            </button>
+            {micMenu && (
+              <div className="dock-menu" role="menu" aria-label="Microfone">
+                <span className="dock-menu-heading">Microfone</span>
+                {mics.length === 0 ? (
+                  <span className="dock-menu-empty">Nenhum microfone encontrado</span>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      role="menuitemradio"
+                      className="dock-menu-item"
+                      aria-checked={micIsDefault}
+                      onClick={() => changeMic('')}
+                    >
+                      <span className="dock-menu-label">Padrão do sistema</span>
+                    </button>
+                    {mics.map((device, index) => (
+                      <button
+                        key={device.deviceId || index}
+                        type="button"
+                        role="menuitemradio"
+                        className="dock-menu-item"
+                        aria-checked={device.deviceId === micId}
+                        onClick={() => changeMic(device.deviceId)}
+                      >
+                        <span className="dock-menu-label">{device.label || `Microfone ${index + 1}`}</span>
                       </button>
                     ))}
                   </>
@@ -1237,6 +1501,12 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
           </button>
         </div>
       </footer>
+
+      {/* A voz de cada pessoa toca fora do vídeo: o volume dela não se mistura com o
+          som da transmissão. */}
+      {[...peerMics].map(([id, mic]) => (
+        <RemoteAudio key={`mic-${id}`} stream={mic.stream} volume={gains[mic.client]?.gain ?? 1} />
+      ))}
 
       {dockHidden && (
         <button

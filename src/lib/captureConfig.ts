@@ -35,6 +35,21 @@ export function cameraConstraints(deviceId?: string | null): MediaTrackConstrain
   return { ...CAPTURE_CAMERA, deviceId: { exact: deviceId } } as unknown as MediaTrackConstraints
 }
 
+// Microfone é voz: aqui os filtros do Chromium (cancela eco, corta ruído, ajusta o
+// ganho) são o comportamento desejado — o contrário do som do sistema, que pede a
+// captura crua.
+export const CAPTURE_MIC = {
+  echoCancellation: true,
+  noiseSuppression: true,
+  autoGainControl: true,
+} as unknown as MediaTrackConstraints
+
+/** Restrições do microfone: o escolhido no seletor (exato) ou o padrão do sistema. */
+export function micConstraints(deviceId?: string | null): MediaTrackConstraints {
+  if (!deviceId) return CAPTURE_MIC
+  return { ...CAPTURE_MIC, deviceId: { exact: deviceId } } as unknown as MediaTrackConstraints
+}
+
 // De onde vem o som transmitido: um aplicativo específico (o do que está sendo
 // compartilhado), a saída toda do Windows, ou nada.
 export type AudioMode = { kind: 'app'; pid: number } | { kind: 'system' } | { kind: 'none' }

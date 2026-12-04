@@ -23,7 +23,7 @@ const MIME = {
   '.map': 'application/json; charset=utf-8',
 }
 
-/** @type {Map<string, {code: string, ownerId: string | null, locked: boolean, peers: Map<string, {id: string, client: string, name: string, live: boolean, ws: any}>}>} */
+/** @type {Map<string, {code: string, ownerId: string | null, locked: boolean, peers: Map<string, {id: string, client: string, name: string, live: boolean, video: boolean, screen: boolean, ws: any}>}>} */
 const rooms = new Map()
 let counter = 0
 
@@ -40,20 +40,31 @@ function broadcast(room, payload, exceptWs) {
   }
 }
 
-// Quantas transmissões simultâneas a sala aceita. Cada uma custa um upload completo
-// por espectador (malha P2P), então o teto existe para a banda não estourar.
+// Quantas transmissões com vídeo simultâneas a sala aceita. Cada uma custa um upload
+// completo por espectador (malha P2P), então o teto existe para a banda não estourar.
+// Quem só está no microfone não ocupa vaga: o áudio é uma track só, sem encoder nem
+// frame por espectador.
 const MAX_LIVE = 3
 
 function liveCount(room) {
   let count = 0
-  for (const peer of room.peers.values()) if (peer.live) count += 1
+  for (const peer of room.peers.values()) if (peer.live && peer.video) count += 1
   return count
 }
 
 // O client vem de quem entra e é o que sobrevive a reconexão e troca de nome: é por
 // ele que o espectador guarda o volume de cada transmissão. Cliente antigo não manda
 // nada e cai no id da conexão, que é o que ele já teria de qualquer forma.
-const peerView = (peer) => ({ id: peer.id, client: peer.client, name: peer.name, live: peer.live })
+const peerView = (peer) => ({
+  id: peer.id,
+  client: peer.client,
+  name: peer.name,
+  live: peer.live,
+  video: peer.video,
+  // A tela pode sair enquanto a câmera continua: sem este campo o espectador só veria
+  // a track da tela parada (ela continua "ao vivo") e teria de adivinhar pela imagem.
+  screen: peer.screen,
+})
 
 function leave(ws) {
   const room = ws.room ? rooms.get(ws.room) : null
@@ -65,7 +76,7 @@ function leave(ws) {
 
   // Quem transmitia pode sumir sem avisar: os outros precisam soltar o vídeo dele
   // sem que isso derrube as transmissões dos demais.
-  if (peer?.live) broadcast(room, { type: 'live', live: false, from: ws.id, name: peer.name }, ws)
+  if (peer?.live) broadcast(room, { type: 'live', live: false, video: false, screen: false, from: ws.id, name: peer.name }, ws)
 
   // O bloqueio é do criador; com ele fora, ninguém mais conseguiria desligá-lo. A
   // sala continua aberta e destravada, e ele retoma a posse quando volta.
@@ -121,7 +132,7 @@ function handle(ws, msg) {
       if (create && (!room.ownerId || !room.peers.has(room.ownerId))) room.ownerId = ws.id
 
       const client = clean(msg.clientId, 64) || ws.id
-      const peer = { id: ws.id, client, name, live: false, ws }
+      const peer = { id: ws.id, client, name, live: false, video: false, screen: false, ws }
       room.peers.set(ws.id, peer)
       ws.room = code
 
@@ -186,6 +197,14 @@ function handle(ws, msg) {
       if (!room || !me) return
 
       const live = Boolean(msg.live)
+      // `video` separa uma transmissão de tela/câmera de quem só abriu o microfone:
+      // só a primeira ocupa vaga no teto.
+      const video = live && Boolean(msg.video)
+      // `screen` diz se a imagem no ar é a tela; falso significa câmera (ou só microfone).
+      // A track da tela continua "viva" do lado de quem assiste depois que a captura
+      // acaba, então só este aviso distingue "tela parada por um instante" de "tela
+      // encerrada, câmera no lugar".
+      const screen = video && Boolean(msg.screen)
       if (live && !me.live) {
         if (room.locked && room.ownerId !== ws.id) {
           send(ws, {
@@ -195,19 +214,25 @@ function handle(ws, msg) {
           })
           return
         }
-        if (liveCount(room) >= MAX_LIVE) {
-          send(ws, {
-            type: 'notice',
-            code: 'limit',
-            message: `A sala já tem ${MAX_LIVE} transmissões ao mesmo tempo. Encerre uma para começar outra.`,
-          })
-          return
-        }
+      }
+      // Quem já estava no microfone e liga a tela agora também precisa de vaga: a
+      // checagem é pela transição para vídeo, não só pela entrada na sala.
+      if (video && !me.video && liveCount(room) >= MAX_LIVE) {
+        send(ws, {
+          type: 'notice',
+          code: 'limit',
+          message: `A sala já tem ${MAX_LIVE} transmissões com vídeo ao mesmo tempo. Encerre uma para começar outra.`,
+        })
+        return
       }
 
-      if (me.live === live) return
+      // A tela pode sair ou voltar com o resto igual (câmera no ar): a comparação
+      // inclui `screen` para esse aviso não ser engolido.
+      if (me.live === live && me.video === video && me.screen === screen) return
       me.live = live
-      broadcast(room, { type: 'live', live, from: ws.id, name: me.name })
+      me.video = video
+      me.screen = screen
+      broadcast(room, { type: 'live', live, video, screen, from: ws.id, name: me.name })
       return
     }
 

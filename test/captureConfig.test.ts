@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'bun:test'
-import { CAPTURE_CAMERA, cameraConstraints, matchAudioApp, resolveAudioMode } from '../src/lib/captureConfig'
+import {
+  CAPTURE_CAMERA,
+  CAPTURE_MIC,
+  cameraConstraints,
+  matchAudioApp,
+  micConstraints,
+  resolveAudioMode,
+} from '../src/lib/captureConfig'
 
 const apps = [
   { pid: 10, name: 'Spotify.exe' },
@@ -41,6 +48,25 @@ describe('cameraConstraints', () => {
 
   it('com escolha exige o dispositivo salvo', () => {
     expect(cameraConstraints('abc')).toMatchObject({ deviceId: { exact: 'abc' }, width: { ideal: 1280 } })
+  })
+})
+
+describe('micConstraints', () => {
+  it('pede voz com os filtros do Chromium', () => {
+    expect(CAPTURE_MIC).toMatchObject({
+      echoCancellation: true,
+      noiseSuppression: true,
+      autoGainControl: true,
+    })
+  })
+
+  it('sem escolha usa o microfone padrão do sistema', () => {
+    expect(micConstraints(null)).toBe(CAPTURE_MIC)
+    expect(micConstraints('')).toBe(CAPTURE_MIC)
+  })
+
+  it('com escolha exige o dispositivo salvo', () => {
+    expect(micConstraints('abc')).toMatchObject({ deviceId: { exact: 'abc' }, autoGainControl: true })
   })
 })
 

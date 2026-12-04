@@ -61,6 +61,21 @@ export function videoRoleForMid(mid: string | null | undefined): VideoRole {
   return Number(match[1]) === 1 ? 'camera' : 'screen'
 }
 
+/**
+ * Papel de uma track de áudio recebida, lido do mid da transceiver.
+ *
+ * A ordem fixa da oferta é tela (m0), câmera (m1), áudio do app (m2) e microfone
+ * (m3). O microfone tem track e volume próprios: separá-lo é o que impede o mudo da
+ * transmissão de calar a voz. Cliente antigo (só três m-lines) manda tudo em m2.
+ */
+export type AudioRole = 'stream' | 'mic'
+
+export function audioRoleForMid(mid: string | null | undefined): AudioRole {
+  const match = /^m?(\d+)$/.exec(String(mid ?? '').trim())
+  if (!match) return 'stream'
+  return Number(match[1]) === 3 ? 'mic' : 'stream'
+}
+
 type ViteEnv = { VITE_TURN_URL?: string; VITE_TURN_USER?: string; VITE_TURN_CREDENTIAL?: string }
 
 function viteEnv(): ViteEnv {

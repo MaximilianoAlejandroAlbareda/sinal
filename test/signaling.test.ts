@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import WebSocket from 'ws'
 import { startServer } from '../server/signaling.js'
+import { rolesFromLive } from '../src/lib/signaling'
 
 // Sobe o servidor de verdade numa porta efêmera: o que se testa aqui é o contrato
 // que o Room consome (join, live, peer-left, ping/pong), não a implementação interna.
@@ -80,10 +81,10 @@ describe('servidor de sinalização', () => {
     expect(await a.next()).toMatchObject({ type: 'peer-joined', peer: { name: 'Beto' } })
 
     // O servidor confirma o `live` para a sala inteira, inclusive quem publicou.
-    b.send({ type: 'live', live: true })
+    b.send({ type: 'live', live: true, video: true })
     const liveForA = await a.next()
-    expect(liveForA).toMatchObject({ type: 'live', live: true, from: joinedB.self.id, name: 'Beto' })
-    expect(await b.next()).toMatchObject({ type: 'live', live: true })
+    expect(liveForA).toMatchObject({ type: 'live', live: true, video: true, from: joinedB.self.id, name: 'Beto' })
+    expect(await b.next()).toMatchObject({ type: 'live', live: true, video: true })
 
     b.send({ type: 'ping' })
     expect(await b.next()).toEqual({ type: 'pong' })
@@ -113,14 +114,114 @@ describe('servidor de sinalização', () => {
 
     // Cada publicação é replicada para a sala inteira (inclusive o autor).
     for (let index = 0; index < 3; index += 1) {
-      clients[index].send({ type: 'live', live: true })
+      clients[index].send({ type: 'live', live: true, video: true })
       for (const client of clients) await client.next()
     }
 
-    clients[3].send({ type: 'live', live: true })
+    clients[3].send({ type: 'live', live: true, video: true })
     expect(await clients[3].next()).toMatchObject({ type: 'notice', code: 'limit' })
 
     for (const client of clients) client.close()
+  })
+
+  it('microfone sozinho não ocupa vaga no teto de vídeo', async () => {
+    const clients = [connect(), connect(), connect(), connect(), connect()]
+    await Promise.all(clients.map((client) => client.opened))
+    for (const [index, client] of clients.entries()) {
+      client.send({ type: 'join', room: 'TST4', name: `P${index}`, clientId: `m${index}`, replace: true })
+      await client.next()
+    }
+    for (let index = 0; index < clients.length; index += 1) {
+      for (let later = index + 1; later < clients.length; later += 1) {
+        expect((await clients[index].next()).type).toBe('peer-joined')
+      }
+    }
+
+    // Três transmissões com vídeo: o teto está cheio.
+    for (let index = 0; index < 3; index += 1) {
+      clients[index].send({ type: 'live', live: true, video: true })
+      for (const client of clients) await client.next()
+    }
+
+    // Só o microfone é aceito mesmo com o teto cheio, e chega marcado sem vídeo.
+    clients[3].send({ type: 'live', live: true, video: false })
+    for (const client of clients) expect(await client.next()).toMatchObject({ type: 'live', live: true, video: false })
+
+    // E não abre vaga: quem tenta vídeo continua recusado.
+    clients[4].send({ type: 'live', live: true, video: true })
+    expect(await clients[4].next()).toMatchObject({ type: 'notice', code: 'limit' })
+
+    // Um vídeo sai e a vaga abre para quem estava esperando.
+    clients[0].send({ type: 'live', live: false })
+    for (const client of clients) await client.next()
+    clients[4].send({ type: 'live', live: true, video: true })
+    for (const client of clients) expect(await client.next()).toMatchObject({ type: 'live', live: true, video: true })
+
+    for (const client of clients) client.close()
+  })
+
+  it('quem já está no microfone precisa de vaga ao ligar o vídeo', async () => {
+    const clients = [connect(), connect(), connect(), connect()]
+    await Promise.all(clients.map((client) => client.opened))
+    for (const [index, client] of clients.entries()) {
+      client.send({ type: 'join', room: 'TST5', name: `Q${index}`, clientId: `v${index}`, replace: true })
+      await client.next()
+    }
+    for (let index = 0; index < clients.length; index += 1) {
+      for (let later = index + 1; later < clients.length; later += 1) {
+        expect((await clients[index].next()).type).toBe('peer-joined')
+      }
+    }
+
+    for (let index = 0; index < 3; index += 1) {
+      clients[index].send({ type: 'live', live: true, video: true })
+      for (const client of clients) await client.next()
+    }
+
+    // Entra só no microfone, com o teto cheio.
+    clients[3].send({ type: 'live', live: true, video: false })
+    for (const client of clients) await client.next()
+
+    // Liga o vídeo sem sair do ar: a vaga é checada e a recusa avisa.
+    clients[3].send({ type: 'live', live: true, video: true })
+    expect(await clients[3].next()).toMatchObject({ type: 'notice', code: 'limit' })
+
+    for (const client of clients) client.close()
+  })
+
+  it('avisa quando a tela sai e a câmera continua no ar', async () => {
+    const a = connect()
+    const b = connect()
+    await Promise.all([a.opened, b.opened])
+
+    a.send({ type: 'join', room: 'TST6', name: 'Ana', create: true, clientId: 'sca', replace: true })
+    const joinedA = await a.next()
+    b.send({ type: 'join', room: 'TST6', name: 'Beto', clientId: 'scb', replace: true })
+    await b.next()
+    await a.next()
+
+    a.send({ type: 'live', live: true, video: true, screen: true })
+    expect(await b.next()).toMatchObject({ type: 'live', live: true, video: true, screen: true })
+    expect(await a.next()).toMatchObject({ type: 'live', live: true, video: true, screen: true })
+
+    // Tela encerrada, câmera e microfone no ar: `live` e `video` não mudam, então é o
+    // `screen` que precisa chegar para o palco trocar para a câmera.
+    a.send({ type: 'live', live: true, video: true, screen: false })
+    expect(await b.next()).toMatchObject({ type: 'live', live: true, video: true, screen: false })
+    expect(await a.next()).toMatchObject({ type: 'live', live: true, video: true, screen: false })
+
+    // Quem entra depois já recebe o estado atual no retrato da sala.
+    const c = connect()
+    await c.opened
+    c.send({ type: 'join', room: 'TST6', name: 'Caio', clientId: 'scc', replace: true })
+    const joinedC = await c.next()
+    expect(joinedC.peers.find((peer: any) => peer.id === joinedA.self.id)).toMatchObject({
+      live: true,
+      video: true,
+      screen: false,
+    })
+
+    for (const client of [a, b, c]) client.close()
   })
 
   it('só o criador tranca a sala', async () => {
@@ -142,5 +243,29 @@ describe('servidor de sinalização', () => {
 
     owner.close()
     guest.close()
+  })
+})
+
+describe('rolesFromLive', () => {
+  it('servidor antigo não manda os campos: vídeo ao vivo e tela desconhecida', () => {
+    expect(rolesFromLive({ live: true })).toStrictEqual({ video: true, screen: undefined })
+  })
+
+  it('câmera sozinha diz explicitamente que não há tela', () => {
+    expect(rolesFromLive({ live: true, video: true, screen: false })).toStrictEqual({
+      video: true,
+      screen: false,
+    })
+  })
+
+  it('tela no ar', () => {
+    expect(rolesFromLive({ live: true, video: true, screen: true })).toStrictEqual({
+      video: true,
+      screen: true,
+    })
+  })
+
+  it('fora do ar não tem vídeo nem tela', () => {
+    expect(rolesFromLive({ live: false })).toStrictEqual({ video: false, screen: false })
   })
 })
