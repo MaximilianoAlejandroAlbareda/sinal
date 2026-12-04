@@ -209,28 +209,7 @@ select {
   background: rgba(244, 63, 94, 0.12);
 }
 
-/* Seletor de câmera dentro do menu de transmissão. */
-.share-menu-field {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 8px 10px;
-  border-top: 1px solid var(--line);
-  font-size: 11px;
-  color: var(--muted);
-}
-
-.share-menu-field select {
-  height: 30px;
-  padding: 0 8px;
-  border-radius: 8px;
-  border: 1px solid var(--line);
-  background: var(--surface);
-  color: var(--text);
-  font-size: 12px;
-}
-
-/* Ações do seletor de fonte (cancelar, só a câmera). */
+/* Ações do seletor de fonte (cancelar). */
 .picker-actions {
   display: flex;
   flex-wrap: wrap;
@@ -1174,6 +1153,160 @@ input:focus {
   background: rgba(255, 255, 255, 0.05);
   border-color: rgba(255, 255, 255, 0.12);
   color: #fff;
+}
+
+/* Câmera no dock: o ícone liga/desliga e o chevron ao lado abre a escolha do
+   dispositivo. As duas partes formam um botão só, no tamanho dos demais. */
+.dock-camera {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  height: 56px;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.02);
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.dock-camera:hover {
+  background: rgba(255, 255, 255, 0.05);
+  border-color: rgba(255, 255, 255, 0.12);
+}
+
+/* Câmera no ar: o mesmo anel lavanda que marca quem está transmitindo. */
+.dock-camera.is-on {
+  border-color: rgba(196, 181, 253, 0.4);
+  background: rgba(196, 181, 253, 0.08);
+}
+
+.dock-camera-toggle {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  padding: 0;
+  border: 0;
+  border-radius: 18px 0 0 18px;
+  background: none;
+  color: #cfcfd6;
+  cursor: pointer;
+  transition: color 0.15s ease;
+}
+
+.dock-camera-toggle svg {
+  width: 18px;
+  height: 18px;
+}
+
+.dock-camera-toggle:hover,
+.dock-camera.is-on .dock-camera-toggle {
+  color: #fff;
+}
+
+.dock-camera-more {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  padding: 0;
+  border: 0;
+  border-left: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 0 18px 18px 0;
+  background: none;
+  color: #9a9aa3;
+  cursor: pointer;
+  transition: color 0.15s ease;
+}
+
+.dock-camera-more:hover {
+  color: #fff;
+}
+
+/* Abre para cima: o dock está no rodapé e um menu para baixo sairia da janela. */
+.dock-camera-menu {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 10px);
+  z-index: 30;
+  min-width: 210px;
+  max-width: 300px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px;
+  border-radius: 12px;
+  border: 1px solid var(--line-strong);
+  background: rgba(16, 18, 19, 0.97);
+  box-shadow: 0 -18px 44px rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(14px);
+  animation: menu-up-in 0.14s ease-out;
+}
+
+@keyframes menu-up-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+.dock-camera-heading {
+  padding: 4px 10px 2px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.dock-camera-empty {
+  padding: 6px 10px 8px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.dock-camera-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+/* Bolinha discreta de "esta é a câmera escolhida", no lugar de um ícone. */
+.dock-camera-item::before {
+  content: '';
+  flex: none;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0;
+}
+
+.dock-camera-item:hover {
+  background: rgba(255, 255, 255, 0.07);
+}
+
+.dock-camera-item[aria-checked='true'] {
+  color: var(--accent-soft);
+}
+
+.dock-camera-item[aria-checked='true']::before {
+  opacity: 1;
+}
+
+.dock-camera-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* Dock escondido: fica só a alça centralizada no rodapé. */

@@ -156,9 +156,12 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
   const [cameras, setCameras] = useState<MediaDeviceInfo[]>([])
   const [cameraId, setCameraId] = useState(() => localStorage.getItem('sinal:camera') ?? '')
   const [cameraError, setCameraError] = useState('')
+  // Menu da câmera no dock: abre para cima, com a lista de dispositivos.
+  const [cameraMenu, setCameraMenu] = useState(false)
   const [debugOpen, setDebugOpen] = useState(() => new URLSearchParams(location.search).has('debug'))
   const toastTimer = useRef(0)
   const shareMenuRef = useRef<HTMLDivElement>(null)
+  const cameraMenuRef = useRef<HTMLDivElement>(null)
   // Tela cheia da janela pedida e ainda não confirmada. Enquanto a janela não avisa,
   // o clique seguinte parte do pedido — e não do estado antigo —, senão dois cliques
   // seguidos pediriam a mesma coisa e a janela ficaria do lado errado.
@@ -662,11 +665,11 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
     if (cameraOn) void startMyCamera(id)
   }
 
-  // Abrir o menu é a hora de atualizar a lista de câmeras.
+  // Abrir um dos menus é a hora de atualizar a lista de câmeras.
   useEffect(() => {
-    if (shareMenu) void refreshCameras()
+    if (shareMenu || cameraMenu) void refreshCameras()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [shareMenu])
+  }, [shareMenu, cameraMenu])
 
   async function startSharing() {
     setShareError('')
@@ -895,18 +898,22 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
     [],
   )
 
-  // Fecha o menu de transmissão ao clicar fora ou apertar Esc. O clique é capturado no
-  // mousedown para o menu sumir antes de qualquer ação da página.
+  // Fecha os menus da topbar e do dock ao clicar fora ou apertar Esc. O clique é
+  // capturado no mousedown para o menu sumir antes de qualquer ação da página.
   useEffect(() => {
-    if (!shareMenu) return
+    if (!shareMenu && !cameraMenu) return
     const onPointer = (event: MouseEvent) => {
-      const menu = shareMenuRef.current
-      if (menu && event.target instanceof Node && menu.contains(event.target)) return
+      const target = event.target
+      if (!(target instanceof Node)) return
+      if (shareMenu && shareMenuRef.current?.contains(target)) return
+      if (cameraMenu && cameraMenuRef.current?.contains(target)) return
       setShareMenu(false)
+      setCameraMenu(false)
     }
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return
       setShareMenu(false)
+      setCameraMenu(false)
     }
     window.addEventListener('mousedown', onPointer)
     window.addEventListener('keydown', onKey)
@@ -914,7 +921,7 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
       window.removeEventListener('mousedown', onPointer)
       window.removeEventListener('keydown', onKey)
     }
-  }, [shareMenu])
+  }, [shareMenu, cameraMenu])
 
   // Métricas de saída: alimentam o painel e deixam o relatório com números reais.
   useEffect(() => {
@@ -926,6 +933,9 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
 
   const overlays = state === 'error' || state === 'closed'
   const liveCount = tiles.length
+  // O "Padrão do sistema" fica marcado quando nenhuma câmera da lista é a salva
+  // (primeira vez ou dispositivo desconectado).
+  const cameraIsDefault = !cameraId || cameras.every((device) => device.deviceId !== cameraId)
 
   return (
     // A classe do dock oculto desce os controles do vídeo, que ficam logo acima dele.
@@ -966,29 +976,6 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
                       <ScreenIcon />
                       Alterar janela
                     </button>
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => (cameraOn ? stopMyCamera() : void startMyCamera())}
-                    >
-                      <CameraIcon />
-                      {cameraOn ? 'Desligar câmera' : 'Ligar câmera'}
-                    </button>
-                    {cameras.length > 0 && (
-                      <label className="share-menu-field">
-                        <span>Câmera</span>
-                        <select value={cameraId} onChange={(event) => changeCamera(event.target.value)}>
-                          {cameras.every((device) => device.deviceId !== cameraId) && (
-                            <option value="">Padrão do sistema</option>
-                          )}
-                          {cameras.map((device, index) => (
-                            <option key={device.deviceId || index} value={device.deviceId}>
-                              {device.label || `Câmera ${index + 1}`}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                    )}
                     <button type="button" role="menuitem" className="danger" onClick={stopSharing}>
                       <StopIcon />
                       {localStream && cameraOn ? 'Encerrar a tela' : 'Encerrar transmissão'}
@@ -1173,6 +1160,72 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
           >
             <EyeIcon />
           </button>
+          {/* Câmera: o ícone liga/desliga e o chevron ao lado abre a escolha do
+              dispositivo, para cima, por cima do vídeo. */}
+          <div className={`dock-camera${cameraOn ? ' is-on' : ''}`} ref={cameraMenuRef}>
+            <button
+              type="button"
+              className="dock-camera-toggle"
+              onClick={() => (cameraOn ? stopMyCamera() : void startMyCamera())}
+              title={cameraOn ? 'Desligar câmera' : 'Ligar câmera'}
+              aria-label={cameraOn ? 'Desligar câmera' : 'Ligar câmera'}
+              aria-pressed={cameraOn}
+            >
+              <CameraIcon />
+            </button>
+            <button
+              type="button"
+              className="dock-camera-more"
+              onClick={() => setCameraMenu((open) => !open)}
+              title="Escolher a câmera"
+              aria-label="Escolher a câmera"
+              aria-haspopup="menu"
+              aria-expanded={cameraMenu}
+            >
+              <svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true">
+                <path
+                  d="M6 14.5l6-6 6 6"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            </button>
+            {cameraMenu && (
+              <div className="dock-camera-menu" role="menu" aria-label="Câmera">
+                <span className="dock-camera-heading">Câmera</span>
+                {cameras.length === 0 ? (
+                  <span className="dock-camera-empty">Nenhuma câmera encontrada</span>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      role="menuitemradio"
+                      className="dock-camera-item"
+                      aria-checked={cameraIsDefault}
+                      onClick={() => changeCamera('')}
+                    >
+                      <span className="dock-camera-label">Padrão do sistema</span>
+                    </button>
+                    {cameras.map((device, index) => (
+                      <button
+                        key={device.deviceId || index}
+                        type="button"
+                        role="menuitemradio"
+                        className="dock-camera-item"
+                        aria-checked={device.deviceId === cameraId}
+                        onClick={() => changeCamera(device.deviceId)}
+                      >
+                        <span className="dock-camera-label">{device.label || `Câmera ${index + 1}`}</span>
+                      </button>
+                    ))}
+                  </>
+                )}
+              </div>
+            )}
+          </div>
           <button
             type="button"
             className="dock-icon"
@@ -1302,19 +1355,6 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
               <button className="button ghost" onClick={() => setPicker(null)}>
                 Cancelar
               </button>
-              {/* Modo "só a câmera": publica sem capturar tela. */}
-              {!sharing && (
-                <button
-                  className="button ghost"
-                  onClick={() => {
-                    setPicker(null)
-                    void startMyCamera()
-                  }}
-                >
-                  <CameraIcon />
-                  Só a câmera
-                </button>
-              )}
             </div>
           </div>
         </div>
