@@ -10,6 +10,7 @@ import {
   rtcConfig,
   tuneAudioSender,
   tuneVideoSender,
+  sdpDirections,
   videoRoleForMid,
   type VideoRole,
 } from './webrtc'
@@ -151,6 +152,9 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
   // Handlers usados dentro de callbacks criados antes deles existirem (track 'ended').
   const stopCameraRef = useRef<() => void>(() => {})
   const endScreenRef = useRef<() => void>(() => {})
+  // Geração da vigilância da câmera: ligar de novo (ou desligar) invalida a checagem
+  // que ainda estava esperando o prazo.
+  const cameraWatchRef = useRef(0)
   const candidateQueue = useRef<Map<string, RTCIceCandidateInit[]>>(new Map())
   const unpublishRef = useRef<() => void>(() => {})
   const ownerIdRef = useRef<string | null>(null)
@@ -320,6 +324,86 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
     [closePc, outCount, send, tuneSender],
   )
 
+  // Todo o desenho assume que a m-line da câmera, criada sem track e depois
+  // preenchida com replaceTrack, passa a enviar sem nova negociação. Isso não dá
+  // para garantir no código: o SDP é gerado pelo navegador e o próprio spec diz que
+  // replaceTrack só envia se o envelope já negociado permitir (senão exige
+  // renegociação). Se o outro lado aceitar a m-line como `inactive`, o sender fica
+  // em zero para sempre. Aqui a entrega é verificada de fato: sem frames no sender
+  // da câmera, a oferta daquele peer é refeita — com a track anexada antes do
+  // createOffer, a negociação já nasce com mídia.
+  const ensureCameraDelivery = useCallback(
+    (track: MediaStreamTrack) => {
+      const generation = ++cameraWatchRef.current
+
+      const framesOf = async (sender: RTCRtpSender): Promise<number | null> => {
+        try {
+          let frames = 0
+          const report = await sender.getStats()
+          report.forEach((entry: any) => {
+            if (entry.type === 'outbound-rtp' && entry.kind === 'video') {
+              frames = Number(entry.framesEncoded ?? entry.framesSent ?? 0)
+            }
+          })
+          return frames
+        } catch {
+          return null
+        }
+      }
+
+      const measure = async () => {
+        // A contagem é cumulativa no sender: guardar o valor de agora permite detectar
+        // uma câmera que trocou de dispositivo sem nunca ter parado de enviar.
+        const baseline = new Map<string, { sender: RTCRtpSender; frames: number }>()
+        for (const [key] of pcsRef.current) {
+          if (dirOf(key) !== 'out') continue
+          const sender = sendersRef.current.get(key)?.camera
+          if (!sender || sender.track !== track) continue
+          // Só conexão que já estava de pé quando a câmera ligou. Uma recém-criada (o
+          // modo "só a câmera" refaz a oferta com a track anexada) começa em zero por
+          // construção e ainda está conectando: medir dela viraria reoferta à toa.
+          const pc = pcsRef.current.get(key)
+          if (!pc || pc.connectionState !== 'connected') continue
+          const frames = await framesOf(sender)
+          if (frames !== null) baseline.set(key, { sender, frames })
+        }
+        return baseline
+      }
+
+      const check = async (baseline: Map<string, { sender: RTCRtpSender; frames: number }>) => {
+        if (cameraWatchRef.current !== generation || publishedRef.current.camera !== track) return
+        const stalled: string[] = []
+        for (const [key, entry] of baseline) {
+          // Reconexão ou nova oferta recria o sender: a medida antiga não vale para ele.
+          const sender = sendersRef.current.get(key)?.camera
+          if (sender !== entry.sender || sender.track !== track) continue
+          const pc = pcsRef.current.get(key)
+          // Ainda conectando: sem veredito, para não refazer a oferta por engano.
+          if (!pc || pc.connectionState !== 'connected') continue
+          const frames = await framesOf(sender)
+          if (frames !== null && frames <= entry.frames) stalled.push(peerOf(key))
+        }
+        if (cameraWatchRef.current !== generation) return
+        for (const peerId of stalled) {
+          warnLog('rtc', 'sender da câmera sem frames; refazendo a oferta', { peer: peerId })
+          incrementMetric('rtc.cameraRecoveries')
+          void offerTo(peerId)
+        }
+      }
+
+      void (async () => {
+        const baseline = await measure()
+        // Sem conexão de saída (câmera publicada antes de alguém entrar) a oferta já
+        // nasce com a track: não há o que vigiar.
+        if (!baseline.size) return
+        // Mesmo prazo do aviso de congelamento: antes disso a negociação ainda está
+        // fechando e um zero seria falso positivo.
+        window.setTimeout(() => void check(baseline), 4000)
+      })()
+    },
+    [offerTo],
+  )
+
   const handleSignal = useCallback(
     async (from: string, data: unknown) => {
       const payload = data as SignalPayload
@@ -334,6 +418,9 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
       if (payload.kind === 'offer' && payload.sdp) {
         const key = connKey('in', from)
         closePc(key)
+        // Uma oferta nova traz tracks novas: sem limpar, as antigas (já encerradas)
+        // ficariam junto no stream do peer e o elemento de vídeo escolheria entre elas.
+        clearRemote(from)
 
         const pc = new RTCPeerConnection(rtcConfig())
         pcsRef.current.set(key, pc)
@@ -402,6 +489,15 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
         if (!pc) return
         await pc.setRemoteDescription(payload.sdp)
         await flushCandidates(key, pc)
+        // O que o outro lado aceitou, na ordem da oferta: tela (m0), câmera (m1),
+        // áudio (m2). `recvonly` é o esperado; `inactive` na câmera explica por que
+        // nenhum frame chega e é o caso que a vigilância da câmera corrige.
+        const directions = sdpDirections(pc.remoteDescription?.sdp ?? '')
+        debugLog('rtc', 'direções aceitas na resposta', {
+          tela: directions[0] ?? '',
+          camera: directions[1] ?? '',
+          audio: directions[2] ?? '',
+        })
         return
       }
 
@@ -422,7 +518,7 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
         }
       }
     },
-    [closePc, commitRemote, ensureRemote, flushCandidates, offerTo, send],
+    [clearRemote, closePc, commitRemote, ensureRemote, flushCandidates, offerTo, send],
   )
 
   const unpublish = useCallback(() => {
@@ -472,6 +568,8 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
     localCameraStreamRef.current = null
     stream?.getTracks().forEach((track) => track.stop())
     setLocalCameraStream(null)
+    // Invalida uma vigilância que ainda estivesse esperando o prazo.
+    cameraWatchRef.current += 1
     applyTrack('camera', null)
     infoLog('rtc', 'câmera desligada', { screen: Boolean(publishedRef.current.screen) })
     if (!publishedRef.current.screen) unpublishRef.current()
@@ -534,13 +632,16 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
       })
       applyTrack('camera', track)
       infoLog('rtc', 'câmera ligada', { label: track.label, settings: track.getSettings() })
+      // Se o sender já existe (câmera ligada depois da tela), confere se a mídia
+      // começou a sair; refazer a oferta é o conserto quando a m-line não a aceitou.
+      ensureCameraDelivery(track)
       // Câmera sozinha é uma transmissão: avisa a sala e chama quem já está nela.
       if (!publishedRef.current.screen) {
         send({ type: 'live', live: true })
         for (const peerId of peersRef.current.keys()) void offerTo(peerId)
       }
     },
-    [applyTrack, offerTo, send],
+    [applyTrack, ensureCameraDelivery, offerTo, send],
   )
 
   const replaceCapture = useCallback(
@@ -1090,6 +1191,7 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
     replaceCapture,
     startCamera,
     stopCamera,
+    endScreen,
     setLocked: setLockedRoom,
   }
 }

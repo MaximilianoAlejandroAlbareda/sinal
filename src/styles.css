@@ -775,6 +775,32 @@ input:focus {
   width: clamp(160px, 24%, 380px);
 }
 
+/* Sem quadros chegando não há câmera: esconde o PiP sem parar o <video> (por isso
+   opacidade, e não display), para ele voltar sozinho quando a câmera ligar. */
+.video-frame video.tile-pip.is-waiting {
+  opacity: 0;
+}
+
+/* A tela parou de entregar imagem e a câmera é o que sobrou no ar: ela ocupa o palco
+   em vez de ficar pequena sobre um retângulo preto. */
+.video-frame video.tile-pip.is-main {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  aspect-ratio: auto;
+  object-fit: contain;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  z-index: 1;
+}
+
+/* O quadro principal sem imagem fica escondido atrás da câmera, mas continua montado
+   e tocando: é ele que avisa quando a tela volta a entregar imagem. */
+.video-frame video.is-away {
+  opacity: 0;
+}
+
 .tile-name {
   position: absolute;
   top: 14px;

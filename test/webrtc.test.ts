@@ -8,6 +8,7 @@ import {
   preferHardwareCodecs,
   preferHardwareEncoding,
   rtcConfig,
+  sdpDirections,
   tuneVideoSender,
   videoRoleForMid,
   viewerProfile,
@@ -113,6 +114,28 @@ describe('tuneVideoSender da câmera', () => {
     await tuneVideoSender(sender, 4, 1080, 'camera')
     expect(calls[0].encodings[0].maxBitrate).toBe(1_200_000)
     expect(calls[0].encodings[0].scaleResolutionDownBy).toBe(1)
+  })
+})
+
+describe('sdpDirections', () => {
+  it('lê a direção de cada m-line na ordem da oferta', () => {
+    const sdp = [
+      'v=0',
+      'm=video 9 UDP/TLS/RTP/SAVPF 96',
+      'a=mid:0',
+      'a=recvonly',
+      'm=video 9 UDP/TLS/RTP/SAVPF 96',
+      'a=mid:1',
+      'a=inactive',
+      'm=audio 9 UDP/TLS/RTP/SAVPF 111',
+      'a=mid:2',
+      'a=recvonly',
+    ].join('\r\n')
+    expect(sdpDirections(sdp)).toEqual(['recvonly', 'inactive', 'recvonly'])
+  })
+
+  it('sem m-lines devolve vazio', () => {
+    expect(sdpDirections('v=0')).toEqual([])
   })
 })
 

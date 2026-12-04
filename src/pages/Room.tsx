@@ -39,6 +39,9 @@ type Tile = {
   name: string
   client: string
   self: boolean
+  // O vídeo principal é a própria câmera (não há tela). É o único caso em que o
+  // preview local aparece espelhado: uma tela compartilhada nunca é espelhada.
+  cameraOnly: boolean
 }
 
 export default function Room({ code, isOwner }: Props) {
@@ -120,6 +123,7 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
     replaceCapture,
     startCamera,
     stopCamera,
+    endScreen,
     selfId,
     selfClient,
     stats,
@@ -206,6 +210,7 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
       name: `${name} (você)`,
       client: selfClient ?? name,
       self: true,
+      cameraOnly: !screenLive,
     })
   }
   for (const peer of peers) {
@@ -223,6 +228,7 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
       name: peer.name,
       client: peer.client ?? peer.name,
       self: false,
+      cameraOnly: !screenLive,
     })
   }
 
@@ -858,12 +864,19 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
     return window.sinal.onRefit(() => refitRef.current())
   }, [])
 
+  // "Encerrar transmissão" com a câmera ligada encerra só a tela: a câmera é uma
+  // captura própria e continua no ar (para desligá-la há o item dela no mesmo menu).
+  // Sem tela no ar, o mesmo botão encerra a transmissão inteira.
   function stopSharing() {
     setShareMenu(false)
-    infoLog('capture', 'transmissão encerrada pelo usuário')
+    infoLog('capture', 'transmissão encerrada pelo usuário', { screen: Boolean(localStream), camera: cameraOn })
     void window.sinal?.clearSource?.()
     audio.clearWarning()
     audio.release()
+    if (localStream) {
+      endScreen()
+      return
+    }
     unpublish()
   }
 
@@ -978,7 +991,7 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
                     )}
                     <button type="button" role="menuitem" className="danger" onClick={stopSharing}>
                       <StopIcon />
-                      Encerrar transmissão
+                      {localStream && cameraOn ? 'Encerrar a tela' : 'Encerrar transmissão'}
                     </button>
                   </div>
                 )}
@@ -1055,7 +1068,7 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
                 key={tile.id}
                 stream={tile.stream}
                 camera={tile.camera}
-                mirror={tile.self && !tile.camera}
+                mirror={tile.self && tile.cameraOnly}
                 name={tile.name}
                 self={tile.self}
                 volume={saved?.volume ?? 1}

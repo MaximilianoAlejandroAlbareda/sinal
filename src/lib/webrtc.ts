@@ -40,6 +40,21 @@ export function cameraProfile(): { maxBitrate: number; maxFramerate: number } {
  * é aceito porque outras implementações o incluem. Sem mid (ou fora do padrão) o
  * primeiro vídeo é a tela, que é o que um cliente antigo também assume.
  */
+/**
+ * Direções (`sendrecv`/`sendonly`/`recvonly`/`inactive`) de cada m-line de um SDP,
+ * na ordem em que aparecem.
+ *
+ * Serve para ver o que o outro lado aceitou: `replaceTrack` só envia mídia se o
+ * envelope já negociado permitir. Uma m-line aceita como `inactive` não carrega
+ * nada até uma nova oferta — e é isso que o fallback da câmera precisa detectar.
+ */
+export function sdpDirections(sdp: string): string[] {
+  return sdp
+    .split(/\r?\nm=/)
+    .slice(1)
+    .map((section) => /a=(sendrecv|sendonly|recvonly|inactive)/.exec(section)?.[1] ?? '')
+}
+
 export function videoRoleForMid(mid: string | null | undefined): VideoRole {
   const match = /^m?(\d+)$/.exec(String(mid ?? '').trim())
   if (!match) return 'screen'

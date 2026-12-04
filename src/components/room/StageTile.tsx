@@ -41,6 +41,12 @@ export default function StageTile({
   const cameraRef = useRef<HTMLVideoElement>(null)
   const elementRef = videoRef ?? ownRef
   const [hasAudio, setHasAudio] = useState(false)
+  // Só aparece o PiP quando chegam quadros da câmera (ver o efeito abaixo).
+  const [cameraFrames, setCameraFrames] = useState(false)
+  // O quadro principal ainda entrega imagem? A track da tela continua viva depois que
+  // quem transmite a encerra (replaceTrack(null) no sender não encerra a track aqui):
+  // sem esta medida, sobrava um retângulo preto atrás do PiP da câmera.
+  const [mainFrames, setMainFrames] = useState(true)
   // O navegador bloqueou o autoplay porque o som ainda não foi liberado por um clique.
   const [needsTap, setNeedsTap] = useState(false)
 
@@ -58,6 +64,84 @@ export default function StageTile({
     element.srcObject = camera
     void element.play().catch(() => {})
   }, [camera])
+
+  // A m-line da câmera nasce na primeira oferta, mesmo com a câmera desligada, e a
+  // track recebida fica viva sem entregar mídia nenhuma (nem sempre muda). Montado
+  // assim, o <video> desenhava um quadro preto no canto de quem só transmite a tela.
+  // O que responde "existe câmera?" é chegar quadro: sem `requestVideoFrameCallback`
+  // disparando, o PiP fica escondido — e volta sozinho se a câmera for ligada.
+  useEffect(() => {
+    const element = cameraRef.current
+    if (!camera || !element) {
+      setCameraFrames(false)
+      return
+    }
+    if (typeof element.requestVideoFrameCallback !== 'function') {
+      setCameraFrames(true)
+      return
+    }
+    setCameraFrames(false)
+    let alive = true
+    let frames = 0
+    const onFrame = () => {
+      if (!alive) return
+      frames += 1
+      element.requestVideoFrameCallback(onFrame)
+    }
+    element.requestVideoFrameCallback(onFrame)
+    const timer = window.setInterval(() => {
+      if (!alive) return
+      // Segue o contador nas duas direções: ao desligar a câmera a mídia para, o
+      // <video> congela no último quadro e o PiP tem de sair — não ficar travado.
+      setCameraFrames(frames > 0)
+      frames = 0
+    }, 400)
+    return () => {
+      alive = false
+      window.clearInterval(timer)
+    }
+  }, [camera])
+
+  // Quem transmite encerrou a tela e ficou só com a câmera: a track da tela continua
+  // "ao vivo" mas não manda mais quadro, e o palco ficaria preto com a câmera pequena
+  // no canto. Contando os quadros do vídeo principal, a câmera assume o palco. A troca
+  // espera duas janelas sem quadro para uma pausa curta da tela não fazer o PiP pular
+  // para o palco. Só nos tiles de quem assiste: no preview local o <video> para de ser
+  // composto quando a janela do app fica atrás de outra, e isso não significa tela parada.
+  useEffect(() => {
+    const element = elementRef.current
+    if (!camera || self || !element) {
+      setMainFrames(true)
+      return
+    }
+    if (typeof element.requestVideoFrameCallback !== 'function') {
+      setMainFrames(true)
+      return
+    }
+    setMainFrames(true)
+    let alive = true
+    let frames = 0
+    let quiet = 0
+    const onFrame = () => {
+      if (!alive) return
+      frames += 1
+      element.requestVideoFrameCallback(onFrame)
+    }
+    element.requestVideoFrameCallback(onFrame)
+    const timer = window.setInterval(() => {
+      if (!alive) return
+      quiet = frames > 0 ? 0 : quiet + 1
+      frames = 0
+      setMainFrames(quiet < 2)
+    }, 400)
+    return () => {
+      alive = false
+      window.clearInterval(timer)
+    }
+  }, [camera, elementRef, self])
+
+  // A câmera ocupa o palco quando a tela não entrega mais imagem.
+  const cameraAsMain = Boolean(camera) && cameraFrames && !mainFrames
 
   // Autoplay com som só é liberado depois de um clique na página. Quem abre o link
   // direto não clica em nada — o nome já está salvo, então nem a tela de entrada
@@ -147,14 +231,20 @@ export default function StageTile({
     >
       {/* Quem transmite já ouve o próprio áudio direto no sistema: tocar o preview
           aqui fazia o loopback recapturar esse som em laço (o retorno). */}
-      <video ref={elementRef} className={mirror ? 'is-mirrored' : undefined} autoPlay playsInline muted={silent} />
+      <video
+        ref={elementRef}
+        className={`${mirror ? 'is-mirrored' : ''}${cameraAsMain ? ' is-away' : ''}`.trim() || undefined}
+        autoPlay
+        playsInline
+        muted={silent}
+      />
 
       {/* Câmera do mesmo transmissor: um PiP sobre a tela, sem som. Para os demais a
           imagem é a normal; só o preview local aparece espelhado, como num espelho. */}
       {camera && (
         <video
           ref={cameraRef}
-          className={`tile-pip${self ? ' is-mirrored' : ''}`}
+          className={`tile-pip${self ? ' is-mirrored' : ''}${cameraFrames ? '' : ' is-waiting'}${cameraAsMain ? ' is-main' : ''}`}
           autoPlay
           playsInline
           muted
