@@ -3,14 +3,22 @@ import { publicAppUrl } from '../lib/signaling'
 import { useRoom } from '../lib/useRoom'
 import { useAudioCapture } from '../hooks/useAudioCapture'
 import type { AudioProcess, CaptureSource } from '../env'
-import { CAPTURE_AUDIO, CAPTURE_VIDEO, describeAudioTracks, describeVideoTrack } from '../lib/captureConfig'
+import { CAPTURE_AUDIO, CAPTURE_VIDEO, cameraConstraints, describeAudioTracks, describeVideoTrack } from '../lib/captureConfig'
 import { debugLog, describeError, incrementMetric, infoLog, recordMetric, warnLog } from '../lib/diagnostics'
 import { initials } from '../lib/format'
 import { readVolumes, writeVolumes, type Volumes } from '../lib/volumes'
 import { appInviteLink } from '../lib/invite'
 import StageTile from '../components/room/StageTile'
 import DebugPanel from '../components/room/DebugPanel'
-import { ChevronDownIcon, CollapseIcon, ExpandIcon, EyeIcon, ScreenIcon, StopIcon } from '../components/room/icons'
+import {
+  CameraIcon,
+  ChevronDownIcon,
+  CollapseIcon,
+  ExpandIcon,
+  EyeIcon,
+  ScreenIcon,
+  StopIcon,
+} from '../components/room/icons'
 import { Logo } from './Home'
 
 type Props = { code: string; isOwner: boolean }
@@ -22,7 +30,16 @@ const APP_LAUNCH_TRIED = 'sinal:tentouApp'
 // Um transmissor na sala: o seu preview ou o de outra pessoa.
 // client é o identificador estável de quem transmite (o do sessionStorage), não o id
 // da conexão: é ele que indexa o volume.
-type Tile = { id: string; stream: MediaStream; name: string; client: string; self: boolean }
+type Tile = {
+  id: string
+  stream: MediaStream
+  // Câmera do mesmo transmissor, quando há tela e câmera no ar: ela entra como PiP
+  // do mesmo tile em vez de ocupar uma vaga na grade.
+  camera?: MediaStream
+  name: string
+  client: string
+  self: boolean
+}
 
 export default function Room({ code, isOwner }: Props) {
   const [name, setName] = useState(() => localStorage.getItem('sinal:nome') ?? '')
@@ -96,9 +113,13 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
     stalled,
     remoteStreams,
     localStream,
+    localCameraStream,
+    cameraOn,
     publish,
     unpublish,
     replaceCapture,
+    startCamera,
+    stopCamera,
     selfId,
     selfClient,
     stats,
@@ -126,6 +147,11 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
   const [lan, setLan] = useState<{ host: string; port: number } | null>(null)
   const [audioApps, setAudioApps] = useState<AudioProcess[]>([])
   const [audioChoice, setAudioChoice] = useState('auto')
+  // Câmera: lista de dispositivos e a preferência salva (o deviceId sobrevive à
+  // recarga; se a câmera sumir, o sistema escolhe a padrão).
+  const [cameras, setCameras] = useState<MediaDeviceInfo[]>([])
+  const [cameraId, setCameraId] = useState(() => localStorage.getItem('sinal:camera') ?? '')
+  const [cameraError, setCameraError] = useState('')
   const [debugOpen, setDebugOpen] = useState(() => new URLSearchParams(location.search).has('debug'))
   const toastTimer = useRef(0)
   const shareMenuRef = useRef<HTMLDivElement>(null)
@@ -157,7 +183,7 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
   // Cada transmissor na sala vira um tile: o seu preview e o de cada pessoa no ar.
   // Quando os bytes de um deles param de chegar, só o tile dele sai — a transmissão
   // (e a conexão) dos outros continua.
-  const sharing = Boolean(localStream)
+  const sharing = Boolean(localStream || localCameraStream)
 
   // Sem transmissão não há o que trocar nem encerrar: se ela cair (fonte fechada,
   // recusa do servidor), o menu fecha junto.
@@ -165,17 +191,39 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
     if (!sharing) setShareMenu(false)
   }, [sharing])
   const youAreOwner = selfId !== null && ownerId === selfId
+  // O tile é por transmissor: quem tem tela e câmera aparece uma vez, com a câmera
+  // como PiP. A câmera vira o vídeo principal quando não há tela.
+  const hasLiveVideo = (stream?: MediaStream | null) =>
+    Boolean(stream?.getVideoTracks().some((track) => track.readyState === 'live'))
   const tiles: Tile[] = []
-  if (localStream) {
-    tiles.push({ id: 'self', stream: localStream, name: `${name} (você)`, client: selfClient ?? name, self: true })
+  if (localStream || localCameraStream) {
+    const screenLive = hasLiveVideo(localStream)
+    const cameraLive = hasLiveVideo(localCameraStream)
+    tiles.push({
+      id: 'self',
+      stream: screenLive ? localStream! : localCameraStream!,
+      camera: screenLive && cameraLive ? localCameraStream! : undefined,
+      name: `${name} (você)`,
+      client: selfClient ?? name,
+      self: true,
+    })
   }
   for (const peer of peers) {
     if (!peer.live || stalled.includes(peer.id)) continue
     const remote = remoteStreams.get(peer.id)
+    const screenLive = hasLiveVideo(remote?.screen)
+    const cameraLive = hasLiveVideo(remote?.camera)
     // Sem track viva não há imagem: a conexão já morreu e o servidor ainda não
     // tirou a pessoa da lista. Um tile preto aqui só confundia.
-    if (!remote || !remote.getVideoTracks().some((track) => track.readyState === 'live')) continue
-    tiles.push({ id: peer.id, stream: remote, name: peer.name, client: peer.client ?? peer.name, self: false })
+    if (!remote || (!screenLive && !cameraLive)) continue
+    tiles.push({
+      id: peer.id,
+      stream: screenLive ? remote.screen : remote.camera,
+      camera: screenLive && cameraLive ? remote.camera : undefined,
+      name: peer.name,
+      client: peer.client ?? peer.name,
+      self: false,
+    })
   }
 
   // Modo foco: uma transmissão ocupa o palco inteiro e as demais somem (e emudecem,
@@ -371,11 +419,14 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
     // primeiro segundo de quem acabou de conectar.
     if (stats.connectedPeers !== current.peers) current.changedAt = performance.now()
     current.peers = stats.connectedPeers
-    if (stats.sentFrames !== current.frames) {
-      current.frames = stats.sentFrames
+    // Com tela no ar é ela que decide o congelamento: o PiP da câmera pode seguir
+    // andando sem esconder uma tela parada.
+    const frames = localStream ? stats.screenFrames : stats.sentFrames
+    if (frames !== current.frames) {
+      current.frames = frames
       current.changedAt = performance.now()
     }
-  }, [stats])
+  }, [stats, localStream])
 
   useEffect(() => {
     sentRef.current.changedAt = performance.now()
@@ -428,7 +479,7 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
     {
       key: 'self',
       name,
-      tileId: localStream ? 'self' : null,
+      tileId: localStream || localCameraStream ? 'self' : null,
       live: sharing,
       owner: youAreOwner,
       self: true,
@@ -547,6 +598,70 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
     }
   }
 
+  // A lista de câmeras só traz rótulos depois que a permissão foi dada; por isso é
+  // atualizada ao abrir o menu e depois de ligar a câmera.
+  async function refreshCameras() {
+    try {
+      const devices = await navigator.mediaDevices.enumerateDevices()
+      setCameras(devices.filter((device) => device.kind === 'videoinput'))
+    } catch {
+      // sem lista: o seletor mostra só a padrão do sistema
+    }
+  }
+
+  async function startMyCamera(id = cameraId) {
+    setCameraError('')
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setCameraError(
+        'A câmera precisa de uma conexão segura: no navegador ela só funciona em localhost ou no link https. No app do Sinal funciona normalmente.',
+      )
+      return
+    }
+    incrementMetric('capture.cameraAttempts')
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: cameraConstraints(id) })
+      const deviceId = stream.getVideoTracks()[0]?.getSettings().deviceId
+      if (deviceId && deviceId !== cameraId) {
+        setCameraId(deviceId)
+        localStorage.setItem('sinal:camera', deviceId)
+      }
+      startCamera(stream)
+      infoLog('capture', 'câmera iniciada', { deviceId: deviceId ?? '', tracks: stream.getTracks().length })
+      void refreshCameras()
+    } catch (err) {
+      const failure = describeError(err)
+      warnLog('capture', 'falha ao ligar a câmera', failure)
+      incrementMetric('capture.cameraFailures')
+      // A câmera não derruba a tela: o erro vira aviso no palco.
+      setCameraError(
+        failure.name === 'NotAllowedError'
+          ? 'A câmera foi negada. Libere o acesso nas permissões do app e tente de novo.'
+          : failure.name === 'NotReadableError'
+            ? 'A câmera está em uso por outro programa. Feche-o e tente de novo.'
+            : `Não foi possível ligar a câmera: ${failure.message}`,
+      )
+    }
+  }
+
+  function stopMyCamera() {
+    setCameraError('')
+    stopCamera()
+  }
+
+  // Trocar de câmera com a transmissão no ar: o sender recebe a track nova sem
+  // renegociar, então quem assiste não vê o vídeo parar.
+  function changeCamera(id: string) {
+    setCameraId(id)
+    localStorage.setItem('sinal:camera', id)
+    if (cameraOn) void startMyCamera(id)
+  }
+
+  // Abrir o menu é a hora de atualizar a lista de câmeras.
+  useEffect(() => {
+    if (shareMenu) void refreshCameras()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shareMenu])
+
   async function startSharing() {
     setShareError('')
     audio.clearWarning()
@@ -591,7 +706,7 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
     // Já transmitindo: a escolha troca a fonte que está no ar em vez de publicar
     // de novo. replaceCapture acerta os senders sem renegociar, então quem assiste
     // não vê o vídeo parar.
-    const changing = Boolean(localStream)
+    const changing = sharing
     try {
       const stream = await audio.captureSelection(source.id, source.name)
       if (changing) {
@@ -838,6 +953,29 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
                       <ScreenIcon />
                       Alterar janela
                     </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => (cameraOn ? stopMyCamera() : void startMyCamera())}
+                    >
+                      <CameraIcon />
+                      {cameraOn ? 'Desligar câmera' : 'Ligar câmera'}
+                    </button>
+                    {cameras.length > 0 && (
+                      <label className="share-menu-field">
+                        <span>Câmera</span>
+                        <select value={cameraId} onChange={(event) => changeCamera(event.target.value)}>
+                          {cameras.every((device) => device.deviceId !== cameraId) && (
+                            <option value="">Padrão do sistema</option>
+                          )}
+                          {cameras.map((device, index) => (
+                            <option key={device.deviceId || index} value={device.deviceId}>
+                              {device.label || `Câmera ${index + 1}`}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    )}
                     <button type="button" role="menuitem" className="danger" onClick={stopSharing}>
                       <StopIcon />
                       Encerrar transmissão
@@ -916,6 +1054,8 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
               <StageTile
                 key={tile.id}
                 stream={tile.stream}
+                camera={tile.camera}
+                mirror={tile.self && !tile.camera}
                 name={tile.name}
                 self={tile.self}
                 volume={saved?.volume ?? 1}
@@ -945,9 +1085,10 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
         </div>
 
         {/* Avisos flutuam sobre a imagem: não roubam altura do palco. */}
-        {(shareError || (sharing && (audioWarning || frozen))) && (
+        {(shareError || cameraError || (sharing && (audioWarning || frozen))) && (
           <div className="stage-alerts">
             {shareError && <p className="stage-alert">{shareError}</p>}
+            {cameraError && <p className="stage-alert">{cameraError}</p>}
             {sharing && audioWarning && <p className="stage-alert">{audioWarning}</p>}
             {sharing && frozen && (
               <p className="stage-alert">
@@ -1144,9 +1285,24 @@ function RoomView({ code, name, isOwner }: { code: string; name: string; isOwner
               </p>
             )}
 
-            <button className="button ghost" onClick={() => setPicker(null)}>
-              Cancelar
-            </button>
+            <div className="picker-actions">
+              <button className="button ghost" onClick={() => setPicker(null)}>
+                Cancelar
+              </button>
+              {/* Modo "só a câmera": publica sem capturar tela. */}
+              {!sharing && (
+                <button
+                  className="button ghost"
+                  onClick={() => {
+                    setPicker(null)
+                    void startMyCamera()
+                  }}
+                >
+                  <CameraIcon />
+                  Só a câmera
+                </button>
+              )}
+            </div>
           </div>
         </div>
       )}

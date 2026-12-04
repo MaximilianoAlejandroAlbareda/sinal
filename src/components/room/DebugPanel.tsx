@@ -119,6 +119,12 @@ export default function DebugPanel({
               </dd>
               <dt>áudio</dt>
               <dd>{audio.count ? `${audio.count} track(s), ${audio.readyState.join('/')}` : 'sem áudio'}</dd>
+              <dt>câmera</dt>
+              <dd>
+                {stats.camera
+                  ? `${stats.camera.width}×${stats.camera.height} @ ${stats.camera.fps} fps`
+                  : 'desligada'}
+              </dd>
             </dl>
           ) : (
             <p className="debug-muted">Nada sendo capturado.</p>
@@ -144,6 +150,7 @@ export default function DebugPanel({
               <thead>
                 <tr>
                   <th>peer</th>
+                  <th>papel</th>
                   <th>kb/s</th>
                   <th>fps</th>
                   <th>res</th>
@@ -153,8 +160,9 @@ export default function DebugPanel({
               </thead>
               <tbody>
                 {stats.peers.map((peer) => (
-                  <tr key={peer.id}>
+                  <tr key={`${peer.id}:${peer.role}`}>
                     <td>{peer.id.slice(0, 6)}</td>
+                    <td>{peer.role === 'camera' ? 'câmera' : 'tela'}</td>
                     <td>{peer.kbps}</td>
                     <td>{peer.fps}</td>
                     <td>
@@ -179,6 +187,7 @@ export default function DebugPanel({
                 <thead>
                   <tr>
                     <th>peer</th>
+                    <th>papel</th>
                     <th>kb/s</th>
                     <th>fps</th>
                     <th>res</th>
@@ -190,10 +199,11 @@ export default function DebugPanel({
                 <tbody>
                   {viewerStats.map((row) => (
                     <tr
-                      key={row.id}
+                      key={`${row.id}:${row.role}`}
                       title={`rota ${row.route || '—'} · áudio ${row.audioKbps} kb/s, jitter ${row.audioJitterMs} ms · ${row.freezes} congelamento(s)`}
                     >
                       <td>{row.id.slice(0, 6)}</td>
+                      <td>{row.role === 'camera' ? 'câmera' : 'tela'}</td>
                       <td>{row.kbps}</td>
                       <td>{row.fps}</td>
                       <td>

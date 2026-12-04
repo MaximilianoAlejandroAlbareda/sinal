@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'bun:test'
 import { readMetrics } from '../src/lib/diagnostics'
 import {
+  cameraProfile,
   connKey,
   dirOf,
   peerOf,
@@ -8,6 +9,7 @@ import {
   preferHardwareEncoding,
   rtcConfig,
   tuneVideoSender,
+  videoRoleForMid,
   viewerProfile,
   type VideoCodecCapability,
 } from '../src/lib/webrtc'
@@ -86,6 +88,48 @@ describe('tuneVideoSender', () => {
       },
     } as unknown as RTCRtpSender
     await expect(tuneVideoSender(sender, 1, 1080)).resolves.toBeUndefined()
+  })
+})
+
+describe('cameraProfile', () => {
+  // A câmera tem teto próprio: ela não acompanha o número de espectadores, senão
+  // disputaria com a tela a banda que o PiP pequeno não precisa.
+  it('é fixo, independente de espectadores', () => {
+    expect(cameraProfile()).toEqual({ maxBitrate: 1_200_000, maxFramerate: 30 })
+  })
+})
+
+describe('tuneVideoSender da câmera', () => {
+  it('usa o perfil próprio e não reduz a resolução', async () => {
+    const { sender, calls } = fakeSender()
+    await tuneVideoSender(sender, 1, 720, 'camera')
+    expect(calls[0].encodings[0].maxBitrate).toBe(1_200_000)
+    expect(calls[0].encodings[0].maxFramerate).toBe(30)
+    expect(calls[0].encodings[0].scaleResolutionDownBy).toBe(1)
+  })
+
+  it('continua barata com a sala cheia', async () => {
+    const { sender, calls } = fakeSender()
+    await tuneVideoSender(sender, 4, 1080, 'camera')
+    expect(calls[0].encodings[0].maxBitrate).toBe(1_200_000)
+    expect(calls[0].encodings[0].scaleResolutionDownBy).toBe(1)
+  })
+})
+
+describe('videoRoleForMid', () => {
+  // A ordem da oferta é tela (m0), câmera (m1), áudio (m2): o mid é a única marca
+  // que chega junto com a track de quem assiste.
+  it('m0 é a tela e m1 a câmera, com ou sem prefixo', () => {
+    expect(videoRoleForMid('0')).toBe('screen')
+    expect(videoRoleForMid('1')).toBe('camera')
+    expect(videoRoleForMid('m0')).toBe('screen')
+    expect(videoRoleForMid('m1')).toBe('camera')
+  })
+
+  it('sem mid cai na tela, que é o que um cliente antigo também assume', () => {
+    expect(videoRoleForMid(null)).toBe('screen')
+    expect(videoRoleForMid(undefined)).toBe('screen')
+    expect(videoRoleForMid('')).toBe('screen')
   })
 })
 

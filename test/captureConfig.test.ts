@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { matchAudioApp, resolveAudioMode } from '../src/lib/captureConfig'
+import { CAPTURE_CAMERA, cameraConstraints, matchAudioApp, resolveAudioMode } from '../src/lib/captureConfig'
 
 const apps = [
   { pid: 10, name: 'Spotify.exe' },
@@ -22,6 +22,25 @@ describe('matchAudioApp', () => {
 
   it('sem correspondência devolve null', () => {
     expect(matchAudioApp('Bloco de Notas', apps)).toBeNull()
+  })
+})
+
+describe('cameraConstraints', () => {
+  it('pede 720p30 para o PiP', () => {
+    expect(CAPTURE_CAMERA).toMatchObject({
+      width: { ideal: 1280 },
+      height: { ideal: 720 },
+      frameRate: { ideal: 30, max: 30 },
+    })
+  })
+
+  it('sem escolha usa a câmera padrão do sistema', () => {
+    expect(cameraConstraints(null)).toBe(CAPTURE_CAMERA)
+    expect(cameraConstraints('')).toBe(CAPTURE_CAMERA)
+  })
+
+  it('com escolha exige o dispositivo salvo', () => {
+    expect(cameraConstraints('abc')).toMatchObject({ deviceId: { exact: 'abc' }, width: { ideal: 1280 } })
   })
 })
 

@@ -5,6 +5,8 @@ import { useEffect, useRef, useState, type CSSProperties, type RefObject } from 
 // inteira) e o foco (uma transmissão ocupando o palco).
 export default function StageTile({
   stream,
+  camera,
+  mirror = false,
   name,
   self,
   volume,
@@ -16,6 +18,11 @@ export default function StageTile({
   onToggleFocus,
 }: {
   stream: MediaStream
+  // Câmera de quem transmite, mostrada como PiP sobre a tela. Quando é a única
+  // imagem (transmissão só da câmera), ela chega em `stream` e isto fica indefinido.
+  camera?: MediaStream
+  // Espelha o vídeo principal: só quando ele é a própria câmera do preview local.
+  mirror?: boolean
   name: string
   self: boolean
   // Volume da transmissão, vindo do RoomView (0 = mudo) e o último nível usado.
@@ -31,6 +38,7 @@ export default function StageTile({
   onToggleFocus?: () => void
 }) {
   const ownRef = useRef<HTMLVideoElement>(null)
+  const cameraRef = useRef<HTMLVideoElement>(null)
   const elementRef = videoRef ?? ownRef
   const [hasAudio, setHasAudio] = useState(false)
   // O navegador bloqueou o autoplay porque o som ainda não foi liberado por um clique.
@@ -41,6 +49,15 @@ export default function StageTile({
   useEffect(() => {
     if (elementRef.current) elementRef.current.srcObject = stream
   }, [elementRef, stream])
+
+  // O PiP da câmera é um elemento próprio: recebe o stream dele e toca sempre mudo
+  // (o áudio é o da captura da tela, no vídeo principal).
+  useEffect(() => {
+    const element = cameraRef.current
+    if (!element || !camera) return
+    element.srcObject = camera
+    void element.play().catch(() => {})
+  }, [camera])
 
   // Autoplay com som só é liberado depois de um clique na página. Quem abre o link
   // direto não clica em nada — o nome já está salvo, então nem a tela de entrada
@@ -130,7 +147,19 @@ export default function StageTile({
     >
       {/* Quem transmite já ouve o próprio áudio direto no sistema: tocar o preview
           aqui fazia o loopback recapturar esse som em laço (o retorno). */}
-      <video ref={elementRef} autoPlay playsInline muted={silent} />
+      <video ref={elementRef} className={mirror ? 'is-mirrored' : undefined} autoPlay playsInline muted={silent} />
+
+      {/* Câmera do mesmo transmissor: um PiP sobre a tela, sem som. Para os demais a
+          imagem é a normal; só o preview local aparece espelhado, como num espelho. */}
+      {camera && (
+        <video
+          ref={cameraRef}
+          className={`tile-pip${self ? ' is-mirrored' : ''}`}
+          autoPlay
+          playsInline
+          muted
+        />
+      )}
 
       {/* Sair do foco: mesmo estilo dos controles, no hover, no topo-esquerdo. */}
       {focused && (

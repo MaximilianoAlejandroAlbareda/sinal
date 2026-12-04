@@ -209,6 +209,35 @@ select {
   background: rgba(244, 63, 94, 0.12);
 }
 
+/* Seletor de câmera dentro do menu de transmissão. */
+.share-menu-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 10px;
+  border-top: 1px solid var(--line);
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.share-menu-field select {
+  height: 30px;
+  padding: 0 8px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 12px;
+}
+
+/* Ações do seletor de fonte (cancelar, só a câmera). */
+.picker-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
 @keyframes menu-in {
   from {
     opacity: 0;
@@ -715,6 +744,35 @@ input:focus {
   height: 100%;
   object-fit: contain;
   background: #000;
+}
+
+/* Espelho do preview local: a própria câmera aparece como num espelho; quem assiste
+   vê a imagem normal. */
+.video-frame video.is-mirrored {
+  transform: scaleX(-1);
+}
+
+/* Câmera de quem transmite como PiP no canto da tela do mesmo tile. Fica acima do
+   dock e dos controles, que ocupam o mesmo canto. */
+.video-frame video.tile-pip {
+  inset: auto 12px auto auto;
+  bottom: calc(var(--dock-height) + var(--dock-gap) - var(--stage-pad) + 52px);
+  right: 12px;
+  width: clamp(104px, 22%, 300px);
+  height: auto;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: #000;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.55);
+  z-index: 2;
+  /* Clicar no PiP precisa focar o tile, não parar no elemento de vídeo. */
+  pointer-events: none;
+}
+
+.video-frame.is-focused video.tile-pip {
+  width: clamp(160px, 24%, 380px);
 }
 
 .tile-name {

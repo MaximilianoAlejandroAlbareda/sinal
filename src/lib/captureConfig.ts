@@ -20,6 +20,21 @@ export const CAPTURE_AUDIO = {
   channelCount: 2,
 } as unknown as MediaTrackConstraints
 
+// Câmera: 720p30 é o que o PiP precisa. Pedir 1080p só gastaria banda e CPU num
+// quadro que aparece pequeno na tela de quem assiste; o teto de banda também é
+// próprio (ver cameraProfile em webrtc.ts).
+export const CAPTURE_CAMERA = {
+  width: { ideal: 1280 },
+  height: { ideal: 720 },
+  frameRate: { ideal: 30, max: 30 },
+} as unknown as MediaTrackConstraints
+
+/** Restrições da câmera: a escolhida no seletor (exata) ou a padrão do sistema. */
+export function cameraConstraints(deviceId?: string | null): MediaTrackConstraints {
+  if (!deviceId) return CAPTURE_CAMERA
+  return { ...CAPTURE_CAMERA, deviceId: { exact: deviceId } } as unknown as MediaTrackConstraints
+}
+
 // De onde vem o som transmitido: um aplicativo específico (o do que está sendo
 // compartilhado), a saída toda do Windows, ou nada.
 export type AudioMode = { kind: 'app'; pid: number } | { kind: 'system' } | { kind: 'none' }

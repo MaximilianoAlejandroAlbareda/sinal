@@ -2,12 +2,24 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Signaling, localClientId, signalingUrl, type Peer, type ServerMessage } from './signaling'
 import { playJoin, playLeave } from './sounds'
 import { debugLog, infoLog, incrementMetric, recordMetric, warnLog } from './diagnostics'
-import { connKey, dirOf, peerOf, preferHardwareEncoding, rtcConfig, tuneAudioSender, tuneVideoSender } from './webrtc'
+import {
+  connKey,
+  dirOf,
+  peerOf,
+  preferHardwareEncoding,
+  rtcConfig,
+  tuneAudioSender,
+  tuneVideoSender,
+  videoRoleForMid,
+  type VideoRole,
+} from './webrtc'
 
 export type RoomState = 'connecting' | 'joined' | 'error' | 'closed'
 
 export type PeerStat = {
   id: string
+  // Tela e câmera têm um sender cada: a linha do painel diz qual das duas é.
+  role: VideoRole
   kbps: number
   fps: number
   width: number
@@ -26,6 +38,7 @@ export type PeerStat = {
 // travou" só podia ser investigado pela máquina de quem transmite.
 export type ViewerStat = {
   id: string
+  role: VideoRole
   kbps: number
   fps: number
   width: number
@@ -47,19 +60,40 @@ export type ViewerStat = {
 export type StreamStats = {
   outKbps: number
   capture: { width: number; height: number; fps: number } | null
+  // A câmera tem perfil e resolução próprios: mostrada à parte, não se confunde com
+  // a captura da tela quando uma das duas está limitada.
+  camera: { width: number; height: number; fps: number } | null
   peers: PeerStat[]
   // Frames que o encoder realmente produziu, somando os espectadores conectados. É o
   // que separa "a captura parou" de "a minha janela está atrás do jogo": o preview local
   // para de ser composto nesse caso, mas os frames continuam saindo.
   sentFrames: number
+  // Frames só do sender da tela: é o que decide se a imagem que todo mundo vê
+  // congelou. O PiP da câmera pode seguir andando sem esconder uma tela parada.
+  screenFrames: number
   connectedPeers: number
 }
+
+// O que chega de um transmissor: a tela (que carrega o áudio) e a câmera, quando ligada.
+export type RemoteStreams = { screen: MediaStream; camera: MediaStream }
+
+// O que está publicado agora, por papel.
+type PublishedTracks = {
+  screen: MediaStreamTrack | null
+  camera: MediaStreamTrack | null
+  audio: MediaStreamTrack | null
+}
+
+// Senders de uma conexão de saída, na ordem fixa da oferta.
+type SenderSet = { screen: RTCRtpSender; camera: RTCRtpSender; audio: RTCRtpSender }
 
 const EMPTY_STATS: StreamStats = {
   outKbps: 0,
   capture: null,
+  camera: null,
   peers: [],
   sentFrames: 0,
+  screenFrames: 0,
   connectedPeers: 0,
 }
 
@@ -85,12 +119,17 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
   const [peers, setPeers] = useState<Peer[]>([])
   const [ownerId, setOwnerId] = useState<string | null>(null)
   const [locked, setLocked] = useState(false)
-  // Cada transmissor tem o seu stream: a sala pode estar com até três no ar.
-  const [remoteStreams, setRemoteStreams] = useState<Map<string, MediaStream>>(new Map())
+  // Cada transmissor tem o seu stream: a sala pode estar com até três no ar. Cada
+  // peer pode trazer dois vídeos (tela e câmera); o áudio entra nos dois streams
+  // porque é uma faixa só, vinda da captura da tela de quem transmite.
+  const [remoteStreams, setRemoteStreams] = useState<Map<string, RemoteStreams>>(new Map())
   // Ids de quem está no ar mas parou de mandar frame (captura morreu, tela cheia
   // exclusiva etc.): o tile some sem derrubar as outras transmissões.
   const [stalled, setStalled] = useState<string[]>([])
+  // Tela (com o áudio) e câmera são publicadas separadamente: uma entra e sai sem
+  // mexer na outra.
   const [localStream, setLocalStream] = useState<MediaStream | null>(null)
+  const [localCameraStream, setLocalCameraStream] = useState<MediaStream | null>(null)
   const [stats, setStats] = useState<StreamStats>(EMPTY_STATS)
   const [viewerStats, setViewerStats] = useState<ViewerStat[]>([])
 
@@ -99,6 +138,19 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
   const peersRef = useRef<Map<string, Peer>>(new Map())
   const pcsRef = useRef<Map<string, RTCPeerConnection>>(new Map())
   const localStreamRef = useRef<MediaStream | null>(null)
+  const localCameraStreamRef = useRef<MediaStream | null>(null)
+  // O que está publicado, por papel. A oferta lê daqui: ligar e desligar a câmera é
+  // só um replaceTrack nos senders já negociados, sem nova oferta.
+  const publishedRef = useRef<PublishedTracks>({ screen: null, camera: null, audio: null })
+  // Senders por conexão de saída, na ordem fixa da oferta: tela (m0), câmera (m1),
+  // áudio (m2). Nenhum código procura mais a track por sender.track?.kind.
+  const sendersRef = useRef<Map<string, SenderSet>>(new Map())
+  // Streams que chegam por peer, por papel. Os objetos são vivos: a track de áudio
+  // entra neles depois do vídeo e o <video> que já os usa acompanha.
+  const remoteRef = useRef<Map<string, RemoteStreams>>(new Map())
+  // Handlers usados dentro de callbacks criados antes deles existirem (track 'ended').
+  const stopCameraRef = useRef<() => void>(() => {})
+  const endScreenRef = useRef<() => void>(() => {})
   const candidateQueue = useRef<Map<string, RTCIceCandidateInit[]>>(new Map())
   const unpublishRef = useRef<() => void>(() => {})
   const ownerIdRef = useRef<string | null>(null)
@@ -116,19 +168,37 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
     setPeers([...peersRef.current.values()])
   }, [])
 
-  const setStreamFor = useCallback((peerId: string, stream: MediaStream | null) => {
-    setRemoteStreams((prev) => {
-      const next = new Map(prev)
-      if (stream) next.set(peerId, stream)
-      else next.delete(peerId)
-      return next
-    })
+  const ensureRemote = useCallback((peerId: string): RemoteStreams => {
+    let entry = remoteRef.current.get(peerId)
+    if (!entry) {
+      entry = { screen: new MediaStream(), camera: new MediaStream() }
+      remoteRef.current.set(peerId, entry)
+    }
+    return entry
   }, [])
+
+  const commitRemote = useCallback(() => {
+    setRemoteStreams(new Map(remoteRef.current))
+  }, [])
+
+  const clearRemote = useCallback(
+    (peerId: string) => {
+      remoteRef.current.delete(peerId)
+      commitRemote()
+    },
+    [commitRemote],
+  )
+
+  const clearAllRemote = useCallback(() => {
+    remoteRef.current.clear()
+    commitRemote()
+  }, [commitRemote])
 
   const closePc = useCallback((key: string) => {
     const pc = pcsRef.current.get(key)
     if (!pc) return
     pcsRef.current.delete(key)
+    sendersRef.current.delete(key)
     candidateQueue.current.delete(key)
     pc.close()
   }, [])
@@ -150,25 +220,43 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
 
   // Ajusta o que sai para um espectador: teto de banda e resolução conforme o
   // tamanho da sala, sem renegociar (setParameters vale na hora).
-  const tuneSender = useCallback(async (sender: RTCRtpSender, viewers: number) => {
-    const settings = localStreamRef.current?.getVideoTracks()[0]?.getSettings()
-    await tuneVideoSender(sender, viewers, Number(settings?.height ?? 0))
+  const tuneSender = useCallback(async (sender: RTCRtpSender, viewers: number, role: VideoRole) => {
+    const track = role === 'camera' ? publishedRef.current.camera : publishedRef.current.screen
+    const settings = track?.getSettings()
+    await tuneVideoSender(sender, viewers, Number(settings?.height ?? 0), role)
   }, [])
+
+  // Troca a track de um papel em todas as conexões de saída, sem renegociar.
+  const applyTrack = useCallback(
+    (role: 'screen' | 'camera' | 'audio', track: MediaStreamTrack | null) => {
+      for (const [key] of pcsRef.current) {
+        if (dirOf(key) !== 'out') continue
+        const sender = sendersRef.current.get(key)?.[role]
+        if (!sender || sender.track === track) continue
+        void sender.replaceTrack(track).catch(() => {})
+        // Câmera nova pode ter outra resolução: o perfil é reaplicado no sender que
+        // acabou de receber a track, senão a fonte trocada herdava o ajuste antigo.
+        if (role === 'camera' && track) void tuneSender(sender, Math.max(1, outCount()), 'camera')
+      }
+    },
+    [outCount, tuneSender],
+  )
 
   const retune = useCallback(() => {
     const viewers = Math.max(1, outCount())
-    for (const [key, pc] of pcsRef.current) {
+    for (const [key] of pcsRef.current) {
       if (dirOf(key) !== 'out') continue
-      for (const sender of pc.getSenders()) {
-        if (sender.track?.kind === 'video') void tuneSender(sender, viewers)
-      }
+      const senders = sendersRef.current.get(key)
+      if (!senders) continue
+      if (senders.screen.track) void tuneSender(senders.screen, viewers, 'screen')
+      if (senders.camera.track) void tuneSender(senders.camera, viewers, 'camera')
     }
   }, [outCount, tuneSender])
 
   const offerTo = useCallback(
     async (peerId: string) => {
-      const stream = localStreamRef.current
-      if (!stream) return
+      const published = publishedRef.current
+      if (!published.screen && !published.camera) return
       if (peerId === selfIdRef.current) return
 
       const key = connKey('out', peerId)
@@ -177,17 +265,34 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
       const pc = new RTCPeerConnection(rtcConfig())
       pcsRef.current.set(key, pc)
 
-      for (const track of stream.getTracks()) pc.addTrack(track, stream)
+      // Ordem fixa: tela (m0), câmera (m1), áudio (m2). As três nascem na oferta mesmo
+      // sem track, então ligar e desligar a câmera no meio da transmissão é só
+      // replaceTrack — sem nova negociação e sem tocar no caminho de reconexão. Um
+      // cliente antigo pega a primeira track de vídeo (a tela) e ignora o resto.
+      const screenTx = pc.addTransceiver('video', { direction: 'sendonly' })
+      const cameraTx = pc.addTransceiver('video', { direction: 'sendonly' })
+      const audioTx = pc.addTransceiver('audio', { direction: 'sendonly' })
+      sendersRef.current.set(key, { screen: screenTx.sender, camera: cameraTx.sender, audio: audioTx.sender })
 
       // VP8 (o padrão do Chromium) só existe em software: 1080p60 de jogo satura a CPU
       // e o encoder entrega ~15 fps com a rede folgada. H.264 na frente usa o encoder de
-      // hardware da placa. Precisa acontecer antes do createOffer, que é onde o Chrome
-      // decide os codecs que vão na oferta.
-      const videoTransceiver = pc.getTransceivers().find((item) => item.sender.track?.kind === 'video')
-      if (videoTransceiver) {
-        const codecs = preferHardwareEncoding(videoTransceiver)
-        debugLog('rtc', 'codecs de vídeo oferecidos', { preferido: codecs[0] ?? '', total: codecs.length })
+      // hardware da placa, nos dois vídeos. Precisa acontecer antes do createOffer, que
+      // é onde o Chrome decide os codecs que vão na oferta.
+      for (const [role, transceiver] of [
+        ['screen', screenTx],
+        ['camera', cameraTx],
+      ] as const) {
+        const codecs = preferHardwareEncoding(transceiver)
+        debugLog('rtc', 'codecs de vídeo oferecidos', {
+          papel: role,
+          preferido: codecs[0] ?? '',
+          total: codecs.length,
+        })
       }
+
+      if (published.screen) await screenTx.sender.replaceTrack(published.screen).catch(() => {})
+      if (published.camera) await cameraTx.sender.replaceTrack(published.camera).catch(() => {})
+      if (published.audio) await audioTx.sender.replaceTrack(published.audio).catch(() => {})
 
       pc.onicecandidate = (event) => {
         if (!event.candidate) return
@@ -197,13 +302,19 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
       const offer = await pc.createOffer()
       await pc.setLocalDescription(offer)
 
-      const videoSender = pc.getSenders().find((item) => item.track?.kind === 'video')
-      if (videoSender) await tuneSender(videoSender, Math.max(1, outCount()))
+      const viewers = Math.max(1, outCount())
+      if (screenTx.sender.track) await tuneSender(screenTx.sender, viewers, 'screen')
+      if (cameraTx.sender.track) await tuneSender(cameraTx.sender, viewers, 'camera')
+      if (audioTx.sender.track) tuneAudioSender(audioTx.sender)
 
-      const audioSender = pc.getSenders().find((item) => item.track?.kind === 'audio')
-      if (audioSender) tuneAudioSender(audioSender)
-
-      debugLog('rtc', 'oferta enviada', { to: peerId, tracks: stream.getTracks().map((track) => track.kind) })
+      debugLog('rtc', 'oferta enviada', {
+        to: peerId,
+        papeis: [
+          published.screen ? 'screen' : null,
+          published.camera ? 'camera' : null,
+          published.audio ? 'audio' : null,
+        ].filter(Boolean),
+      })
       send({ type: 'signal', to: peerId, data: { kind: 'offer', pc: 'out', sdp: pc.localDescription } })
     },
     [closePc, outCount, send, tuneSender],
@@ -216,7 +327,7 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
       if (from === selfIdRef.current) return
 
       if (payload.kind === 'request') {
-        if (localStreamRef.current) void offerTo(from)
+        if (publishedRef.current.screen || publishedRef.current.camera) void offerTo(from)
         return
       }
 
@@ -233,12 +344,27 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
         }
 
         pc.ontrack = (event) => {
-          const remote = event.streams[0]
-          if (!remote) return
           // Oferta de quem não está marcado como ao vivo é transmissão recusada pelo
           // servidor (cadeado ou limite): não vale gastar banda com ela.
           if (!peersRef.current.get(from)?.live) return
-          setStreamFor(from, remote)
+          const entry = ensureRemote(from)
+          if (event.track.kind === 'audio') {
+            // O áudio é o da captura da tela: vai nos dois streams (tela e câmera) para
+            // o tile que estiver em uso nunca ficar mudo.
+            entry.screen.addTrack(event.track)
+            entry.camera.addTrack(event.track)
+          } else {
+            // O papel vem da ordem fixa da oferta (tela = m0, câmera = m1): o mid é a
+            // única marca que chega junto com a track.
+            const role = videoRoleForMid(event.transceiver?.mid)
+            const target = role === 'camera' ? entry.camera : entry.screen
+            target.addTrack(event.track)
+            event.track.addEventListener('ended', () => {
+              target.removeTrack(event.track)
+              commitRemote()
+            })
+          }
+          commitRemote()
           setStalled((prev) => (prev.includes(from) ? prev.filter((id) => id !== from) : prev))
         }
 
@@ -296,7 +422,7 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
         }
       }
     },
-    [closePc, flushCandidates, offerTo, send, setStreamFor],
+    [closePc, commitRemote, ensureRemote, flushCandidates, offerTo, send],
   )
 
   const unpublish = useCallback(() => {
@@ -307,34 +433,82 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
     }
 
     const stream = localStreamRef.current
+    const camera = localCameraStreamRef.current
     localStreamRef.current = null
+    localCameraStreamRef.current = null
+    publishedRef.current = { screen: null, camera: null, audio: null }
     stream?.getTracks().forEach((track) => track.stop())
-    infoLog('rtc', 'transmissão despublicada', { tracks: stream?.getTracks().map((track) => track.kind) ?? [] })
+    camera?.getTracks().forEach((track) => track.stop())
+    infoLog('rtc', 'transmissão despublicada', {
+      tracks: [...(stream?.getTracks() ?? []), ...(camera?.getTracks() ?? [])].map((track) => track.kind),
+    })
 
     setLocalStream(null)
+    setLocalCameraStream(null)
     send({ type: 'live', live: false })
   }, [closePc, send])
+
+  // A tela acabou (fonte fechada, "parar compartilhamento" do sistema): encerra só ela.
+  // Com a câmera no ar a transmissão continua; sem ela, a sala volta a "não estou
+  // transmitindo".
+  const endScreen = useCallback(() => {
+    publishedRef.current.screen = null
+    publishedRef.current.audio = null
+    const stream = localStreamRef.current
+    localStreamRef.current = null
+    stream?.getTracks().forEach((track) => track.stop())
+    setLocalStream(null)
+    applyTrack('screen', null)
+    applyTrack('audio', null)
+    infoLog('rtc', 'captura da tela encerrada', { camera: Boolean(publishedRef.current.camera) })
+    if (!publishedRef.current.camera) unpublishRef.current()
+  }, [applyTrack])
+
+  // Desliga só a câmera. Sem tela no ar, isso encerra a transmissão de verdade.
+  const stopCamera = useCallback(() => {
+    if (!publishedRef.current.camera) return
+    publishedRef.current.camera = null
+    const stream = localCameraStreamRef.current
+    localCameraStreamRef.current = null
+    stream?.getTracks().forEach((track) => track.stop())
+    setLocalCameraStream(null)
+    applyTrack('camera', null)
+    infoLog('rtc', 'câmera desligada', { screen: Boolean(publishedRef.current.screen) })
+    if (!publishedRef.current.screen) unpublishRef.current()
+  }, [applyTrack])
 
   useEffect(() => {
     unpublishRef.current = unpublish
   }, [unpublish])
 
+  useEffect(() => {
+    endScreenRef.current = endScreen
+  }, [endScreen])
+
+  useEffect(() => {
+    stopCameraRef.current = stopCamera
+  }, [stopCamera])
+
   const publish = useCallback(
     (stream: MediaStream) => {
+      const video = stream.getVideoTracks()[0] ?? null
+      const audio = stream.getAudioTracks()[0] ?? null
+      publishedRef.current.screen = video
+      publishedRef.current.audio = audio
       localStreamRef.current = stream
       setLocalStream(stream)
-      stream.getVideoTracks().forEach((track) => {
+      if (video) {
         // "motion" = jogo/vídeo em movimento; o encoder prefere fluidez a detalhe fino.
-        track.contentHint = 'motion'
-        track.addEventListener('ended', () => unpublishRef.current())
-      })
-      stream.getAudioTracks().forEach((track) => {
-        track.contentHint = 'music'
-      })
+        video.contentHint = 'motion'
+        // A tela sozinha encerra; com a câmera no ar, só a tela sai.
+        video.addEventListener('ended', () => endScreenRef.current())
+      }
+      if (audio) audio.contentHint = 'music'
       // O servidor confirma com um `live`; se recusar (cadeado ou teto de três), manda
       // um aviso e a captura é desfeita.
       infoLog('rtc', 'transmissão publicada', {
         tracks: stream.getTracks().map((track) => ({ kind: track.kind, label: track.label, state: track.readyState })),
+        camera: Boolean(publishedRef.current.camera),
         peers: peersRef.current.size,
       })
       send({ type: 'live', live: true })
@@ -343,45 +517,68 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
     [offerTo, send],
   )
 
+  // Publica a câmera (ou troca a que está no ar). O stream vem do getUserMedia: a
+  // track anterior só é parada depois que os senders apontam para a nova.
+  const startCamera = useCallback(
+    (stream: MediaStream) => {
+      const track = stream.getVideoTracks()[0]
+      if (!track) return
+      const previous = localCameraStreamRef.current
+      localCameraStreamRef.current = stream
+      setLocalCameraStream(stream)
+      publishedRef.current.camera = track
+      track.contentHint = 'motion'
+      track.addEventListener('ended', () => stopCameraRef.current())
+      previous?.getTracks().forEach((old) => {
+        if (old !== track) old.stop()
+      })
+      applyTrack('camera', track)
+      infoLog('rtc', 'câmera ligada', { label: track.label, settings: track.getSettings() })
+      // Câmera sozinha é uma transmissão: avisa a sala e chama quem já está nela.
+      if (!publishedRef.current.screen) {
+        send({ type: 'live', live: true })
+        for (const peerId of peersRef.current.keys()) void offerTo(peerId)
+      }
+    },
+    [applyTrack, offerTo, send],
+  )
+
   const replaceCapture = useCallback(
     (stream: MediaStream) => {
-      const previous = localStreamRef.current
-      if (!previous) {
+      // Sem nada no ar (tela ou câmera), isto é uma publicação nova.
+      if (!publishedRef.current.screen && !publishedRef.current.camera) {
         publish(stream)
         return
       }
 
-      const video = stream.getVideoTracks()[0]
-      const audio = stream.getAudioTracks()[0]
+      const previous = localStreamRef.current
+      const video = stream.getVideoTracks()[0] ?? null
+      const audio = stream.getAudioTracks()[0] ?? null
       if (video) {
         video.contentHint = 'motion'
-        video.addEventListener('ended', () => unpublishRef.current())
+        video.addEventListener('ended', () => endScreenRef.current())
       }
+      if (audio) audio.contentHint = 'music'
 
-      if (audio) {
-        audio.contentHint = 'music'
-      }
-
+      publishedRef.current.screen = video
+      if (audio) publishedRef.current.audio = audio
       localStreamRef.current = stream
       setLocalStream(stream)
 
       // Troca a track sem renegociar: os espectadores não veem o vídeo parar.
-      for (const [key, pc] of pcsRef.current) {
-        if (dirOf(key) !== 'out') continue
-        for (const sender of pc.getSenders()) {
-          if (sender.track?.kind === 'video' && video) void sender.replaceTrack(video).catch(() => {})
-          if (sender.track?.kind === 'audio' && audio) void sender.replaceTrack(audio).catch(() => {})
-        }
-      }
+      if (video) applyTrack('screen', video)
+      if (audio) applyTrack('audio', audio)
 
       // A recaptura de vídeo reaproveita a track de áudio que já está no ar: parar
       // tudo o que veio da captura anterior matava justamente esse som.
-      const kept = new Set(stream.getTracks())
-      previous.getTracks().forEach((track) => {
-        if (!kept.has(track)) track.stop()
-      })
+      if (previous) {
+        const kept = new Set(stream.getTracks())
+        previous.getTracks().forEach((track) => {
+          if (!kept.has(track)) track.stop()
+        })
+      }
     },
-    [publish],
+    [applyTrack, publish],
   )
 
   // Cadeado: só o criador alterna, e o servidor é quem garante isso.
@@ -419,11 +616,11 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
               // Todo mundo chegou com id novo e as conexões antigas ainda estariam
               // mandando vídeo em duplicidade: refaz a malha do zero.
               for (const key of [...pcsRef.current.keys()]) closePc(key)
-              setRemoteStreams(new Map())
+              clearAllRemote()
               setStalled([])
               retriesRef.current.clear()
 
-              if (!localStreamRef.current) {
+              if (!publishedRef.current.screen && !publishedRef.current.camera) {
                 // Quem assiste pede uma oferta nova a cada transmissor que continua
                 // no ar — sem isso a tela ficaria na espera até alguém reofertar.
                 for (const peer of others) {
@@ -436,7 +633,7 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
             // o servidor nos registrar na sala) e é descartado: a sala ficaria achando
             // que não estamos no ar e ninguém pediria o vídeo. Reanuncia a cada
             // entrada, não só na reconexão, e chama cada presente.
-            if (localStreamRef.current) {
+            if (publishedRef.current.screen || publishedRef.current.camera) {
               send({ type: 'live', live: true })
               for (const peer of others) void offerTo(peer.id)
             }
@@ -448,7 +645,7 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
             // não passa por aqui, então entrar numa sala cheia não vira rajada de sons.
             playJoin()
             upsertPeer(message.peer)
-            if (localStreamRef.current) {
+            if (publishedRef.current.screen || publishedRef.current.camera) {
               void offerTo(message.peer.id)
               retune()
             }
@@ -463,7 +660,7 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
             setPeers([...peersRef.current.values()])
             closePc(connKey('in', message.id))
             closePc(connKey('out', message.id))
-            setStreamFor(message.id, null)
+            clearRemote(message.id)
             setStalled((prev) => prev.filter((id) => id !== message.id))
             retune()
             break
@@ -476,7 +673,7 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
             upsertPeer({ ...peer, live: message.live })
             if (!message.live) {
               closePc(connKey('in', message.from))
-              setStreamFor(message.from, null)
+              clearRemote(message.from)
               setStalled((prev) => prev.filter((id) => id !== message.from))
             }
             break
@@ -520,14 +717,21 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
       for (const pc of pcsRef.current.values()) pc.close()
       pcsRef.current.clear()
       localStreamRef.current?.getTracks().forEach((track) => track.stop())
+      localCameraStreamRef.current?.getTracks().forEach((track) => track.stop())
       localStreamRef.current = null
+      localCameraStreamRef.current = null
+      publishedRef.current = { screen: null, camera: null, audio: null }
+      sendersRef.current.clear()
+      remoteRef.current.clear()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [room, name, isOwner])
 
-  // Amostra a cada segundo o que está saindo de verdade para cada espectador.
+  // Amostra a cada segundo o que está saindo de verdade para cada espectador, por
+  // papel: tela e câmera têm senders próprios e podem estar limitadas por motivos
+  // diferentes.
   useEffect(() => {
-    if (!localStream) {
+    if (!localStream && !localCameraStream) {
       setStats(EMPTY_STATS)
       return
     }
@@ -539,55 +743,80 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
       const rows: PeerStat[] = []
       let total = 0
       let sent = 0
+      let screenSent = 0
       let captureFps: number | null = null
 
       for (const [key, pc] of pcsRef.current) {
         if (dirOf(key) !== 'out' || pc.connectionState !== 'connected') continue
-        let report: RTCStatsReport
+        const senders = sendersRef.current.get(key)
+        if (!senders) continue
+        const peerId = peerOf(key)
+
+        // O relatório da conexão dá o caminho (RTT); o do sender, o que ele manda.
+        let rtt: number | null = null
         try {
-          report = await pc.getStats()
+          const report = await pc.getStats()
+          const byId = new Map<string, any>()
+          report.forEach((entry) => byId.set(entry.id, entry))
+          const transport = [...byId.values()].find((entry) => entry.type === 'transport')
+          const pair = transport?.selectedCandidatePairId ? byId.get(transport.selectedCandidatePairId) : null
+          rtt = typeof pair?.currentRoundTripTime === 'number' ? Math.round(pair.currentRoundTripTime * 1000) : null
         } catch {
-          continue
+          // sem RTT a linha ainda vale
         }
 
-        const byId = new Map<string, any>()
-        report.forEach((entry) => byId.set(entry.id, entry))
-        const video = [...byId.values()].find((entry) => entry.type === 'outbound-rtp' && entry.kind === 'video')
-        if (!video) continue
+        for (const role of ['screen', 'camera'] as const) {
+          const sender = senders[role]
+          if (!sender?.track) continue
+          let entries: any[]
+          try {
+            const report = await sender.getStats()
+            entries = []
+            report.forEach((entry: any) => entries.push(entry))
+          } catch {
+            continue
+          }
 
-        // Frames que CHEGAM da captura (a track local), antes do encoder. Sem isso, o
-        // relatório só mostra o que saiu: um fps baixo não diz se a captura parou de
-        // entregar ou se o encoder é que não está dando conta.
-        const source = [...byId.values()].find((entry) => entry.type === 'media-source' && entry.kind === 'video')
-        if (source && typeof source.framesPerSecond === 'number') captureFps = Math.round(source.framesPerSecond)
+          const video = entries.find((entry) => entry.type === 'outbound-rtp' && entry.kind === 'video')
+          if (!video) continue
 
-        const peerId = peerOf(key)
-        const bytes = Number(video.bytesSent ?? 0)
-        const at = Number(video.timestamp ?? performance.now())
-        const last = previous.get(peerId)
-        const kbps = last && at > last.at ? Math.max(0, ((bytes - last.bytes) * 8) / (at - last.at)) : 0
-        previous.set(peerId, { bytes, at })
-        total += kbps
-        sent += Number(video.framesEncoded ?? video.framesSent ?? 0)
+          // Frames que CHEGAM da captura daquele papel, antes do encoder. Sem isso, o
+          // relatório só mostra o que saiu: um fps baixo não diz se a captura parou de
+          // entregar ou se o encoder é que não está dando conta.
+          const source = entries.find((entry) => entry.type === 'media-source' && entry.kind === 'video')
+          if (role === 'screen' && source && typeof source.framesPerSecond === 'number') {
+            captureFps = Math.round(source.framesPerSecond)
+          }
 
-        const transport = [...byId.values()].find((entry) => entry.type === 'transport')
-        const pair = transport?.selectedCandidatePairId ? byId.get(transport.selectedCandidatePairId) : null
+          const bytes = Number(video.bytesSent ?? 0)
+          const at = Number(video.timestamp ?? performance.now())
+          // O sender é a referência: duas tracks do mesmo peer não compartilham contador.
+          const statKey = `${key}:${role}`
+          const last = previous.get(statKey)
+          const kbps = last && at > last.at ? Math.max(0, ((bytes - last.bytes) * 8) / (at - last.at)) : 0
+          previous.set(statKey, { bytes, at })
+          total += kbps
+          const frames = Number(video.framesEncoded ?? video.framesSent ?? 0)
+          sent += frames
+          if (role === 'screen') screenSent += frames
 
-        rows.push({
-          id: peerId,
-          kbps: Math.round(kbps),
-          fps: Math.round(Number(video.framesPerSecond ?? 0)),
-          width: Number(video.frameWidth ?? 0),
-          height: Number(video.frameHeight ?? 0),
-          rtt: typeof pair?.currentRoundTripTime === 'number' ? Math.round(pair.currentRoundTripTime * 1000) : null,
-          // O campo do Chrome é `qualityLimitationReason` ("cpu", "bandwidth", "other").
-          // Com o nome errado o relatório saía sempre com "limite" vazio, justo o dado
-          // que diz se o problema é a máquina ou a rede.
-          limiter: String(video.qualityLimitationReason ?? ''),
-          encoderImplementation: String(video.encoderImplementation ?? ''),
-          powerEfficientEncoder:
-            typeof video.powerEfficientEncoder === 'boolean' ? video.powerEfficientEncoder : null,
-        })
+          rows.push({
+            id: peerId,
+            role,
+            kbps: Math.round(kbps),
+            fps: Math.round(Number(video.framesPerSecond ?? 0)),
+            width: Number(video.frameWidth ?? 0),
+            height: Number(video.frameHeight ?? 0),
+            rtt,
+            // O campo do Chrome é `qualityLimitationReason` ("cpu", "bandwidth", "other").
+            // Com o nome errado o relatório saía sempre com "limite" vazio, justo o dado
+            // que diz se o problema é a máquina ou a rede.
+            limiter: String(video.qualityLimitationReason ?? ''),
+            encoderImplementation: String(video.encoderImplementation ?? ''),
+            powerEfficientEncoder:
+              typeof video.powerEfficientEncoder === 'boolean' ? video.powerEfficientEncoder : null,
+          })
+        }
       }
 
       if (stopped) return
@@ -610,16 +839,24 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
         if (row.limiter) recordMetric('rtc.limiter.' + row.limiter, 1)
       }
 
-      const settings = localStreamRef.current?.getVideoTracks()[0]?.getSettings()
+      const screenSettings = publishedRef.current.screen?.getSettings()
+      const cameraSettings = publishedRef.current.camera?.getSettings()
+      const describe = (settings?: MediaTrackSettings) =>
+        settings?.width && settings?.height
+          ? { width: settings.width, height: settings.height, fps: Math.round(settings.frameRate ?? 0) }
+          : null
+
       setStats({
         outKbps: Math.round(total),
-        capture:
-          settings?.width && settings?.height
-            ? { width: settings.width, height: settings.height, fps: Math.round(settings.frameRate ?? 0) }
-            : null,
+        capture: describe(screenSettings),
+        camera: describe(cameraSettings),
         peers: rows,
         sentFrames: sent,
-        connectedPeers: rows.length,
+        // Só a tela conta para o aviso de congelamento: o PiP pode seguir andando sem
+        // esconder uma tela parada.
+        screenFrames: screenSent,
+        // As linhas são por papel: o que conta como espectador é o número de peers.
+        connectedPeers: new Set(rows.map((row) => row.id)).size,
       })
     }
 
@@ -629,7 +866,7 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
       stopped = true
       window.clearInterval(timer)
     }
-  }, [localStream])
+  }, [localStream, localCameraStream])
 
   // Do lado de quem assiste o que importa é o que chega: bytes, fps, jitter, perda de
   // pacotes e o caminho da conexão. A mesma amostra resolve o congelamento — a track
@@ -649,8 +886,6 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
       {
         bytes: number
         at: number
-        audioBytes: number
-        audioAt: number
         dropped: number
         freezes: number
         changedAt: number
@@ -659,10 +894,12 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
         lossy: boolean
       }
     >()
+    const audioPrevious = new Map<string, { bytes: number; at: number }>()
 
     const sample = async () => {
       const rows: ViewerStat[] = []
-      const next = new Map<string, boolean>()
+      // peer → papel → parado. Um peer só some do palco se TODOS os vídeos pararem.
+      const states = new Map<string, Map<VideoRole, boolean>>()
 
       for (const [key, pc] of pcsRef.current) {
         if (dirOf(key) !== 'in' || pc.connectionState !== 'connected') continue
@@ -678,46 +915,18 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
         }
 
         const byId = new Map<string, any>(entries.map((entry) => [entry.id, entry]))
-        const video = entries.find((entry) => entry.type === 'inbound-rtp' && entry.kind === 'video')
+        const videos = entries.filter((entry) => entry.type === 'inbound-rtp' && entry.kind === 'video')
         const audio = entries.find((entry) => entry.type === 'inbound-rtp' && entry.kind === 'audio')
-        const bytes = Number(video?.bytesReceived ?? 0)
-        // timestamp do RTCStats vem em milissegundos: bits/ms é kbit/s.
-        const at = Number(video?.timestamp ?? performance.now())
+
+        // O áudio é uma track só por transmissor: mede uma vez e vai na primeira linha.
         const audioBytes = Number(audio?.bytesReceived ?? 0)
-        const dropped = Number(video?.framesDropped ?? 0)
-        const freezes = Number(video?.freezeCount ?? 0)
-
-        const prev = previous.get(peerId) ?? {
-          bytes,
-          at,
-          audioBytes,
-          audioAt: at,
-          dropped,
-          freezes,
-          changedAt: performance.now(),
-          started: bytes > 0,
-          logged: false,
-          lossy: false,
-        }
-
-        const kbps = at > prev.at ? Math.max(0, ((bytes - prev.bytes) * 8) / (at - prev.at)) : 0
-        const audioKbps = at > prev.audioAt ? Math.max(0, ((audioBytes - prev.audioBytes) * 8) / (at - prev.audioAt)) : 0
-
-        // Antes do primeiro frame chegar não há o que comparar: o vídeo ainda está
-        // conectando, não parado.
-        if (bytes > prev.bytes) {
-          prev.changedAt = performance.now()
-          prev.started = true
-          next.set(peerId, false)
-        } else if (prev.started) {
-          next.set(peerId, performance.now() - prev.changedAt > 4000)
-        }
-
-        const lost = Number(video?.packetsLost ?? 0)
-        const received = Number(video?.packetsReceived ?? 0)
-        const totalPackets = lost + received
-        const lossPct = totalPackets > 0 ? Math.round((lost / totalPackets) * 1000) / 10 : 0
-        const droppedFrames = Math.max(0, dropped - prev.dropped)
+        const audioAt = Number(audio?.timestamp ?? performance.now())
+        const lastAudio = audioPrevious.get(peerId)
+        const audioKbps =
+          lastAudio && audioAt > lastAudio.at
+            ? Math.max(0, ((audioBytes - lastAudio.bytes) * 8) / (audioAt - lastAudio.at))
+            : 0
+        audioPrevious.set(peerId, { bytes: audioBytes, at: audioAt })
 
         const transport = entries.find((entry) => entry.type === 'transport')
         const pair = transport?.selectedCandidatePairId ? byId.get(transport.selectedCandidatePairId) : null
@@ -726,45 +935,111 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
         const route =
           local?.candidateType && remote?.candidateType ? `${local.candidateType}→${remote.candidateType}` : ''
 
-        const row: ViewerStat = {
-          id: peerId,
-          kbps: Math.round(kbps),
-          fps: Math.round(Number(video?.framesPerSecond ?? 0)),
-          width: Number(video?.frameWidth ?? 0),
-          height: Number(video?.frameHeight ?? 0),
-          jitterMs: Math.round(Number(video?.jitter ?? 0) * 1000),
-          lossPct,
-          rtt: typeof pair?.currentRoundTripTime === 'number' ? Math.round(pair.currentRoundTripTime * 1000) : null,
-          audioKbps: Math.round(audioKbps),
-          audioJitterMs: Math.round(Number(audio?.jitter ?? 0) * 1000),
-          droppedFrames,
-          freezes,
-          route,
-        }
+        let first = true
+        for (const video of videos) {
+          // Tela e câmera chegam em tracks diferentes: cada uma tem a sua linha, senão
+          // uma câmera parada escondia uma tela saudável (e o contrário também).
+          const role = videoRoleForMid(video.mid)
+          const statKey = `${peerId}:${role}`
+          const bytes = Number(video.bytesReceived ?? 0)
+          // timestamp do RTCStats vem em milissegundos: bits/ms é kbit/s.
+          const at = Number(video.timestamp ?? performance.now())
+          const dropped = Number(video.framesDropped ?? 0)
+          const freezes = Number(video.freezeCount ?? 0)
 
-        // Uma linha por transmissor: "a tela do Fulano travou" passa a vir com números.
-        if (!prev.logged && bytes > 0) {
-          prev.logged = true
-          infoLog('viewer', 'recebendo vídeo', { peer: peerId, size: `${row.width}×${row.height}`, route })
-        }
-        // Perda alta é avisada na entrada do estado, não a cada segundo — o histórico tem
-        // 400 eventos e uma rede ruim encheria tudo sozinha.
-        if (lossPct >= 5 && !prev.lossy) {
-          prev.lossy = true
-          warnLog('viewer', 'perda de pacotes na chegada', { peer: peerId, lossPct, rtt: row.rtt, route })
-        } else if (lossPct < 1) {
-          prev.lossy = false
-        }
-        if (droppedFrames > 0) incrementMetric('viewer.framesDropped', droppedFrames)
-        if (freezes > prev.freezes) incrementMetric('viewer.freezes', freezes - prev.freezes)
+          const prev = previous.get(statKey) ?? {
+            bytes,
+            at,
+            dropped,
+            freezes,
+            changedAt: performance.now(),
+            started: bytes > 0,
+            logged: false,
+            lossy: false,
+          }
 
-        previous.set(peerId, { ...prev, bytes, at, audioBytes, audioAt: at, dropped, freezes })
-        rows.push(row)
+          const kbps = at > prev.at ? Math.max(0, ((bytes - prev.bytes) * 8) / (at - prev.at)) : 0
+
+          // Antes do primeiro frame chegar não há o que comparar: o vídeo ainda está
+          // conectando, não parado.
+          let stoppedNow = false
+          if (bytes > prev.bytes) {
+            prev.changedAt = performance.now()
+            prev.started = true
+          } else if (prev.started) {
+            stoppedNow = performance.now() - prev.changedAt > 4000
+          }
+          if (prev.started) {
+            let roles = states.get(peerId)
+            if (!roles) states.set(peerId, (roles = new Map()))
+            roles.set(role, stoppedNow)
+          }
+
+          const lost = Number(video.packetsLost ?? 0)
+          const received = Number(video.packetsReceived ?? 0)
+          const totalPackets = lost + received
+          const lossPct = totalPackets > 0 ? Math.round((lost / totalPackets) * 1000) / 10 : 0
+          const droppedFrames = Math.max(0, dropped - prev.dropped)
+
+          const row: ViewerStat = {
+            id: peerId,
+            role,
+            kbps: Math.round(kbps),
+            fps: Math.round(Number(video.framesPerSecond ?? 0)),
+            width: Number(video.frameWidth ?? 0),
+            height: Number(video.frameHeight ?? 0),
+            jitterMs: Math.round(Number(video.jitter ?? 0) * 1000),
+            lossPct,
+            rtt: typeof pair?.currentRoundTripTime === 'number' ? Math.round(pair.currentRoundTripTime * 1000) : null,
+            audioKbps: first ? Math.round(audioKbps) : 0,
+            audioJitterMs: first ? Math.round(Number(audio?.jitter ?? 0) * 1000) : 0,
+            droppedFrames,
+            freezes,
+            route,
+          }
+          first = false
+
+          // Uma linha por papel: "a tela do Fulano travou" passa a vir com números.
+          if (!prev.logged && bytes > 0) {
+            prev.logged = true
+            infoLog('viewer', 'recebendo vídeo', {
+              peer: peerId,
+              papel: role,
+              size: `${row.width}×${row.height}`,
+              route,
+            })
+          }
+          // Perda alta é avisada na entrada do estado, não a cada segundo — o histórico
+          // tem 400 eventos e uma rede ruim encheria tudo sozinha.
+          if (lossPct >= 5 && !prev.lossy) {
+            prev.lossy = true
+            warnLog('viewer', 'perda de pacotes na chegada', {
+              peer: peerId,
+              papel: role,
+              lossPct,
+              rtt: row.rtt,
+              route,
+            })
+          } else if (lossPct < 1) {
+            prev.lossy = false
+          }
+          if (droppedFrames > 0) incrementMetric('viewer.framesDropped', droppedFrames)
+          if (freezes > prev.freezes) incrementMetric('viewer.freezes', freezes - prev.freezes)
+
+          previous.set(statKey, { ...prev, bytes, at, dropped, freezes })
+          rows.push(row)
+        }
       }
 
       if (cancelled) return
 
-      const list = [...next.entries()].filter(([, on]) => on).map(([id]) => id)
+      // Um peer só é dado como parado quando TODOS os vídeos dele pararam: com a
+      // câmera congelada e a tela andando, o tile continua no palco.
+      const list: string[] = []
+      for (const [id, roles] of states) {
+        const values = [...roles.values()]
+        if (values.length && values.every(Boolean)) list.push(id)
+      }
       for (const id of list) if (!stalledNow.includes(id)) warnLog('viewer', 'imagem parou de chegar', { peer: id })
       for (const id of stalledNow) if (!list.includes(id)) infoLog('viewer', 'imagem voltou', { peer: id })
       stalledNow = list
@@ -792,7 +1067,7 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
     }
   }, [remoteStreams.size])
 
-  const live = localStream !== null || peers.some((peer) => peer.live)
+  const live = localStream !== null || localCameraStream !== null || peers.some((peer) => peer.live)
 
   return {
     state,
@@ -806,11 +1081,15 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
     stalled,
     remoteStreams,
     localStream,
+    localCameraStream,
+    cameraOn: localCameraStream !== null,
     stats,
     viewerStats,
     publish,
     unpublish,
     replaceCapture,
+    startCamera,
+    stopCamera,
     setLocked: setLockedRoom,
   }
 }
