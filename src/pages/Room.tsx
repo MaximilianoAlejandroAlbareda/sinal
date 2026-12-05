@@ -567,14 +567,14 @@ function RoomView({
     peerMics.set(peer.id, { stream: remote.mic, client: peer.client ?? peer.name })
   }
 
-  // Lista do dock: você e todo mundo na sala, com o selo de quem transmite.
+  // Lista do dock: você e todo mundo na sala. O nome é a única etiqueta — o que
+  // cada um está fazendo já aparece no palco, então texto aqui só repetia.
   const members = [
     {
       key: 'self',
       name,
       tileId: localStream || localCameraStream ? 'self' : null,
       live: sharing || audio.micOn,
-      owner: youAreOwner,
       self: true,
       micClient: 'self',
       // O ganho do próprio mic vale mesmo desligado: é uma preferência salva e passa a
@@ -583,14 +583,13 @@ function RoomView({
     },
     ...peers.map((peer) => {
       // Quem só está no microfone está ao vivo sem tile no palco: o cartão do dock
-      // continua dizendo que a pessoa está no ar.
-      const hasVideo = tiles.some((tile) => tile.id === peer.id)
+      // continua marcando a pessoa como no ar.
+      const tile = tiles.find((entry) => entry.id === peer.id)
       return {
         key: peer.id,
         name: peer.name,
-        tileId: peer.live && hasVideo ? peer.id : null,
+        tileId: tile ? peer.id : null,
         live: peer.live,
-        owner: peer.id === ownerId,
         self: false,
         micClient: peer.client ?? peer.name,
         micAvailable: peerMics.has(peer.id),
@@ -1361,22 +1360,6 @@ function RoomView({
                   </span>
                   <span className="dock-text">
                     <span className="dock-name">{member.name}</span>
-                    {/* Como no mockup: o criador leva o selo violeta; quem transmite, a
-                        bolinha verde com "transmitindo"; os demais ficam "espectador". */}
-                    {member.owner ? (
-                      <span className="dock-badge">
-                        <svg viewBox="0 0 10 10" width="8" height="8" aria-hidden="true">
-                          <circle cx="5" cy="5" r="3.5" fill="none" stroke="currentColor" strokeWidth="1.2" />
-                          <circle cx="5" cy="5" r="1" fill="currentColor" />
-                        </svg>
-                        Criador
-                      </span>
-                    ) : (
-                      <span className={`dock-status${member.live ? ' live' : ''}`}>
-                        {member.live && <span className="dock-dot" aria-hidden="true" />}
-                        {member.live ? (member.tileId ? 'transmitindo' : 'no microfone') : 'espectador'}
-                      </span>
-                    )}
                   </span>
                 </button>
 

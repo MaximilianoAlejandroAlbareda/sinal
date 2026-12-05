@@ -427,6 +427,35 @@ input:focus {
   font-weight: 600;
 }
 
+/* Conta na tela inicial: entra com o Google sem sair do cartão de criar/entrar.
+   O bloco fica depois do código da sala, separado por uma linha, para não sugerir
+   que a conta é necessária — sem ela, criar e entrar continuam iguais. */
+.account {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+.account-text {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.account-text strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.account .button {
+  flex: none;
+}
+
 .gate {
   position: relative;
   width: min(420px, 92vw);
@@ -1066,47 +1095,6 @@ input:focus {
   font-size: 13px;
   font-weight: 500;
   letter-spacing: -0.01em;
-}
-
-/* Selo do criador no lugar da linha de status: pílula violeta com um alvo pequeno. */
-.dock-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  align-self: flex-start;
-  height: 16px;
-  padding: 0 7px 0 5px;
-  border-radius: 999px;
-  background: rgba(139, 92, 246, 0.2);
-  color: #d9cbff;
-  font-size: 8.5px;
-  font-weight: 700;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-}
-
-.dock-badge svg {
-  flex: none;
-}
-
-.dock-status {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 11px;
-  color: #77777f;
-}
-
-.dock-status.live {
-  color: var(--green);
-}
-
-.dock-dot {
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: var(--green);
-  box-shadow: 0 0 7px rgba(74, 222, 128, 0.7);
 }
 
 .dock-actions {

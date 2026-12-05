@@ -31,6 +31,12 @@ export const RELEASES: Release[] = [
     date: '2026-12-05',
     groups: [
       {
+        kind: 'melhoria',
+        items: [
+          'O dock ficou só com o nome de cada pessoa: saíram as etiquetas "Criador", "espectador" e as de transmissão. Quem está no ar continua destacado, e tela, câmera e microfone aparecem no palco sem texto repetindo o que já está à vista.',
+        ],
+      },
+      {
         kind: 'correcao',
         items: [
           'Compartilhar a tela depois de ligar a câmera deixava quem assiste sem imagem: a tela entrava na transmissão, mas a sala continuava achando que só havia câmera e descartava o vídeo. A tela agora aparece no palco também nessa ordem.',
