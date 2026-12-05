@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import WebSocket from 'ws'
 import { startServer } from '../server/signaling.js'
+import { createMemoryStore } from '../server/store-memory.js'
 import { rolesFromLive } from '../src/lib/signaling'
 
 // Sobe o servidor de verdade numa porta efêmera: o que se testa aqui é o contrato
@@ -8,8 +9,8 @@ import { rolesFromLive } from '../src/lib/signaling'
 let server: { close: () => Promise<void> }
 let port = 0
 
-function connect() {
-  const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`)
+function connect(path = '/ws') {
+  const ws = new WebSocket(`ws://127.0.0.1:${port}${path}`)
   const queue: any[] = []
   const waiters: ((message: any) => void)[] = []
 
@@ -49,7 +50,17 @@ beforeAll(async () => {
   for (let attempt = 0; attempt < 10; attempt += 1) {
     port = 19000 + Math.floor(Math.random() * 800)
     try {
-      server = await startServer({ port, host: '127.0.0.1' })
+      server = await startServer({
+        port,
+        host: '127.0.0.1',
+        // Conta em memória e verificador de mentira: o teste não fala com o
+        // Google nem com Postgres, e o que se testa é o contrato do canal.
+        store: createMemoryStore(),
+        verifyIdToken: async (token: string) => {
+          if (token !== 'token-bom') throw new Error('token inválido no teste')
+          return { sub: 'google-teste', email: 'ana@exemplo.com', name: 'Ana' }
+        },
+      })
       return
     } catch (error: any) {
       if (error?.code !== 'EADDRINUSE') throw error
@@ -267,5 +278,67 @@ describe('rolesFromLive', () => {
 
   it('fora do ar não tem vídeo nem tela', () => {
     expect(rolesFromLive({ live: false })).toStrictEqual({ video: false, screen: false })
+  })
+})
+
+describe('canal da conta', () => {
+  it('entra com o ID token, devolve a sessão e reconecta com ela', async () => {
+    const a = connect('/presence')
+    await a.opened
+    a.send({ type: 'auth', idToken: 'token-bom' })
+    const answer = await a.next()
+    expect(answer.type).toBe('auth')
+    expect(answer.user).toMatchObject({ name: 'Ana' })
+    expect(answer.user.code).toHaveLength(8)
+    expect(typeof answer.session).toBe('string')
+
+    // A sessão guardada volta sozinha na reconexão, sem um login novo.
+    const b = connect('/presence')
+    await b.opened
+    b.send({ type: 'auth', session: answer.session })
+    const again = await b.next()
+    expect(again).toMatchObject({ type: 'auth', user: { id: answer.user.id } })
+    expect(again.session).toBeUndefined()
+
+    a.close()
+    b.close()
+  })
+
+  it('recusa token inválido, sessão desconhecida e sessão encerrada', async () => {
+    const a = connect('/presence')
+    await a.opened
+    a.send({ type: 'auth', idToken: 'invalido' })
+    expect(await a.next()).toMatchObject({ type: 'auth-denied' })
+
+    a.send({ type: 'auth', session: 'nao-existe' })
+    expect(await a.next()).toMatchObject({ type: 'auth-denied' })
+
+    a.send({ type: 'auth', idToken: 'token-bom' })
+    const ok = await a.next()
+    a.send({ type: 'logout', session: ok.session })
+    a.close()
+
+    // A sessão encerrada não serve mais: o app cai no login de novo.
+    const b = connect('/presence')
+    await b.opened
+    b.send({ type: 'auth', session: ok.session })
+    expect(await b.next()).toMatchObject({ type: 'auth-denied' })
+    b.close()
+  })
+
+  it('a sala continua sem conta: join, live e chat sem auth', async () => {
+    // Garantia explícita: a conta vive no outro canal e o /ws nunca pediu login.
+    const a = connect()
+    await a.opened
+    a.send({ type: 'join', room: 'CONT', name: 'Sem conta', create: true, clientId: 'n1', replace: true })
+    expect((await a.next()).type).toBe('joined')
+
+    a.send({ type: 'live', live: true, video: true })
+    expect((await a.next()).type).toBe('live')
+
+    a.send({ type: 'chat', text: 'oi' })
+    expect((await a.next()).type).toBe('chat')
+
+    a.close()
   })
 })
