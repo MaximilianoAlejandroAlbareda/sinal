@@ -796,6 +796,11 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
 
       const previous = localStreamRef.current
       const video = stream.getVideoTracks()[0] ?? null
+      // A tela pode entrar numa transmissão que já estava no ar (câmera ligada antes
+      // de compartilhar): o último `live` dizia `screen: false`, e quem assiste
+      // descarta a m-line da tela por causa disso. Só o aviso abaixo faz o tile
+      // aparecer — a track em si já vai pelo replaceTrack, sem renegociar.
+      const hadScreen = Boolean(publishedRef.current.screen)
       if (video) {
         video.contentHint = 'motion'
         video.addEventListener('ended', () => endScreenRef.current())
@@ -807,7 +812,10 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
 
       // Troca a track sem renegociar: os espectadores não veem o vídeo parar. O áudio
       // não entra aqui: é a mesma mistura da sala, que só muda de fonte por dentro.
-      if (video) applyTrack('screen', video)
+      if (video) {
+        applyTrack('screen', video)
+        if (!hadScreen) announceLive()
+      }
 
       // A recaptura de vídeo reaproveita a mistura que já está no ar: parar tudo o que
       // veio da captura anterior matava o som (e o microfone) junto.
@@ -819,7 +827,7 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
         })
       }
     },
-    [applyTrack, publish],
+    [announceLive, applyTrack, publish],
   )
 
   // Cadeado: só o criador alterna, e o servidor é quem garante isso.

@@ -29,7 +29,14 @@ export const RELEASES: Release[] = [
   {
     version: 'Não lançado',
     date: '2026-12-05',
-    groups: [],
+    groups: [
+      {
+        kind: 'correcao',
+        items: [
+          'Compartilhar a tela depois de ligar a câmera deixava quem assiste sem imagem: a tela entrava na transmissão, mas a sala continuava achando que só havia câmera e descartava o vídeo. A tela agora aparece no palco também nessa ordem.',
+        ],
+      },
+    ],
   },
   {
     version: '0.7.0',
