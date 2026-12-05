@@ -7,6 +7,11 @@ import type { AudioProcess } from '../env'
 // Sem isso, quando a janela capturada muda de formato (ex.: vídeo em tela cheia) o
 // Chromium recorta a imagem para caber no enquadramento antigo — some a parte de baixo.
 export const CAPTURE_VIDEO = {
+  // Limitar a resolução capturada evita sobrecarregar o encoder (e a banda) quando
+  // a fonte é 4K: o Chromium ainda entrega frames estáveis em 1080p e o tuning
+  // (scaleResolutionDownBy) não precisa compensar sozinho.
+  width: { ideal: 1920, max: 1920 },
+  height: { ideal: 1080, max: 1080 },
   frameRate: { ideal: 60, max: 60 },
   resizeMode: 'none',
 } as unknown as MediaTrackConstraints
