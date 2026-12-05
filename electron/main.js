@@ -2,7 +2,7 @@
 
 const { execFileSync } = require('node:child_process')
 const { VelopackApp, UpdateManager, HttpSource } = require('velopack')
-const { app, BrowserWindow, Menu, Tray, dialog, desktopCapturer, ipcMain, nativeImage, session } = require('electron')
+const { app, BrowserWindow, Menu, Tray, dialog, desktopCapturer, ipcMain, nativeImage, safeStorage, session } = require('electron')
 
 // Esquema do link do app (sinal://sala/ABCD). É o que o Windows entrega na linha de
 // comando quando alguém clica no convite com o Sinal instalado.
@@ -74,6 +74,7 @@ app.setAppUserModelId('com.sinal.desktop')
 // Ícone da marca (as mesmas barras de sinal do app), usado pela janela e pelo
 // empacotador. Gerado por scripts/make-icon.mjs.
 const { startServer } = require('../server/signaling')
+const { signIn: googleSignIn } = require('./google-auth')
 const { linkFromArgv, roomCodeFromLink } = require('./deep-link')
 const { resolveSourceAudio, warmWindowMap } = require('./window-pids')
 
@@ -95,6 +96,47 @@ let quitting = false
 // Sala pedida por um link que chegou antes de o renderer poder receber (abertura pelo
 // link, com a página ainda carregando). Fica guardada até o React pedir em app:take-room.
 let pendingRoomCode = linkFromArgv(process.argv)
+
+// Sessão da conta no disco (userData), criptografada pelo DPAPI via safeStorage:
+// o token dá acesso à conta e não pode ficar em texto no perfil do Windows. Sem o
+// DPAPI (raro) o arquivo fica em base64, com um prefixo que sabe lê-lo de volta.
+const SESSION_FILE = 'session.json'
+const sessionPath = () => path.join(app.getPath('userData'), SESSION_FILE)
+
+function readSession() {
+  try {
+    const raw = fs.readFileSync(sessionPath(), 'utf8')
+    if (raw.startsWith('dpapi:')) return JSON.parse(safeStorage.decryptString(Buffer.from(raw.slice(6), 'base64')))
+    if (raw.startsWith('plain:')) return JSON.parse(Buffer.from(raw.slice(6), 'base64').toString('utf8'))
+    return null
+  } catch {
+    return null
+  }
+}
+
+function saveSession(token, user) {
+  if (typeof token !== 'string' || !token || !user || typeof user !== 'object') return false
+  try {
+    const json = JSON.stringify({ token, user })
+    const raw = safeStorage.isEncryptionAvailable()
+      ? `dpapi:${safeStorage.encryptString(json).toString('base64')}`
+      : `plain:${Buffer.from(json, 'utf8').toString('base64')}`
+    fs.writeFileSync(sessionPath(), raw)
+    return true
+  } catch (err) {
+    console.error('Falha ao guardar a sessão:', err.message)
+    return false
+  }
+}
+
+function clearSession() {
+  try {
+    fs.rmSync(sessionPath(), { force: true })
+    return true
+  } catch {
+    return false
+  }
+}
 
 /** IPv4 desta máquina na rede local, usado no link que os convidados abrem. */
 function lanAddresses() {
@@ -535,6 +577,20 @@ app.whenReady().then(async () => {
     pendingRoomCode = null
     return code
   })
+
+  // Conta Google: o login abre o navegador no processo principal (o renderer não
+  // pode abrir janela nem receber o retorno do loopback), e o renderer manda o ID
+  // token para o servidor da conta.
+  ipcMain.handle('auth:google', async () => {
+    try {
+      return { ok: true, idToken: (await googleSignIn()).idToken }
+    } catch (err) {
+      return { ok: false, error: err && err.message ? err.message : String(err) }
+    }
+  })
+  ipcMain.handle('auth:read', () => readSession())
+  ipcMain.handle('auth:save', (_event, token, user) => saveSession(token, user))
+  ipcMain.handle('auth:clear', () => clearSession())
 
   // Janela sem moldura: os controles da topbar fazem o que a barra do Windows faria.
   const windowOf = (event) => BrowserWindow.fromWebContents(event.sender)

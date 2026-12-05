@@ -1,0 +1,160 @@
+'use strict'
+
+const { newSessionToken, sessionExpiry, sessionHash } = require('./auth')
+const { toPublicUser } = require('./store')
+
+/**
+ * Quem está online, por conta (não por conexão): a pessoa pode ter o app aberto
+ * em mais de uma janela, e presença é "a pessoa está por aqui", não "uma aba".
+ * O canal /presence é separado do canal da sala — cair da conta não derruba a
+ * transmissão, e cair da sala não apaga quem está online para os amigos.
+ */
+class Presence {
+  constructor() {
+    /** @type {Map<string, Set<any>>} */
+    this.byUser = new Map()
+  }
+
+  add(userId, ws) {
+    const key = String(userId)
+    let sockets = this.byUser.get(key)
+    if (!sockets) {
+      sockets = new Set()
+      this.byUser.set(key, sockets)
+    }
+    sockets.add(ws)
+  }
+
+  remove(userId, ws) {
+    if (!userId) return
+    const key = String(userId)
+    const sockets = this.byUser.get(key)
+    if (!sockets) return
+    sockets.delete(ws)
+    if (sockets.size === 0) this.byUser.delete(key)
+  }
+
+  isOnline(userId) {
+    return (this.byUser.get(String(userId))?.size ?? 0) > 0
+  }
+
+  /** Os ids de `userIds` que estão online agora; é o que a lista de amigos usa. */
+  onlineAmong(userIds) {
+    const online = []
+    for (const id of userIds) if (this.isOnline(id)) online.push(String(id))
+    return online
+  }
+}
+
+function send(ws, payload) {
+  if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(payload))
+}
+
+function deny(ws, message) {
+  send(ws, { type: 'auth-denied', message })
+}
+
+function authenticate(ws, user, token, presence) {
+  if (ws.userId && ws.userId !== String(user.id)) presence.remove(ws.userId, ws)
+  ws.userId = String(user.id)
+  presence.add(ws.userId, ws)
+  send(ws, token ? { type: 'auth', user: toPublicUser(user), session: token } : { type: 'auth', user: toPublicUser(user) })
+}
+
+/**
+ * Mensagens do canal /presence: `ping`, `auth` ({idToken} no login, {session} na
+ * reconexão) e `logout`.
+ * @param {any} ws
+ * @param {{type?: string, idToken?: string, session?: string}} msg
+ * @param {{store: any, verifyIdToken: ((token: string) => Promise<any>) | null, presence: Presence}} context
+ */
+async function handlePresenceMessage(ws, msg, context) {
+  if (!msg || typeof msg.type !== 'string') return
+
+  if (msg.type === 'ping') {
+    ws.isAlive = true
+    send(ws, { type: 'pong' })
+    return
+  }
+
+  const { store, verifyIdToken, presence } = context
+
+  if (msg.type === 'logout') {
+    const token = typeof msg.session === 'string' ? msg.session : ''
+    if (token && store) {
+      try {
+        await store.deleteSession(sessionHash(token))
+      } catch (err) {
+        console.error('Falha ao encerrar a sessão:', err.message)
+      }
+    }
+    if (ws.userId) presence.remove(ws.userId, ws)
+    ws.userId = null
+    return
+  }
+
+  if (msg.type !== 'auth') return
+  if (!store) {
+    deny(ws, 'Conta não está configurada neste servidor.')
+    return
+  }
+
+  // A sessão própria vem primeiro: é a reconexão de quem já entrou.
+  if (typeof msg.session === 'string' && msg.session) {
+    try {
+      const user = await store.sessionUser(sessionHash(msg.session))
+      if (!user) {
+        deny(ws, 'Sessão expirada. Entre de novo.')
+        return
+      }
+      authenticate(ws, user, null, presence)
+      return
+    } catch (err) {
+      console.error('Falha ao ler a sessão:', err.message)
+      deny(ws, 'Não foi possível confirmar sua sessão.')
+      return
+    }
+  }
+
+  if (typeof msg.idToken !== 'string' || !msg.idToken) {
+    deny(ws, 'Pedido de login incompleto.')
+    return
+  }
+  if (!verifyIdToken) {
+    deny(ws, 'Entrar com o Google não está configurado neste servidor.')
+    return
+  }
+
+  let identity
+  try {
+    identity = await verifyIdToken(msg.idToken)
+  } catch (err) {
+    console.warn('ID token recusado:', err.message)
+    deny(ws, 'Não foi possível confirmar sua conta do Google.')
+    return
+  }
+
+  let user
+  try {
+    user = await store.upsertUser(identity)
+  } catch (err) {
+    console.error('Falha ao gravar a conta:', err.message)
+    deny(ws, 'Não foi possível salvar sua conta.')
+    return
+  }
+
+  let token = null
+  try {
+    token = newSessionToken()
+    await store.createSession(user.id, sessionHash(token), sessionExpiry())
+  } catch (err) {
+    // Sem sessão o login ainda vale para esta conexão; só o "continuar
+    // conectado" da próxima abertura falha, e o app pede login de novo.
+    console.error('Falha ao criar a sessão:', err.message)
+    token = null
+  }
+
+  authenticate(ws, user, token, presence)
+}
+
+module.exports = { Presence, handlePresenceMessage }

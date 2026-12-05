@@ -4,6 +4,7 @@ const http = require('node:http')
 const fs = require('node:fs')
 const path = require('node:path')
 const { WebSocketServer } = require('ws')
+const { Presence, handlePresenceMessage } = require('./presence')
 
 const DIST = path.join(__dirname, '..', 'dist')
 
@@ -297,21 +298,53 @@ function serveStatic(req, res) {
 
 /**
  * Start the HTTP + signaling server.
- * @param {{port?: number, host?: string}} [options]
- * @returns {Promise<{port: number, host: string, close: () => Promise<void>}>}
+ * @param {{
+ *   port?: number,
+ *   host?: string,
+ *   store?: any,
+ *   verifyIdToken?: ((token: string) => Promise<{sub: string, email: string, name: string}>) | null
+ * }} [options]
+ * @returns {Promise<{port: number, host: string, presence: Presence, close: () => Promise<void>}>}
  */
 function startServer(options = {}) {
   const requested = Number(options.port ?? process.env.PORT)
   const port = Number.isInteger(requested) && requested > 0 && requested < 65536 ? requested : 8787
   const host = options.host || process.env.HOST || '127.0.0.1'
 
+  // Conta e sala são conexões separadas (/presence e /ws): cair de uma não pode
+  // derrubar a outra, e a transmissão não depende de estar logado.
+  const store = options.store || null
+  const verifyIdToken = options.verifyIdToken || null
+  const presence = new Presence()
+
   const server = http.createServer(serveStatic)
-  const wss = new WebSocketServer({ server })
+  const wss = new WebSocketServer({ noServer: true })
+  const presenceWss = new WebSocketServer({ noServer: true })
   // O WebSocketServer repassa o 'error' do servidor: com a porta ocupada, esse evento
   // não tinha handler e derrubava o processo antes de a promessa rejeitar — o app
   // "não abria" e a instância antiga continuava no ar, sem nenhuma das correções.
   wss.on('error', (err) => {
     console.error('Falha no servidor de sinalização:', err.message)
+  })
+
+  // O caminho escolhe o canal; o upgrade é separado porque o `ws` com `server` não
+  // divide a mesma porta entre dois canais. O cliente novo pede /ws e /presence.
+  server.on('upgrade', (request, socket, head) => {
+    let pathname
+    try {
+      pathname = new URL(request.url, 'http://localhost').pathname
+    } catch {
+      pathname = ''
+    }
+    if (pathname === '/ws') {
+      wss.handleUpgrade(request, socket, head, (ws) => wss.emit('connection', ws, request))
+      return
+    }
+    if (pathname === '/presence') {
+      presenceWss.handleUpgrade(request, socket, head, (ws) => presenceWss.emit('connection', ws, request))
+      return
+    }
+    socket.destroy()
   })
 
   wss.on('connection', (ws) => {
@@ -334,8 +367,30 @@ function startServer(options = {}) {
     ws.on('error', () => leave(ws))
   })
 
+  presenceWss.on('connection', (ws) => {
+    ws.id = nextId()
+    ws.isAlive = true
+    ws.userId = null
+    ws.on('pong', () => {
+      ws.isAlive = true
+    })
+    ws.on('message', (raw) => {
+      let msg
+      try {
+        msg = JSON.parse(String(raw))
+      } catch {
+        return
+      }
+      handlePresenceMessage(ws, msg, { store, verifyIdToken, presence }).catch((err) => {
+        console.error('Falha no canal da conta:', err.message)
+      })
+    })
+    ws.on('close', () => presence.remove(ws.userId, ws))
+    ws.on('error', () => presence.remove(ws.userId, ws))
+  })
+
   const heartbeat = setInterval(() => {
-    for (const ws of wss.clients) {
+    for (const ws of [...wss.clients, ...presenceWss.clients]) {
       if (ws.isAlive === false) {
         ws.terminate()
         continue
@@ -349,6 +404,7 @@ function startServer(options = {}) {
     const onError = (err) => {
       try {
         wss.close()
+        presenceWss.close()
       } catch {
         /* já fechado */
       }
@@ -360,11 +416,15 @@ function startServer(options = {}) {
       resolve({
         port,
         host,
+        presence,
         close: () =>
           new Promise((done) => {
             clearInterval(heartbeat)
             for (const ws of wss.clients) ws.terminate()
-            wss.close(() => server.close(() => done()))
+            for (const ws of presenceWss.clients) ws.terminate()
+            wss.close()
+            presenceWss.close()
+            server.close(() => done())
           }),
       })
     })

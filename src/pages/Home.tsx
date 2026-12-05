@@ -1,7 +1,8 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import WindowControls from '../components/WindowControls'
 import Changelog from '../components/Changelog'
 import { extractCode, randomCode } from '../lib/roomRoute'
+import type { Account } from '../lib/identity'
 
 // Marca do app: barras de alturas diferentes, como uma onda de sinal, no lugar do
 // quadrado com ponto. Os pares são [x, altura] dentro de uma caixa de 28x28 e as
@@ -29,10 +30,30 @@ export function Logo() {
   )
 }
 
-export default function Home() {
+type HomeProps = {
+  /** Conta do app desktop; null sem login (e no navegador não existe). */
+  account?: Account | null
+  /** Login pelo navegador; undefined no navegador, onde não há conta. */
+  onSignIn?: () => Promise<unknown>
+  onSignOut?: () => Promise<void>
+}
+
+export default function Home({ account = null, onSignIn, onSignOut }: HomeProps) {
   const [name, setName] = useState(() => localStorage.getItem('sinal:nome') ?? '')
   const [code, setCode] = useState('')
   const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [authError, setAuthError] = useState('')
+
+  // Logado, o nome da conta só preenche o nome da sala quando ele ainda está
+  // vazio: quem já escolheu um nome não tem o dele trocado pela conta.
+  useEffect(() => {
+    if (!account) return
+    const fallback = account.name.trim().slice(0, 24)
+    if (!fallback) return
+    setName((current) => (current.trim() ? current : fallback))
+    if (!localStorage.getItem('sinal:nome')) localStorage.setItem('sinal:nome', fallback)
+  }, [account])
 
   function remember(value: string) {
     const clean = value.trim().slice(0, 24)
@@ -58,6 +79,30 @@ export default function Home() {
       return
     }
     location.hash = `#/sala/${parsed}`
+  }
+
+  async function signIn() {
+    if (!onSignIn) return
+    setBusy(true)
+    setAuthError('')
+    try {
+      await onSignIn()
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : 'Não foi possível entrar.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function signOut() {
+    if (!onSignOut) return
+    setBusy(true)
+    setAuthError('')
+    try {
+      await onSignOut()
+    } finally {
+      setBusy(false)
+    }
   }
 
   return (
@@ -116,6 +161,35 @@ export default function Home() {
           </div>
 
           {error && <p className="field-error">{error}</p>}
+
+          {/* Conta abaixo do código da sala de propósito: ela é opcional, e o
+              bloco não pode sugerir que criar ou entrar dependa de login. */}
+          {(onSignIn || account) && (
+            <div className="account">
+              {account ? (
+                <>
+                  <p className="account-text">
+                    Você entrou como <strong>{account.name}</strong>.
+                  </p>
+                  <button type="button" className="button ghost small" onClick={signOut} disabled={busy}>
+                    Sair
+                  </button>
+                </>
+              ) : (
+                <>
+                  <p className="account-text">
+                    Entre com o Google para ter amigos e ver quem está online. Sem conta, criar e entrar
+                    na sala continuam iguais.
+                  </p>
+                  <button type="button" className="button ghost small" onClick={signIn} disabled={busy}>
+                    {busy ? 'Abrindo o navegador…' : 'Entrar com Google'}
+                  </button>
+                </>
+              )}
+            </div>
+          )}
+
+          {authError && <p className="field-error">{authError}</p>}
         </div>
 
         <ul className="features">

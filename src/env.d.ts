@@ -51,6 +51,12 @@ declare global {
       startAudioCapture: (pid: number) => Promise<boolean>
       stopAudioCapture: () => Promise<boolean>
       onAudioData: (callback: (chunk: AudioChunk) => void) => () => void
+      /** Login com Google: abre o navegador e devolve o ID token (ou o erro). */
+      googleIdToken: () => Promise<{ ok: boolean; idToken?: string; error?: string }>
+      /** Sessão opaca guardada no disco (DPAPI); null quando não há. */
+      readSession: () => Promise<{ token: string; user: { id: string; name: string; code: string } } | null>
+      saveSession: (token: string, user: { id: string; name: string; code: string }) => Promise<boolean>
+      clearSession: () => Promise<boolean>
       onRefit: (callback: () => void) => () => void
     }
   }

@@ -45,9 +45,15 @@ jobs:
       # As variáveis VITE_* ficam embutidas no bundle em tempo de build e não vêm do
       # .env (que é ignorado pelo git): sem elas o app empacotado no CI cai no
       # servidor local e o convite fica só com o link da LAN.
+      # A conta Google também é de build: scripts/package.mjs escreve as duas em
+      # electron/google-config.json antes de empacotar. Sem elas o instalador sai com o
+      # login desligado. O client id é público (vai no app de qualquer forma), então
+      # mora em Variable; o secret fica em Secret.
       - name: Empacotar (build + electron-builder + vpk pack)
         env:
           VITE_SIGNALING_URL: ${{ vars.VITE_SIGNALING_URL || 'wss://sinal-hvsn.onrender.com/ws' }}
+          GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
         run: bun run package
 
       - name: Definir versão, tag e modo de publicação

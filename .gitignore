@@ -9,3 +9,4 @@ release/
 Thumbs.db
 .cloud-attachments/
 .freebuff/
+electron/google-config.json

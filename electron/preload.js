@@ -40,6 +40,12 @@ contextBridge.exposeInMainWorld('sinal', {
     ipcRenderer.on('audio:data', handler)
     return () => ipcRenderer.removeListener('audio:data', handler)
   },
+  /** Login com Google: abre o navegador e devolve o ID token (ou o erro). */
+  googleIdToken: () => ipcRenderer.invoke('auth:google'),
+  /** Sessão opaca guardada no disco (DPAPI); null quando não há. */
+  readSession: () => ipcRenderer.invoke('auth:read'),
+  saveSession: (token, user) => ipcRenderer.invoke('auth:save', token, user),
+  clearSession: () => ipcRenderer.invoke('auth:clear'),
   onRefit: (callback) => {
     const handler = () => callback()
     ipcRenderer.on('capture:refit', handler)

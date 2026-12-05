@@ -28,8 +28,20 @@ export const KIND_LABEL: Record<ChangeKind, string> = {
 export const RELEASES: Release[] = [
   {
     version: 'Não lançado',
+    date: '2026-12-05',
+    groups: [],
+  },
+  {
+    version: '0.7.0',
     date: '2026-12-04',
     groups: [
+      {
+        kind: 'novidade',
+        items: [
+          'Conta Google opcional no app: entrar pelo navegador do sistema mostra seu nome na tela inicial e guarda a sessão por 180 dias no aparelho, criptografada. Sem conta, criar e entrar na sala continuam iguais — a conta existe para os amigos, que chegam na próxima versão.',
+          'A conta fica numa conexão separada da sala: cair ou reconectar a conta não derruba a transmissão, e sair da sala não apaga quem está online para os amigos.',
+        ],
+      },
       {
         kind: 'correcao',
         items: [

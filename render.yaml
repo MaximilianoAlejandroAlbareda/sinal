@@ -18,3 +18,11 @@ services:
         value: "1"
       # VITE_SIGNALING_URL e VITE_TURN_* NÃO entram aqui: são lidos no build do
       # cliente e o site publicado deriva o wss da própria origem.
+      # Conta Google: o servidor só confere o ID token, então precisa do client id
+      # (público). O secret fica no app desktop, que faz o login.
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      # Postgres (Supabase, string do Session pooler). Sem ela as contas ficam na
+      # memória do processo e somem no restart; as salas continuam funcionando.
+      - key: DATABASE_URL
+        sync: false

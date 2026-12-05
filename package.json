@@ -1,7 +1,7 @@
 {
   "name": "sinal",
   "private": true,
-  "version": "0.6.9",
+  "version": "0.7.0",
   "description": "Compartilhamento de tela e streaming de jogos entre amigos, estilo Discord",
   "main": "electron/main.js",
   "scripts": {
@@ -49,6 +49,7 @@
     }
   },
   "dependencies": {
+    "pg": "^8.23.1",
     "process-audio-capture": "^1.0.14",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
