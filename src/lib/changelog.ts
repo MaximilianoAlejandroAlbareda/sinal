@@ -27,24 +27,6 @@ export const KIND_LABEL: Record<ChangeKind, string> = {
 // A mais recente primeiro: é o que a pessoa vê ao abrir.
 export const RELEASES: Release[] = [
   {
-    version: 'Não lançado',
-    date: '2026-12-05',
-    groups: [
-      {
-        kind: 'melhoria',
-        items: [
-          'O dock ficou só com o nome de cada pessoa: saíram as etiquetas "Criador", "espectador" e as de transmissão. Quem está no ar continua destacado, e tela, câmera e microfone aparecem no palco sem texto repetindo o que já está à vista.',
-        ],
-      },
-      {
-        kind: 'correcao',
-        items: [
-          'Compartilhar a tela depois de ligar a câmera deixava quem assiste sem imagem: a tela entrava na transmissão, mas a sala continuava achando que só havia câmera e descartava o vídeo. A tela agora aparece no palco também nessa ordem.',
-        ],
-      },
-    ],
-  },
-  {
     version: '0.7.0',
     date: '2026-12-04',
     groups: [
@@ -56,9 +38,16 @@ export const RELEASES: Release[] = [
         ],
       },
       {
+        kind: 'melhoria',
+        items: [
+          'O dock ficou só com o nome de cada pessoa: saíram as etiquetas "Criador", "espectador" e as de transmissão. Quem está no ar continua destacado, e tela, câmera e microfone aparecem no palco sem texto repetindo o que já está à vista.',
+        ],
+      },
+      {
         kind: 'correcao',
         items: [
           'Abrir o convite e mandar abrir no app não deixa mais a mesma pessoa duas vezes na sala. A página do convite só entra na sala depois de "Continuar pelo navegador" — antes ela entrava e ainda chamava o app, e as duas conexões apareciam juntas; o botão "Abrir no Sinal" da sala também tira a página antes.',
+          'Compartilhar a tela depois de ligar a câmera deixava quem assiste sem imagem: a tela entrava na transmissão, mas a sala continuava achando que só havia câmera e descartava o vídeo. A tela agora aparece no palco também nessa ordem.',
         ],
       },
     ],

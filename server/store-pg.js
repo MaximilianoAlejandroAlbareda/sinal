@@ -25,19 +25,28 @@ CREATE TABLE IF NOT EXISTS sessions (
 `
 
 /**
- * Postgres (o Supabase é o escolhido, mas serve qualquer Postgres free).
- * @param {{connectionString: string}} options
+ * A string do Supabase já traz sslmode, e passar `ssl` junto disso faz o pg recusar
+ * a conexão. Sem sslmode na URL (outro Postgres) o TLS é explícito e a validação
+ * fica desligada: o certificado do pooler não está nas raízes da máquina em todo
+ * Windows.
  */
-function createPgStore(options) {
-  const connectionString = String(options?.connectionString || '')
-  if (!connectionString) throw new Error('createPgStore precisa da connection string.')
+function sslFor(connectionString) {
+  return /sslmode=/i.test(connectionString) ? undefined : { rejectUnauthorized: false }
+}
 
-  // A string do Supabase já traz sslmode, e passar `ssl` junto disso faz o pg
-  // recusar a conexão. Sem sslmode na URL (outro Postgres) o TLS é explícito e a
-  // validação fica desligada: o certificado do pooler não está nas raízes da
-  // máquina em todo Windows.
-  const ssl = /sslmode=/i.test(connectionString) ? undefined : { rejectUnauthorized: false }
-  const pool = new Pool({ connectionString, ssl })
+function createPool(connectionString) {
+  const url = String(connectionString || '')
+  if (!url) throw new Error('createPgStore precisa da connection string.')
+  return new Pool({ connectionString: url, ssl: sslFor(url) })
+}
+
+/**
+ * Postgres (o Supabase é o escolhido, mas serve qualquer Postgres free).
+ * `pool` existe para o teste rodar o store contra um pool de mentira, sem banco.
+ * @param {{connectionString?: string, pool?: {query: Function, end: Function}}} [options]
+ */
+function createPgStore(options = {}) {
+  const pool = options.pool || createPool(options.connectionString)
 
   async function init() {
     await pool.query(SCHEMA)
@@ -104,4 +113,4 @@ function createPgStore(options) {
   }
 }
 
-module.exports = { createPgStore }
+module.exports = { createPgStore, sslFor }
