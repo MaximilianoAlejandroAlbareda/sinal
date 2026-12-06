@@ -136,7 +136,10 @@ async function handlePresenceMessage(ws, msg, context) {
 
   let user
   try {
-    user = await store.upsertUser(identity)
+    // O verificador entrega a identidade na língua do Google (`sub`); o store guarda
+    // a conta por `googleSub`. Sem esta tradução o Postgres recusa a conta sem
+    // identidade e o store em memória junta todas as contas numa chave só.
+    user = await store.upsertUser({ googleSub: identity.sub, email: identity.email, name: identity.name })
   } catch (err) {
     console.error('Falha ao gravar a conta:', err.message)
     deny(ws, 'Não foi possível salvar sua conta.')

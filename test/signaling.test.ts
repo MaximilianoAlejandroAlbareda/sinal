@@ -57,8 +57,12 @@ beforeAll(async () => {
         // Google nem com Postgres, e o que se testa é o contrato do canal.
         store: createMemoryStore(),
         verifyIdToken: async (token: string) => {
-          if (token !== 'token-bom') throw new Error('token inválido no teste')
-          return { sub: 'google-teste', email: 'ana@exemplo.com', name: 'Ana' }
+          if (token === 'token-bom') return { sub: 'google-teste', email: 'ana@exemplo.com', name: 'Ana' }
+          // `conta-<id>` dá mais de uma conta ao teste, cada uma com e-mail e nome
+          // próprios: é o que mostra se o servidor distingue duas pessoas.
+          const many = /^conta-([a-z0-9]+)$/.exec(token)
+          if (!many) throw new Error('token inválido no teste')
+          return { sub: `google-${many[1]}`, email: `${many[1]}@exemplo.com`, name: many[1].toUpperCase() }
         },
       })
       return
@@ -302,6 +306,32 @@ describe('canal da conta', () => {
 
     a.close()
     b.close()
+  })
+
+  it('duas contas do Google não viram a mesma conta', async () => {
+    // O verificador devolve `sub` e o store grava por `googleSub`; passar a
+    // identidade crua deixava o campo vazio e juntava todo mundo numa conta só.
+    const first = connect('/presence')
+    const second = connect('/presence')
+    await Promise.all([first.opened, second.opened])
+
+    first.send({ type: 'auth', idToken: 'conta-g1' })
+    const ana = await first.next()
+    second.send({ type: 'auth', idToken: 'conta-g2' })
+    const bia = await second.next()
+
+    expect(ana).toMatchObject({ type: 'auth', user: { name: 'G1' } })
+    expect(bia).toMatchObject({ type: 'auth', user: { name: 'G2' } })
+    expect(bia.user.id).not.toBe(ana.user.id)
+    expect(bia.user.code).not.toBe(ana.user.code)
+
+    // A sessão guardada continua apontando para a conta que a pediu.
+    const again = connect('/presence')
+    await again.opened
+    again.send({ type: 'auth', session: ana.session })
+    expect((await again.next()).user.id).toBe(ana.user.id)
+
+    for (const client of [first, second, again]) client.close()
   })
 
   it('recusa token inválido, sessão desconhecida e sessão encerrada', async () => {
