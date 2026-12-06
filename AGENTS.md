@@ -18,6 +18,9 @@ sessão neste repositório.
 - Não adicione dependências novas sem perguntar.
 - Ações externas (publicar release, alterar repositório remoto) pedem autorização mesmo
   quando parecem o próximo passo óbvio.
+- Nada entra na `main` por commit direto, nem com `git push origin <branch>:main`: a
+  `main` só recebe mudança por pull request, e o merge do PR só acontece depois da minha
+  aprovação explícita. O trabalho vai numa branch e vira PR.
 
 ## Verificação
 
