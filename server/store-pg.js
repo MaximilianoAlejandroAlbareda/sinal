@@ -3,8 +3,11 @@
 const { Pool } = require('pg')
 const { FRIEND_CODE_LENGTH, randomCode } = require('./store')
 
-// Só o que a fase 1 usa: contas e sessões. As tabelas de amigos entram na fase 2
-// com o mesmo CREATE TABLE IF NOT EXISTS no boot, sem migração manual.
+// Contas, sessões e amizades no mesmo CREATE TABLE IF NOT EXISTS do boot, sem
+// migração manual. `friends` guarda a amizade como duas linhas (uma por lado), o que
+// deixa a lista de cada conta ser um SELECT simples; `friend_requests` é a fila de 24
+// horas e `friend_invites` só registra envios, para o teto por hora não depender de
+// pedidos que já foram aceitos ou apagados.
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS users (
   id bigserial PRIMARY KEY,
@@ -22,6 +25,36 @@ CREATE TABLE IF NOT EXISTS sessions (
   created_at timestamptz NOT NULL DEFAULT now(),
   last_used_at timestamptz NOT NULL DEFAULT now()
 );
+CREATE TABLE IF NOT EXISTS friends (
+  user_id bigint NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  friend_id bigint NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (user_id, friend_id),
+  CONSTRAINT friends_nao_e_voce CHECK (user_id <> friend_id)
+);
+CREATE TABLE IF NOT EXISTS friend_requests (
+  id bigserial PRIMARY KEY,
+  from_user_id bigint NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  to_user_id bigint NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  expires_at timestamptz NOT NULL,
+  UNIQUE (from_user_id, to_user_id),
+  CONSTRAINT friend_requests_nao_e_voce CHECK (from_user_id <> to_user_id)
+);
+CREATE TABLE IF NOT EXISTS friend_blocks (
+  user_id bigint NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  blocked_id bigint NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (user_id, blocked_id),
+  CONSTRAINT friend_blocks_nao_e_voce CHECK (user_id <> blocked_id)
+);
+CREATE TABLE IF NOT EXISTS friend_invites (
+  id bigserial PRIMARY KEY,
+  user_id bigint NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS friend_invites_por_hora ON friend_invites (user_id, created_at);
+CREATE INDEX IF NOT EXISTS friend_requests_por_destino ON friend_requests (to_user_id, expires_at);
 `
 
 /**
@@ -38,6 +71,19 @@ function createPool(connectionString) {
   const url = String(connectionString || '')
   if (!url) throw new Error('createPgStore precisa da connection string.')
   return new Pool({ connectionString: url, ssl: sslFor(url) })
+}
+
+const USER_COLUMNS = 'id, code, name, email'
+
+/** Pedido de amigo no formato comum aos dois stores (datas em milissegundos). */
+function toRequest(row) {
+  return {
+    id: String(row.id),
+    fromId: String(row.from_user_id),
+    toId: String(row.to_user_id),
+    createdAt: row.created_at.getTime(),
+    expiresAt: row.expires_at.getTime(),
+  }
 }
 
 /**
@@ -75,6 +121,16 @@ function createPgStore(options = {}) {
     throw new Error('Não foi possível gerar um código de amigo único.')
   }
 
+  async function userByCode(code) {
+    const { rows } = await pool.query(`SELECT ${USER_COLUMNS} FROM users WHERE code = $1`, [String(code)])
+    return rows[0] ?? null
+  }
+
+  async function userById(id) {
+    const { rows } = await pool.query(`SELECT ${USER_COLUMNS} FROM users WHERE id = $1`, [id])
+    return rows[0] ?? null
+  }
+
   async function createSession(userId, tokenHash, expiresAt) {
     await pool.query('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES ($1, $2, $3)', [
       tokenHash,
@@ -95,7 +151,7 @@ function createPgStore(options = {}) {
       await pool.query('DELETE FROM sessions WHERE token_hash = $1 AND expires_at <= now()', [tokenHash])
       return null
     }
-    const found = await pool.query('SELECT id, code, name, email FROM users WHERE id = $1', [rows[0].user_id])
+    const found = await pool.query(`SELECT ${USER_COLUMNS} FROM users WHERE id = $1`, [rows[0].user_id])
     return found.rows[0] ?? null
   }
 
@@ -103,14 +159,174 @@ function createPgStore(options = {}) {
     await pool.query('DELETE FROM sessions WHERE token_hash = $1', [tokenHash])
   }
 
+  async function areFriends(a, b) {
+    const { rows } = await pool.query('SELECT 1 FROM friends WHERE user_id = $1 AND friend_id = $2', [a, b])
+    return rows.length > 0
+  }
+
+  async function addFriendship(a, b) {
+    // As duas linhas numa ida só: amizade pela metade apareceria em uma lista e não
+    // na outra.
+    await pool.query(
+      `INSERT INTO friends (user_id, friend_id) VALUES ($1, $2), ($2, $1)
+       ON CONFLICT (user_id, friend_id) DO NOTHING`,
+      [a, b],
+    )
+  }
+
+  async function removeFriendship(a, b) {
+    await pool.query(
+      'DELETE FROM friends WHERE (user_id = $1 AND friend_id = $2) OR (user_id = $2 AND friend_id = $1)',
+      [a, b],
+    )
+  }
+
+  async function listFriendIds(userId) {
+    const { rows } = await pool.query(
+      'SELECT friend_id FROM friends WHERE user_id = $1 ORDER BY created_at, friend_id',
+      [userId],
+    )
+    return rows.map((row) => String(row.friend_id))
+  }
+
+  async function createFriendRequest(fromId, toId, expiresAt, createdAt = new Date()) {
+    const { rows } = await pool.query(
+      `INSERT INTO friend_requests (from_user_id, to_user_id, expires_at, created_at)
+       VALUES ($1, $2, $3, $4)
+       RETURNING id, from_user_id, to_user_id, created_at, expires_at`,
+      [fromId, toId, expiresAt, createdAt],
+    )
+    return toRequest(rows[0])
+  }
+
+  async function friendRequestBetween(fromId, toId, now = new Date()) {
+    const { rows } = await pool.query(
+      `SELECT id, from_user_id, to_user_id, created_at, expires_at FROM friend_requests
+       WHERE from_user_id = $1 AND to_user_id = $2 AND expires_at > $3`,
+      [fromId, toId, new Date(now)],
+    )
+    return rows[0] ? toRequest(rows[0]) : null
+  }
+
+  async function friendRequestById(id) {
+    const { rows } = await pool.query(
+      `SELECT id, from_user_id, to_user_id, created_at, expires_at FROM friend_requests WHERE id = $1`,
+      [id],
+    )
+    return rows[0] ? toRequest(rows[0]) : null
+  }
+
+  async function deleteFriendRequest(id) {
+    await pool.query('DELETE FROM friend_requests WHERE id = $1', [id])
+  }
+
+  async function deleteFriendRequestsBetween(a, b) {
+    await pool.query(
+      `DELETE FROM friend_requests
+       WHERE (from_user_id = $1 AND to_user_id = $2) OR (from_user_id = $2 AND to_user_id = $1)`,
+      [a, b],
+    )
+  }
+
+  async function incomingFriendRequests(userId, now = Date.now()) {
+    const { rows } = await pool.query(
+      `SELECT r.id, r.expires_at, u.id AS user_id, u.code, u.name, u.email
+       FROM friend_requests r JOIN users u ON u.id = r.from_user_id
+       WHERE r.to_user_id = $1 AND r.expires_at > $2
+       ORDER BY r.created_at, r.id`,
+      [userId, new Date(now)],
+    )
+    return rows.map((row) => ({
+      id: String(row.id),
+      expiresAt: row.expires_at.getTime(),
+      from: { id: String(row.user_id), code: row.code, name: row.name, email: row.email },
+    }))
+  }
+
+  async function outgoingFriendRequests(userId, now = Date.now()) {
+    const { rows } = await pool.query(
+      `SELECT r.id, r.expires_at, u.id AS user_id, u.code, u.name, u.email
+       FROM friend_requests r JOIN users u ON u.id = r.to_user_id
+       WHERE r.from_user_id = $1 AND r.expires_at > $2
+       ORDER BY r.created_at, r.id`,
+      [userId, new Date(now)],
+    )
+    return rows.map((row) => ({
+      id: String(row.id),
+      expiresAt: row.expires_at.getTime(),
+      to: { id: String(row.user_id), code: row.code, name: row.name, email: row.email },
+    }))
+  }
+
+  async function pruneFriendRequests(now = Date.now()) {
+    await pool.query('DELETE FROM friend_requests WHERE expires_at <= $1', [new Date(now)])
+  }
+
+  async function countFriendInvites(userId, since) {
+    const { rows } = await pool.query(
+      'SELECT count(*)::int AS n FROM friend_invites WHERE user_id = $1 AND created_at > $2',
+      [userId, new Date(since)],
+    )
+    return Number(rows[0]?.n ?? 0)
+  }
+
+  async function recordFriendInvite(userId, at = new Date()) {
+    await pool.query('INSERT INTO friend_invites (user_id, created_at) VALUES ($1, $2)', [userId, at])
+  }
+
+  async function isFriendBlocked(a, b) {
+    const { rows } = await pool.query(
+      `SELECT 1 FROM friend_blocks
+       WHERE (user_id = $1 AND blocked_id = $2) OR (user_id = $2 AND blocked_id = $1) LIMIT 1`,
+      [a, b],
+    )
+    return rows.length > 0
+  }
+
+  async function addFriendBlock(userId, blockedId) {
+    await pool.query('INSERT INTO friend_blocks (user_id, blocked_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [
+      userId,
+      blockedId,
+    ])
+  }
+
+  async function removeFriendBlock(userId, blockedId) {
+    await pool.query('DELETE FROM friend_blocks WHERE user_id = $1 AND blocked_id = $2', [userId, blockedId])
+  }
+
+  async function listBlockedIds(userId) {
+    const { rows } = await pool.query('SELECT blocked_id FROM friend_blocks WHERE user_id = $1', [userId])
+    return rows.map((row) => String(row.blocked_id))
+  }
+
   return {
     init,
     upsertUser,
+    userByCode,
+    userById,
     createSession,
     sessionUser,
     deleteSession,
+    areFriends,
+    addFriendship,
+    removeFriendship,
+    listFriendIds,
+    createFriendRequest,
+    friendRequestBetween,
+    friendRequestById,
+    deleteFriendRequest,
+    deleteFriendRequestsBetween,
+    incomingFriendRequests,
+    outgoingFriendRequests,
+    pruneFriendRequests,
+    countFriendInvites,
+    recordFriendInvite,
+    isFriendBlocked,
+    addFriendBlock,
+    removeFriendBlock,
+    listBlockedIds,
     close: () => pool.end(),
   }
 }
 
-module.exports = { createPgStore, sslFor }
+module.exports = { SCHEMA, createPgStore, sslFor }

@@ -1,6 +1,7 @@
 'use strict'
 
 const { newSessionToken, sessionExpiry, sessionHash } = require('./auth')
+const { friendsSnapshot, handleFriendMessage } = require('./friends')
 const { toPublicUser } = require('./store')
 
 /**
@@ -38,6 +39,11 @@ class Presence {
     return (this.byUser.get(String(userId))?.size ?? 0) > 0
   }
 
+  /** As conexões abertas da conta: o retrato de amigos vai para todas de uma vez. */
+  socketsOf(userId) {
+    return [...(this.byUser.get(String(userId)) ?? [])]
+  }
+
   /** Os ids de `userIds` que estão online agora; é o que a lista de amigos usa. */
   onlineAmong(userIds) {
     const online = []
@@ -54,11 +60,16 @@ function deny(ws, message) {
   send(ws, { type: 'auth-denied', message })
 }
 
-function authenticate(ws, user, token, presence) {
+async function authenticate(ws, user, token, store, presence) {
   if (ws.userId && ws.userId !== String(user.id)) presence.remove(ws.userId, ws)
   ws.userId = String(user.id)
   presence.add(ws.userId, ws)
+
   send(ws, token ? { type: 'auth', user: toPublicUser(user), session: token } : { type: 'auth', user: toPublicUser(user) })
+
+  // O retrato de amigos vem junto do login: quem entra já vê a lista e os convites
+  // que esperaram por ele, sem um pedido a mais do app.
+  if (store) send(ws, await friendsSnapshot(store, presence, user.id))
 }
 
 /**
@@ -93,6 +104,13 @@ async function handlePresenceMessage(ws, msg, context) {
     return
   }
 
+  // Amizade vive no canal da conta: o código de amigo identifica uma pessoa, e sem
+  // identidade confirmada não há a quem pedir.
+  if (msg.type === 'friends' || msg.type.startsWith('friend-')) {
+    await handleFriendMessage(ws, msg, context)
+    return
+  }
+
   if (msg.type !== 'auth') return
   if (!store) {
     deny(ws, 'Conta não está configurada neste servidor.')
@@ -107,7 +125,7 @@ async function handlePresenceMessage(ws, msg, context) {
         deny(ws, 'Sessão expirada. Entre de novo.')
         return
       }
-      authenticate(ws, user, null, presence)
+      await authenticate(ws, user, null, store, presence)
       return
     } catch (err) {
       console.error('Falha ao ler a sessão:', err.message)
@@ -157,7 +175,7 @@ async function handlePresenceMessage(ws, msg, context) {
     token = null
   }
 
-  authenticate(ws, user, token, presence)
+  await authenticate(ws, user, token, store, presence)
 }
 
 module.exports = { Presence, handlePresenceMessage }

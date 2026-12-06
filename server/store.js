@@ -7,10 +7,26 @@ const { randomBytes } = require('node:crypto')
  * intercambiáveis, e o servidor não sabe qual está em uso:
  *
  *   upsertUser({ googleSub, email, name }) -> Promise<user>
+ *   userByCode(code), userById(id) -> Promise<user | null>
  *   createSession(userId, tokenHash, expiresAt) -> Promise<void>
  *   sessionUser(tokenHash) -> Promise<user | null>   (só sessão ainda válida)
  *   deleteSession(tokenHash) -> Promise<void>
  *   close() -> Promise<void>
+ *
+ * Amizade (as regras ficam em server/friends.js, não aqui):
+ *
+ *   areFriends(a, b), addFriendship(a, b), removeFriendship(a, b)
+ *   listFriendIds(userId) -> Promise<string[]>
+ *   createFriendRequest(fromId, toId, expiresAt, createdAt)
+ *   friendRequestBetween(fromId, toId, now), friendRequestById(id)
+ *   deleteFriendRequest(id), deleteFriendRequestsBetween(a, b)
+ *   incomingFriendRequests(userId, now), outgoingFriendRequests(userId, now)
+ *   pruneFriendRequests(now)
+ *   countFriendInvites(userId, since), recordFriendInvite(userId, at)
+ *   isFriendBlocked(a, b), addFriendBlock(a, b), removeFriendBlock(a, b), listBlockedIds(userId)
+ *
+ * Pedido de amigo é { id, fromId, toId, createdAt, expiresAt } com as datas em
+ * milissegundos nos dois stores.
  *
  * user = { id, code, name, email }. O `id` pode vir número (bigint do Postgres)
  * ou texto (memória); quem compara usa String() dos dois lados.

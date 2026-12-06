@@ -3,7 +3,7 @@ import Home from './pages/Home'
 import Room from './pages/Room'
 import UpdateBanner from './components/UpdateBanner'
 import { parseHash, type Route } from './lib/roomRoute'
-import { Presence, type PresenceState } from './lib/presence'
+import { EMPTY_FRIENDS, Presence, type FriendsState, type PresenceState } from './lib/presence'
 import type { Account } from './lib/identity'
 
 // Reexportado porque já era importado daqui; a regra em si vive em lib/roomRoute.
@@ -12,6 +12,8 @@ export { parseHash } from './lib/roomRoute'
 export default function App() {
   const [route, setRoute] = useState<Route>(() => parseHash(location.hash))
   const [account, setAccount] = useState<Account | null>(null)
+  const [friends, setFriends] = useState<FriendsState>(EMPTY_FRIENDS)
+  const [friendInvite, setFriendInvite] = useState<string | null>(null)
   const presence = useRef<Presence | null>(null)
 
   useEffect(() => {
@@ -27,7 +29,9 @@ export default function App() {
     if (!window.sinal?.isDesktop) return
     const client = new Presence((state: PresenceState) => setAccount(state.account))
     presence.current = client
+    const stopFriends = client.onFriends(setFriends)
     return () => {
+      stopFriends()
       client.close()
       presence.current = null
     }
@@ -45,6 +49,13 @@ export default function App() {
     await presence.current?.logout()
   }
 
+  // Ação de amizade sempre passa pela conexão da conta: sem ela não há a quem pedir.
+  const withPresence = (run: (client: Presence) => Promise<string>) => {
+    const client = presence.current
+    if (!client) return Promise.reject(new Error('Entre na sua conta para usar os amigos.'))
+    return run(client)
+  }
+
   // Link sinal://sala/CODE: o processo principal traz a janela da bandeja e manda o
   // código. Com o app já aberto ele chega pelo evento; na abertura pelo link, o que
   // ficou guardado enquanto a página carregava é buscado aqui.
@@ -58,6 +69,18 @@ export default function App() {
     return () => off?.()
   }, [])
 
+  // Convite sinal://amigo/CODE: entrega o código para a Home, que manda o pedido
+  // quando houver conta — sem login, o código fica no campo até alguém entrar.
+  useEffect(() => {
+    const take = (code: string | null) => {
+      if (code) setFriendInvite(code.trim().toUpperCase())
+    }
+    const off = window.sinal?.onAddFriend?.(take)
+    const pending = window.sinal?.takePendingFriend?.()
+    if (pending) void pending.then(take).catch(() => {})
+    return () => off?.()
+  }, [])
+
   return (
     <>
       <UpdateBanner />
@@ -68,6 +91,14 @@ export default function App() {
           account={account}
           onSignIn={window.sinal?.isDesktop ? signIn : undefined}
           onSignOut={signOut}
+          friends={friends}
+          friendInvite={friendInvite}
+          onFriendInviteDone={() => setFriendInvite(null)}
+          onAddFriend={(code) => withPresence((client) => client.requestFriend(code))}
+          onAcceptFriend={(id) => withPresence((client) => client.acceptFriend(id))}
+          onDeclineFriend={(id) => withPresence((client) => client.declineFriend(id))}
+          onBlockFriend={(id) => withPresence((client) => client.blockFriend(id))}
+          onUnblockFriend={(id) => withPresence((client) => client.unblockFriend(id))}
         />
       )}
     </>

@@ -46,12 +46,77 @@ describe('schema no boot', () => {
     expect(await store.init()).toBe(pool)
     expect(pool.calls[0].sql).toContain('CREATE TABLE IF NOT EXISTS users')
     expect(pool.calls[0].sql).toContain('CREATE TABLE IF NOT EXISTS sessions')
+    for (const table of ['friends', 'friend_requests', 'friend_blocks', 'friend_invites']) {
+      expect(pool.calls[0].sql).toContain(`CREATE TABLE IF NOT EXISTS ${table}`)
+    }
   })
 
   it('deixa o erro do banco subir, para o cli cair na memória', async () => {
     const pool = fakePool([new Error('conexão recusada')])
     const store = createPgStore({ pool })
     await expect(store.init()).rejects.toThrow('conexão recusada')
+  })
+})
+
+describe('amizades', () => {
+  it('grava a amizade como duas linhas numa ida só', async () => {
+    const pool = fakePool([{ rows: [] }])
+    const store = createPgStore({ pool })
+
+    await store.addFriendship('1', '2')
+
+    expect(pool.calls[0].sql).toContain('INSERT INTO friends')
+    expect(pool.calls[0].sql).toContain('$2, $1')
+    expect(pool.calls[0].params).toEqual(['1', '2'])
+  })
+
+  it('bloqueio vale nos dois sentidos numa consulta só', async () => {
+    const pool = fakePool([{ rows: [{ '?column?': 1 }] }])
+    const store = createPgStore({ pool })
+
+    expect(await store.isFriendBlocked('1', '2')).toBe(true)
+    expect(pool.calls[0].sql).toContain('friend_blocks')
+    expect(pool.calls[0].params).toEqual(['1', '2'])
+  })
+
+  it('pedido de amigo volta com datas em milissegundos', async () => {
+    const pool = fakePool([
+      {
+        rows: [
+          {
+            id: '7',
+            from_user_id: '1',
+            to_user_id: '2',
+            created_at: new Date(1_000),
+            expires_at: new Date(2_000),
+          },
+        ],
+      },
+    ])
+    const store = createPgStore({ pool })
+
+    expect(await store.friendRequestById('7')).toEqual({
+      id: '7',
+      fromId: '1',
+      toId: '2',
+      createdAt: 1_000,
+      expiresAt: 2_000,
+    })
+  })
+
+  it('conta os convites da janela e registra cada envio', async () => {
+    const pool = fakePool([
+      { rows: [{ n: 3 }] },
+      { rows: [] },
+    ])
+    const store = createPgStore({ pool })
+
+    expect(await store.countFriendInvites('1', Date.now() - 60_000)).toBe(3)
+    await store.recordFriendInvite('1', new Date(5_000))
+
+    expect(pool.calls[0].sql).toContain('FROM friend_invites')
+    expect(pool.calls[1].sql).toContain('INSERT INTO friend_invites')
+    expect(pool.calls[1].params?.[1]).toEqual(new Date(5_000))
   })
 })
 

@@ -308,6 +308,32 @@ describe('canal da conta', () => {
     b.close()
   })
 
+  it('o convite de amigo passa pelo canal da conta', async () => {
+    const first = connect('/presence')
+    const second = connect('/presence')
+    await Promise.all([first.opened, second.opened])
+
+    first.send({ type: 'auth', idToken: 'conta-f1' })
+    const ana = await first.next()
+    // O retrato de amigos vem junto do login: a lista já chega montada.
+    expect(await first.next()).toMatchObject({ type: 'friends', friends: [], incoming: [] })
+
+    second.send({ type: 'auth', idToken: 'conta-f2' })
+    const bia = await second.next()
+    await second.next()
+
+    first.send({ type: 'friend-add', id: 'a1', code: bia.user.code })
+    expect(await first.next()).toMatchObject({ type: 'friend-result', id: 'a1', ok: true })
+
+    // O retrato novo chega para quem recebeu: é o que atualiza a lista sozinha.
+    const pushed = await second.next()
+    expect(pushed.type).toBe('friends')
+    expect(pushed.incoming[0].user.id).toBe(ana.user.id)
+
+    first.close()
+    second.close()
+  })
+
   it('duas contas do Google não viram a mesma conta', async () => {
     // O verificador devolve `sub` e o store grava por `googleSub`; passar a
     // identidade crua deixava o campo vazio e juntava todo mundo numa conta só.

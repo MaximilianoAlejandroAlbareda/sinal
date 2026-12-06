@@ -30,6 +30,10 @@ declare global {
       takePendingRoom: () => Promise<string | null>
       /** Link sinal://sala/CODE aberto com o app já em execução (inclusive na bandeja). */
       onOpenRoom: (callback: (code: string) => void) => () => void
+      /** Convite de amigo sinal://amigo/CODE que chegou antes de a página carregar. */
+      takePendingFriend: () => Promise<string | null>
+      /** Link sinal://amigo/CODE aberto com o app já em execução. */
+      onAddFriend: (callback: (code: string) => void) => () => void
       /** Controles da janela sem moldura (a topbar faz o que a barra do Windows faria). */
       minimizeWindow: () => Promise<void>
       toggleMaximizeWindow: () => Promise<boolean>

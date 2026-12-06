@@ -22,6 +22,14 @@ contextBridge.exposeInMainWorld('sinal', {
     ipcRenderer.on('app:open-room', handler)
     return () => ipcRenderer.removeListener('app:open-room', handler)
   },
+  /** Convite de amigo sinal://amigo/CODE que chegou antes de a página carregar. */
+  takePendingFriend: () => ipcRenderer.invoke('app:take-friend'),
+  /** Link sinal://amigo/CODE aberto com o app já em execução. */
+  onAddFriend: (callback) => {
+    const handler = (_event, code) => callback(code)
+    ipcRenderer.on('app:add-friend', handler)
+    return () => ipcRenderer.removeListener('app:add-friend', handler)
+  },
   minimizeWindow: () => ipcRenderer.invoke('window:minimize'),
   toggleMaximizeWindow: () => ipcRenderer.invoke('window:toggle-maximize'),
   closeWindow: () => ipcRenderer.invoke('window:close'),

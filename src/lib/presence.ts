@@ -14,9 +14,32 @@ import { signalingUrl } from './signaling'
 
 export type PresenceState = { status: 'open' | 'closed'; account: Account | null }
 
+/** Amigo na lista: `online` é a presença na hora em que o retrato foi montado. */
+export type Friend = { id: string; name: string; code: string; online: boolean }
+
+/** Convite na fila de 24 horas: o retrato já traz o nome de quem pediu/espera. */
+export type FriendRequestView = { id: string; expiresAt: number; user: Friend }
+
+export type FriendsState = {
+  friends: Friend[]
+  incoming: FriendRequestView[]
+  outgoing: FriendRequestView[]
+  blocked: Friend[]
+}
+
+export const EMPTY_FRIENDS: FriendsState = { friends: [], incoming: [], outgoing: [], blocked: [] }
+
 type PresenceMessage =
   | { type: 'auth'; user: Account; session?: string }
   | { type: 'auth-denied'; message: string }
+  | {
+      type: 'friends'
+      friends: Friend[]
+      incoming: FriendRequestView[]
+      outgoing: FriendRequestView[]
+      blocked: Friend[]
+    }
+  | { type: 'friend-result'; id: string; ok: boolean; message: string }
   | { type: 'pong' }
 
 /** Mesma origem do servidor da sala, no canal separado da conta. */
@@ -35,6 +58,10 @@ export class Presence {
   private beat: number | null = null
   private closed = false
   private pending: { resolve: (account: Account) => void; reject: (error: Error) => void } | null = null
+  private friends: FriendsState = EMPTY_FRIENDS
+  private friendListeners = new Set<(state: FriendsState) => void>()
+  private actions = new Map<string, { resolve: (message: string) => void; reject: (error: Error) => void; timer: number }>()
+  private actionSeq = 0
 
   constructor(private onChange: (state: PresenceState) => void) {
     void this.boot()
@@ -87,6 +114,24 @@ export class Presence {
   }
 
   private receive(message: PresenceMessage) {
+    if (message.type === 'friends') {
+      this.setFriends({
+        friends: message.friends ?? [],
+        incoming: message.incoming ?? [],
+        outgoing: message.outgoing ?? [],
+        blocked: message.blocked ?? [],
+      })
+      return
+    }
+    if (message.type === 'friend-result') {
+      const waiting = this.actions.get(message.id)
+      if (!waiting) return
+      this.actions.delete(message.id)
+      window.clearTimeout(waiting.timer)
+      if (message.ok) waiting.resolve(message.message)
+      else waiting.reject(new Error(message.message))
+      return
+    }
     if (message.type === 'auth') {
       this.account = message.user
       if (message.session) {
@@ -107,6 +152,7 @@ export class Presence {
       this.token = null
       this.account = null
       void clearSession()
+      this.setFriends(EMPTY_FRIENDS)
       this.emit(this.ws?.readyState === WebSocket.OPEN ? 'open' : 'closed')
       warnLog('presence', 'sessão recusada', { message: message.message })
     }
@@ -146,6 +192,59 @@ export class Presence {
     }, delay)
   }
 
+  private setFriends(state: FriendsState) {
+    this.friends = state
+    for (const listener of this.friendListeners) listener(state)
+  }
+
+  /** Lista de amigos: entrega o retrato atual e cada mudança; devolve como cancelar. */
+  onFriends(listener: (state: FriendsState) => void): () => void {
+    this.friendListeners.add(listener)
+    listener(this.friends)
+    return () => {
+      this.friendListeners.delete(listener)
+    }
+  }
+
+  /**
+   * Ação de amizade com resposta do servidor: cada pedido leva um id e o servidor
+   * responde no mesmo id, então uma recusa aparece na tela em vez de sumir calada.
+   */
+  private action(type: string, payload: Record<string, unknown>): Promise<string> {
+    if (this.ws?.readyState !== WebSocket.OPEN) return Promise.reject(new Error('Sem conexão com o servidor da conta.'))
+    if (!this.token) return Promise.reject(new Error('Entre na sua conta para usar os amigos.'))
+    const id = `a${(this.actionSeq += 1)}`
+    return new Promise<string>((resolve, reject) => {
+      const timer = window.setTimeout(() => {
+        this.actions.delete(id)
+        reject(new Error('O servidor não respondeu ao pedido de amizade.'))
+      }, 10_000)
+      this.actions.set(id, { resolve, reject, timer })
+      this.send({ ...payload, type, id })
+    })
+  }
+
+  /** Convite pelo código do amigo; resolve com a mensagem do servidor. */
+  requestFriend(code: string): Promise<string> {
+    return this.action('friend-add', { code })
+  }
+
+  acceptFriend(id: string): Promise<string> {
+    return this.action('friend-accept', { id })
+  }
+
+  declineFriend(id: string): Promise<string> {
+    return this.action('friend-decline', { id })
+  }
+
+  blockFriend(id: string): Promise<string> {
+    return this.action('friend-block', { id })
+  }
+
+  unblockFriend(id: string): Promise<string> {
+    return this.action('friend-unblock', { id })
+  }
+
   private send(message: Record<string, unknown>) {
     if (this.ws?.readyState === WebSocket.OPEN) {
       this.ws.send(JSON.stringify(message))
@@ -177,6 +276,7 @@ export class Presence {
     this.account = null
     if (token) this.send({ type: 'logout', session: token })
     await clearSession()
+    this.setFriends(EMPTY_FRIENDS)
     this.emit(this.ws?.readyState === WebSocket.OPEN ? 'open' : 'closed')
   }
 
