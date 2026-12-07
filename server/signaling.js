@@ -381,7 +381,7 @@ function startServer(options = {}) {
       } catch {
         return
       }
-      handlePresenceMessage(ws, msg, { store, verifyIdToken, presence }).catch((err) => {
+      handlePresenceMessage(ws, msg, { store, verifyIdToken, presence, rooms }).catch((err) => {
         console.error('Falha no canal da conta:', err.message)
       })
     })

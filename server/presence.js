@@ -1,6 +1,8 @@
 'use strict'
 
 const { newSessionToken, sessionExpiry, sessionHash } = require('./auth')
+const { friendsSnapshot, handleFriendMessage } = require('./friends')
+const { handleInviteMessage } = require('./invites')
 const { toPublicUser } = require('./store')
 
 /**
@@ -13,6 +15,27 @@ class Presence {
   constructor() {
     /** @type {Map<string, Set<any>>} */
     this.byUser = new Map()
+    /**
+     * Sala em que a pessoa está agora, por conta: {code, client}. A conexão da sala não
+     * sabe de conta nenhuma (entrar numa sala não exige login), então é o canal da conta
+     * que guarda onde a pessoa está — e é por aqui que o convite confere se quem manda
+     * está mesmo dentro da sala.
+     * @type {Map<string, {code: string, client: string}>}
+     */
+    this.rooms = new Map()
+  }
+
+  setRoom(userId, code, client) {
+    const key = String(userId)
+    if (!code) {
+      this.rooms.delete(key)
+      return
+    }
+    this.rooms.set(key, { code: String(code).toUpperCase(), client: String(client || '') })
+  }
+
+  currentRoom(userId) {
+    return this.rooms.get(String(userId)) ?? null
   }
 
   add(userId, ws) {
@@ -31,11 +54,21 @@ class Presence {
     const sockets = this.byUser.get(key)
     if (!sockets) return
     sockets.delete(ws)
-    if (sockets.size === 0) this.byUser.delete(key)
+    if (sockets.size === 0) {
+      this.byUser.delete(key)
+      // Sem conexão da conta não há a quem entregar convite nem para onde voltar: a
+      // sala conhecida não vale mais do que a conexão que a registrou.
+      this.rooms.delete(key)
+    }
   }
 
   isOnline(userId) {
     return (this.byUser.get(String(userId))?.size ?? 0) > 0
+  }
+
+  /** As conexões abertas da conta: o retrato de amigos vai para todas de uma vez. */
+  socketsOf(userId) {
+    return [...(this.byUser.get(String(userId)) ?? [])]
   }
 
   /** Os ids de `userIds` que estão online agora; é o que a lista de amigos usa. */
@@ -54,11 +87,16 @@ function deny(ws, message) {
   send(ws, { type: 'auth-denied', message })
 }
 
-function authenticate(ws, user, token, presence) {
+async function authenticate(ws, user, token, store, presence) {
   if (ws.userId && ws.userId !== String(user.id)) presence.remove(ws.userId, ws)
   ws.userId = String(user.id)
   presence.add(ws.userId, ws)
+
   send(ws, token ? { type: 'auth', user: toPublicUser(user), session: token } : { type: 'auth', user: toPublicUser(user) })
+
+  // O retrato de amigos vem junto do login: quem entra já vê a lista e os convites
+  // que esperaram por ele, sem um pedido a mais do app.
+  if (store) send(ws, await friendsSnapshot(store, presence, user.id))
 }
 
 /**
@@ -93,6 +131,26 @@ async function handlePresenceMessage(ws, msg, context) {
     return
   }
 
+  // Amizade vive no canal da conta: o código de amigo identifica uma pessoa, e sem
+  // identidade confirmada não há a quem pedir.
+  if (msg.type === 'friends' || msg.type.startsWith('friend-')) {
+    await handleFriendMessage(ws, msg, context)
+    return
+  }
+
+  if (msg.type.startsWith('invite-')) {
+    await handleInviteMessage(ws, msg, context)
+    return
+  }
+
+  // O app avisa em que sala está para o convite saber de onde ele sai; sem conta não
+  // há a quem associar, e a mensagem só limpa o que tivesse.
+  if (msg.type === 'room') {
+    if (!ws.userId) return
+    presence.setRoom(ws.userId, typeof msg.code === 'string' ? msg.code : '', msg.client)
+    return
+  }
+
   if (msg.type !== 'auth') return
   if (!store) {
     deny(ws, 'Conta não está configurada neste servidor.')
@@ -107,7 +165,7 @@ async function handlePresenceMessage(ws, msg, context) {
         deny(ws, 'Sessão expirada. Entre de novo.')
         return
       }
-      authenticate(ws, user, null, presence)
+      await authenticate(ws, user, null, store, presence)
       return
     } catch (err) {
       console.error('Falha ao ler a sessão:', err.message)
@@ -157,7 +215,7 @@ async function handlePresenceMessage(ws, msg, context) {
     token = null
   }
 
-  authenticate(ws, user, token, presence)
+  await authenticate(ws, user, token, store, presence)
 }
 
 module.exports = { Presence, handlePresenceMessage }

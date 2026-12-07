@@ -75,8 +75,18 @@ app.setAppUserModelId('com.sinal.desktop')
 // empacotador. Gerado por scripts/make-icon.mjs.
 const { startServer } = require('../server/signaling')
 const { signIn: googleSignIn } = require('./google-auth')
-const { linkFromArgv, roomCodeFromLink } = require('./deep-link')
+const { appLinkFromArgv, friendCodeFromLink, roomCodeFromLink } = require('./deep-link')
 const { resolveSourceAudio, warmWindowMap } = require('./window-pids')
+
+// Conta de teste do desenvolvimento: o app abre já "logado" nela (SINAL_DEV_ACCOUNT=ana)
+// e fala com o servidor de scripts/dev-contas.mjs, que aceita o token dev:ana no lugar
+// do Google. Só vale rodando pelo Electron fora do pacote: o app instalado ignora.
+const DEV_ACCOUNT = app.isPackaged ? '' : String(process.env.SINAL_DEV_ACCOUNT || '').trim().toLowerCase()
+if (DEV_ACCOUNT) {
+  // Perfil por conta: duas janelas de teste precisam de sessões separadas (e do
+  // próprio cadeado de instância única, senão a segunda se encerra na abertura).
+  app.setPath('userData', path.join(app.getPath('userData'), `dev-${DEV_ACCOUNT}`))
+}
 
 const requestedPort = Number(process.env.PORT)
 const PORT = Number.isInteger(requestedPort) && requestedPort > 0 ? requestedPort : 8787
@@ -95,7 +105,10 @@ let tray = null
 let quitting = false
 // Sala pedida por um link que chegou antes de o renderer poder receber (abertura pelo
 // link, com a página ainda carregando). Fica guardada até o React pedir em app:take-room.
-let pendingRoomCode = linkFromArgv(process.argv)
+// O convite de amigo segue o mesmo caminho, em app:take-friend.
+const linkOnBoot = appLinkFromArgv(process.argv)
+let pendingRoomCode = linkOnBoot?.kind === 'room' ? linkOnBoot.code : null
+let pendingFriendCode = linkOnBoot?.kind === 'friend' ? linkOnBoot.code : null
 
 // Sessão da conta no disco (userData), criptografada pelo DPAPI via safeStorage:
 // o token dá acesso à conta e não pode ficar em texto no perfil do Windows. Sem o
@@ -297,6 +310,21 @@ function openRoomFromLink(code) {
   pendingRoomCode = null
 }
 
+/**
+ * Convite de amigo sinal://amigo/CODE: mesma entrega da sala — janela na frente e o
+ * código para o React. Sem conta o app guarda o código e mostra a tela inicial; o
+ * convite só sai quando alguém entra, porque amizade precisa de identidade.
+ */
+function openFriendFromLink(code) {
+  if (!code) return
+  pendingFriendCode = code
+  showWindow()
+  if (!app.isReady() || !mainWindow || mainWindow.isDestroyed()) return
+  if (mainWindow.webContents.isLoading()) return
+  mainWindow.webContents.send('app:add-friend', code)
+  pendingFriendCode = null
+}
+
 /** Traz a janela de volta da bandeja, recriando-a se ela já tiver sido destruída. */
 function showWindow() {
   // Um segundo lançamento durante o boot não deve abrir janela antes da sala subir.
@@ -387,21 +415,26 @@ async function listenOnFreePort() {
 
 // Uma instância só: com o app na bandeja, abrir o atalho (ou o início com o sistema)
 // traz a janela que já existe em vez de subir outra instância e outra porta de sala.
-const hasSingleInstance = app.requestSingleInstanceLock()
+// Nas contas de teste isso é justamente o que não pode acontecer: duas contas são
+// duas janelas.
+const hasSingleInstance = DEV_ACCOUNT !== '' || app.requestSingleInstanceLock()
 if (!hasSingleInstance) {
   app.quit()
 } else {
     // No Windows o link chega aqui, nos argumentos da segunda instância.
   app.on('second-instance', (_event, argv) => {
-    const code = linkFromArgv(argv)
-    if (code) openRoomFromLink(code)
+    const link = appLinkFromArgv(argv)
+    if (link?.kind === 'room') openRoomFromLink(link.code)
+    else if (link?.kind === 'friend') openFriendFromLink(link.code)
     else showWindow()
   })
 
   // No macOS o link chega por este evento, e não pela linha de comando.
   app.on('open-url', (event, url) => {
     event.preventDefault()
-    openRoomFromLink(roomCodeFromLink(url))
+    const friend = friendCodeFromLink(url)
+    if (friend) openFriendFromLink(friend)
+    else openRoomFromLink(roomCodeFromLink(url))
   })
 }
 
@@ -578,10 +611,19 @@ app.whenReady().then(async () => {
     return code
   })
 
+  // Mesma ideia para o convite de amigo: só a primeira leitura recebe o código.
+  ipcMain.handle('app:take-friend', () => {
+    const code = pendingFriendCode
+    pendingFriendCode = null
+    return code
+  })
+
   // Conta Google: o login abre o navegador no processo principal (o renderer não
   // pode abrir janela nem receber o retorno do loopback), e o renderer manda o ID
   // token para o servidor da conta.
   ipcMain.handle('auth:google', async () => {
+    // Conta de teste: o servidor local reconhece este token sem falar com o Google.
+    if (DEV_ACCOUNT) return { ok: true, idToken: `dev:${DEV_ACCOUNT}` }
     try {
       return { ok: true, idToken: (await googleSignIn()).idToken }
     } catch (err) {

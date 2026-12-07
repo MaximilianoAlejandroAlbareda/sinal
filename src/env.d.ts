@@ -30,6 +30,10 @@ declare global {
       takePendingRoom: () => Promise<string | null>
       /** Link sinal://sala/CODE aberto com o app já em execução (inclusive na bandeja). */
       onOpenRoom: (callback: (code: string) => void) => () => void
+      /** Convite de amigo sinal://amigo/CODE que chegou antes de a página carregar. */
+      takePendingFriend: () => Promise<string | null>
+      /** Link sinal://amigo/CODE aberto com o app já em execução. */
+      onAddFriend: (callback: (code: string) => void) => () => void
       /** Controles da janela sem moldura (a topbar faz o que a barra do Windows faria). */
       minimizeWindow: () => Promise<void>
       toggleMaximizeWindow: () => Promise<boolean>
@@ -53,6 +57,8 @@ declare global {
       onAudioData: (callback: (chunk: AudioChunk) => void) => () => void
       /** Login com Google: abre o navegador e devolve o ID token (ou o erro). */
       googleIdToken: () => Promise<{ ok: boolean; idToken?: string; error?: string }>
+      /** Servidor do modo de teste (scripts/dev-contas.mjs); vazio fora dele. */
+      devSignalingUrl: string
       /** Sessão opaca guardada no disco (DPAPI); null quando não há. */
       readSession: () => Promise<{ token: string; user: { id: string; name: string; code: string } } | null>
       saveSession: (token: string, user: { id: string; name: string; code: string }) => Promise<boolean>

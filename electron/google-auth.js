@@ -33,9 +33,32 @@ function base64url(buffer) {
 }
 
 /**
+ * Credenciais do .env do projeto. O Electron não lê .env sozinho (só o Vite e o
+ * scripts/package.mjs leem), e sem isto o login em desenvolvimento falhava com
+ * "não está configurado neste build" até alguém exportar as duas variáveis à mão.
+ *
+ * Restrito a processo do Electron: nos testes (node/bun) o .env do repositório não
+ * pode fazer o login parecer configurado.
+ */
+function readEnvFile() {
+  if (!process.versions.electron) return {}
+  try {
+    const text = fs.readFileSync(path.join(__dirname, '..', '.env'), 'utf8')
+    const found = {}
+    for (const line of text.split(/\r?\n/)) {
+      const match = /^\s*(GOOGLE_CLIENT_ID|GOOGLE_CLIENT_SECRET)\s*=\s*(.*)$/.exec(line)
+      if (match) found[match[1]] = match[2].trim().replace(/^['"]|['"]$/g, '')
+    }
+    return found
+  } catch {
+    return {}
+  }
+}
+
+/**
  * Client id/secret do "Desktop app". No pacote eles vêm de
  * electron/google-config.json, gerado por scripts/package.mjs; em desenvolvimento,
- * das variáveis de ambiente.
+ * das variáveis de ambiente (exportadas ou no .env do projeto).
  */
 function readConfig() {
   try {
@@ -44,9 +67,10 @@ function readConfig() {
   } catch {
     // Sem arquivo é o desenvolvimento: cai nas variáveis.
   }
-  const clientId = process.env.GOOGLE_CLIENT_ID || ''
+  const fileEnv = readEnvFile()
+  const clientId = process.env.GOOGLE_CLIENT_ID || fileEnv.GOOGLE_CLIENT_ID || ''
   if (!clientId) return null
-  return { clientId, clientSecret: process.env.GOOGLE_CLIENT_SECRET || '' }
+  return { clientId, clientSecret: process.env.GOOGLE_CLIENT_SECRET || fileEnv.GOOGLE_CLIENT_SECRET || '' }
 }
 
 /**

@@ -7,10 +7,35 @@ const { randomBytes } = require('node:crypto')
  * intercambiáveis, e o servidor não sabe qual está em uso:
  *
  *   upsertUser({ googleSub, email, name }) -> Promise<user>
+ *   userByCode(code), userById(id) -> Promise<user | null>
  *   createSession(userId, tokenHash, expiresAt) -> Promise<void>
  *   sessionUser(tokenHash) -> Promise<user | null>   (só sessão ainda válida)
  *   deleteSession(tokenHash) -> Promise<void>
  *   close() -> Promise<void>
+ *
+ * Amizade (as regras ficam em server/friends.js, não aqui):
+ *
+ *   areFriends(a, b), addFriendship(a, b), removeFriendship(a, b)
+ *   listFriendIds(userId) -> Promise<string[]>
+ *   createFriendRequest(fromId, toId, expiresAt, createdAt)
+ *   friendRequestBetween(fromId, toId, now), friendRequestById(id)
+ *   deleteFriendRequest(id), deleteFriendRequestsBetween(a, b)
+ *   incomingFriendRequests(userId, now), outgoingFriendRequests(userId, now)
+ *   pruneFriendRequests(now)
+ *   countFriendInvites(userId, since), recordFriendInvite(userId, at)
+ *   isFriendBlocked(a, b), addFriendBlock(a, b), removeFriendBlock(a, b), listBlockedIds(userId)
+ *
+ * Convite de sala (a fila de 24 horas que o app mostra como cartão de aceitar/recusar):
+ *
+ *   createRoomInvite({fromId, toId, fromName, roomCode, createdAt, expiresAt})
+ *   roomInviteById(id), deleteRoomInvite(id), deleteRoomInvitesBetween(a, b)
+ *   incomingRoomInvites(userId, now) -> Promise<[{id, roomCode, fromName, expiresAt, from}]>
+ *   pruneRoomInvites(now)
+ *   countRoomInvites(userId, since), recordRoomInvite(userId, at)
+ *
+ * Pedido de amigo é { id, fromId, toId, createdAt, expiresAt } com as datas em
+ * milissegundos nos dois stores. Convite de sala é o mesmo acrescido de `fromName` e
+ * `roomCode`; `fromName` é o nome que a pessoa tinha na sala na hora do convite.
  *
  * user = { id, code, name, email }. O `id` pode vir número (bigint do Postgres)
  * ou texto (memória); quem compara usa String() dos dois lados.
