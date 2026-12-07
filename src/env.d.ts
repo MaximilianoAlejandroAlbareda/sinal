@@ -57,6 +57,8 @@ declare global {
       onAudioData: (callback: (chunk: AudioChunk) => void) => () => void
       /** Login com Google: abre o navegador e devolve o ID token (ou o erro). */
       googleIdToken: () => Promise<{ ok: boolean; idToken?: string; error?: string }>
+      /** Servidor do modo de teste (scripts/dev-contas.mjs); vazio fora dele. */
+      devSignalingUrl: string
       /** Sessão opaca guardada no disco (DPAPI); null quando não há. */
       readSession: () => Promise<{ token: string; user: { id: string; name: string; code: string } } | null>
       saveSession: (token: string, user: { id: string; name: string; code: string }) => Promise<boolean>

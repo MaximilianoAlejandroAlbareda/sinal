@@ -78,6 +78,16 @@ const { signIn: googleSignIn } = require('./google-auth')
 const { appLinkFromArgv, friendCodeFromLink, roomCodeFromLink } = require('./deep-link')
 const { resolveSourceAudio, warmWindowMap } = require('./window-pids')
 
+// Conta de teste do desenvolvimento: o app abre já "logado" nela (SINAL_DEV_ACCOUNT=ana)
+// e fala com o servidor de scripts/dev-contas.mjs, que aceita o token dev:ana no lugar
+// do Google. Só vale rodando pelo Electron fora do pacote: o app instalado ignora.
+const DEV_ACCOUNT = app.isPackaged ? '' : String(process.env.SINAL_DEV_ACCOUNT || '').trim().toLowerCase()
+if (DEV_ACCOUNT) {
+  // Perfil por conta: duas janelas de teste precisam de sessões separadas (e do
+  // próprio cadeado de instância única, senão a segunda se encerra na abertura).
+  app.setPath('userData', path.join(app.getPath('userData'), `dev-${DEV_ACCOUNT}`))
+}
+
 const requestedPort = Number(process.env.PORT)
 const PORT = Number.isInteger(requestedPort) && requestedPort > 0 ? requestedPort : 8787
 // O servidor escuta em todas as interfaces para que o link da sala funcione na rede
@@ -405,7 +415,9 @@ async function listenOnFreePort() {
 
 // Uma instância só: com o app na bandeja, abrir o atalho (ou o início com o sistema)
 // traz a janela que já existe em vez de subir outra instância e outra porta de sala.
-const hasSingleInstance = app.requestSingleInstanceLock()
+// Nas contas de teste isso é justamente o que não pode acontecer: duas contas são
+// duas janelas.
+const hasSingleInstance = DEV_ACCOUNT !== '' || app.requestSingleInstanceLock()
 if (!hasSingleInstance) {
   app.quit()
 } else {
@@ -610,6 +622,8 @@ app.whenReady().then(async () => {
   // pode abrir janela nem receber o retorno do loopback), e o renderer manda o ID
   // token para o servidor da conta.
   ipcMain.handle('auth:google', async () => {
+    // Conta de teste: o servidor local reconhece este token sem falar com o Google.
+    if (DEV_ACCOUNT) return { ok: true, idToken: `dev:${DEV_ACCOUNT}` }
     try {
       return { ok: true, idToken: (await googleSignIn()).idToken }
     } catch (err) {

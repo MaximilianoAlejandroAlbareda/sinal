@@ -50,6 +50,12 @@ contextBridge.exposeInMainWorld('sinal', {
   },
   /** Login com Google: abre o navegador e devolve o ID token (ou o erro). */
   googleIdToken: () => ipcRenderer.invoke('auth:google'),
+  /**
+   * Endereço do servidor de contas de teste (scripts/dev-contas.mjs). Só vem
+   * preenchido quando a variável é definida ao abrir o app pelo Electron fora do
+   * pacote; o app instalado nunca a recebe.
+   */
+  devSignalingUrl: process.env.SINAL_DEV_SIGNALING_URL || '',
   /** Sessão opaca guardada no disco (DPAPI); null quando não há. */
   readSession: () => ipcRenderer.invoke('auth:read'),
   saveSession: (token, user) => ipcRenderer.invoke('auth:save', token, user),

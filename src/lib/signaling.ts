@@ -99,6 +99,12 @@ export function publicAppUrl(): string | null {
 }
 
 export function signalingUrl(): string {
+  // Desenvolvimento com contas de teste (scripts/dev-contas.mjs): o processo principal
+  // passa o endereço do servidor local que aceita contas de mentira, e assim o teste
+  // não precisa de uma build só para apontar para ele.
+  const dev = window.sinal?.devSignalingUrl
+  if (dev) return dev
+
   const explicit = import.meta.env.VITE_SIGNALING_URL as string | undefined
   if (explicit) return explicit
 
