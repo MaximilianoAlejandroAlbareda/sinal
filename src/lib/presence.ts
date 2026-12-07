@@ -237,6 +237,11 @@ export class Presence {
     return this.action('friend-decline', { id })
   }
 
+  /** Tira a pessoa dos amigos sem bloquear: dá para convidar de novo depois. */
+  removeFriend(id: string): Promise<string> {
+    return this.action('friend-remove', { id })
+  }
+
   blockFriend(id: string): Promise<string> {
     return this.action('friend-block', { id })
   }

@@ -464,16 +464,6 @@ input:focus {
   -webkit-app-region: no-drag;
 }
 
-.account-code {
-  padding: 5px 9px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.16em;
-}
-
 .account-name {
   max-width: 22ch;
   overflow: hidden;

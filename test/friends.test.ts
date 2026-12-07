@@ -191,6 +191,58 @@ describe('aceite e recusa', () => {
   })
 })
 
+describe('remover amigo', () => {
+  /** Ana e Beto já amigos, com os dois sockets ligados para ver os dois retratos. */
+  async function pair() {
+    const world1 = await world()
+    const a = socket(world1.ana.id)
+    const b = socket(world1.beto.id)
+    world1.presence.add(world1.ana.id, a.ws)
+    world1.presence.add(world1.beto.id, b.ws)
+    await say(a, { type: 'friend-add', id: 'p1', code: world1.beto.code }, world1.store, world1.presence)
+    await say(b, { type: 'friend-accept', id: last(b.sent, 'friends')?.incoming[0].id }, world1.store, world1.presence)
+    return { ...world1, a, b }
+  }
+
+  it('desfaz a amizade dos dois lados sem bloquear', async () => {
+    const { store, presence, ana, beto, a, b } = await pair()
+    expect(await store.areFriends(ana.id, beto.id)).toBe(true)
+
+    await say(a, { type: 'friend-remove', id: beto.id }, store, presence)
+
+    expect(last(a.sent, 'friend-result')).toMatchObject({ ok: true })
+    expect(last(a.sent, 'friend-result')?.message).toContain('saiu da sua lista')
+    expect(await store.areFriends(ana.id, beto.id)).toBe(false)
+    expect(await store.areFriends(beto.id, ana.id)).toBe(false)
+    // Nada de bloqueio: a pessoa removida não entra na lista de bloqueados.
+    expect(await store.isFriendBlocked(ana.id, beto.id)).toBe(false)
+    expect(last(a.sent, 'friends')?.friends).toHaveLength(0)
+    expect(last(a.sent, 'friends')?.blocked).toHaveLength(0)
+    expect(last(b.sent, 'friends')?.friends).toHaveLength(0)
+  })
+
+  it('quem foi removido pode ser convidado de novo', async () => {
+    const { store, presence, beto, a } = await pair()
+
+    await say(a, { type: 'friend-remove', id: beto.id }, store, presence)
+    await say(a, { type: 'friend-add', id: 'p2', code: beto.code }, store, presence)
+
+    expect(last(a.sent, 'friend-result')).toMatchObject({ ok: true })
+    expect(last(a.sent, 'friends')?.outgoing[0].user.name).toBe('Beto')
+  })
+
+  it('remover quem não está mais na lista responde sem criar bloqueio', async () => {
+    const { store, presence, ana, beto, a } = await pair()
+
+    await say(a, { type: 'friend-remove', id: beto.id }, store, presence)
+    await say(a, { type: 'friend-remove', id: beto.id }, store, presence)
+
+    expect(last(a.sent, 'friend-result')).toMatchObject({ ok: true })
+    expect(last(a.sent, 'friend-result')?.message).toContain('não está mais')
+    expect(await store.isFriendBlocked(ana.id, beto.id)).toBe(false)
+  })
+})
+
 describe('bloqueio', () => {
   it('bloquear derruba a amizade e o convite pendente dos dois lados', async () => {
     const { store, presence, ana, beto } = await world()

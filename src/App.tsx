@@ -97,6 +97,7 @@ export default function App() {
           onAddFriend={(code) => withPresence((client) => client.requestFriend(code))}
           onAcceptFriend={(id) => withPresence((client) => client.acceptFriend(id))}
           onDeclineFriend={(id) => withPresence((client) => client.declineFriend(id))}
+          onRemoveFriend={(id) => withPresence((client) => client.removeFriend(id))}
           onBlockFriend={(id) => withPresence((client) => client.blockFriend(id))}
           onUnblockFriend={(id) => withPresence((client) => client.unblockFriend(id))}
         />

@@ -152,6 +152,25 @@ async function declineFriend(ws, msg, me, { store, presence }) {
   await pushSnapshot(store, presence, request.fromId)
 }
 
+async function removeFriend(ws, msg, me, { store, presence }) {
+  const target = await store.userById(clean(msg.id, 40))
+  if (!target || String(target.id) === String(me.id)) {
+    result(ws, msg, false, 'Não foi possível remover essa pessoa.')
+    return
+  }
+  if (!(await store.areFriends(me.id, target.id))) {
+    result(ws, msg, true, `${target.name} não está mais na sua lista de amigos.`)
+    return
+  }
+
+  // Remover é só desfazer a amizade: diferente de bloquear, não cria impedimento
+  // para um convite novo, então o código da pessoa continua valendo.
+  await store.removeFriendship(me.id, target.id)
+  result(ws, msg, true, `${target.name} saiu da sua lista de amigos.`)
+  await pushSnapshot(store, presence, me.id)
+  await pushSnapshot(store, presence, target.id)
+}
+
 async function blockUser(ws, msg, me, { store, presence }) {
   const target = await store.userById(clean(msg.id, 40))
   if (!target || String(target.id) === String(me.id)) {
@@ -216,6 +235,8 @@ async function handleFriendMessage(ws, msg, context) {
       return acceptFriend(ws, msg, me, context)
     case 'friend-decline':
       return declineFriend(ws, msg, me, context)
+    case 'friend-remove':
+      return removeFriend(ws, msg, me, context)
     case 'friend-block':
       return blockUser(ws, msg, me, context)
     case 'friend-unblock':

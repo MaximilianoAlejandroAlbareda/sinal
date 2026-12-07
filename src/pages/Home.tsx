@@ -45,6 +45,7 @@ type HomeProps = {
   onAddFriend?: (code: string) => Promise<string>
   onAcceptFriend?: (id: string) => Promise<string>
   onDeclineFriend?: (id: string) => Promise<string>
+  onRemoveFriend?: (id: string) => Promise<string>
   onBlockFriend?: (id: string) => Promise<string>
   onUnblockFriend?: (id: string) => Promise<string>
 }
@@ -59,6 +60,7 @@ export default function Home({
   onAddFriend,
   onAcceptFriend,
   onDeclineFriend,
+  onRemoveFriend,
   onBlockFriend,
   onUnblockFriend,
 }: HomeProps) {
@@ -75,6 +77,9 @@ export default function Home({
   // Bloquear derruba a amizade e os convites, e não tem desfazer automático: o
   // primeiro clique só pede confirmação, na própria linha.
   const [confirmBlock, setConfirmBlock] = useState<string | null>(null)
+  // Remover também pede confirmação: desfaz a amizade (sem bloquear) e não tem
+  // como voltar atrás sem um convite novo.
+  const [confirmRemove, setConfirmRemove] = useState<string | null>(null)
 
   // Logado, o nome da conta só preenche o nome da sala quando ele ainda está
   // vazio: quem já escolheu um nome não tem o dele trocado pela conta.
@@ -177,6 +182,11 @@ export default function Home({
     setConfirmBlock(null)
   }
 
+  async function removeFriend(id: string) {
+    await runFriendAction(() => onRemoveFriend?.(id))
+    setConfirmRemove(null)
+  }
+
   // O código, e não o link: `sinal://amigo/CODE` só é clicável onde o app está
   // instalado e registrado, e colado num chat ele vira texto morto. O código de 8
   // caracteres funciona em qualquer lugar e é o que a outra pessoa digita.
@@ -227,9 +237,6 @@ export default function Home({
             <Changelog />
             {account ? (
               <div className="account-chip">
-                <span className="account-code" title="Seu código de amigo">
-                  {account.code}
-                </span>
                 <span className="account-name">{account.name}</span>
                 <button type="button" className="button ghost small" onClick={signOut} disabled={busy}>
                   Sair
@@ -397,13 +404,20 @@ export default function Home({
             <ul className="friend-list">
               {friends.friends.map((person) => {
                 const confirming = confirmBlock === person.id
+                const removing = confirmRemove === person.id
                 return (
                   <li key={person.id}>
                     <span className={person.online ? 'friend-dot online' : 'friend-dot'} aria-hidden="true" />
                     <span className="friend-who">
                       <span className="friend-name">{person.name}</span>
                       <span className="friend-note">
-                        {confirming ? 'Bloquear apaga a amizade. Confirmar?' : person.online ? 'online' : 'offline'}
+                        {confirming
+                          ? 'Bloquear apaga a amizade. Confirmar?'
+                          : removing
+                            ? 'Remover desfaz a amizade. Confirmar?'
+                            : person.online
+                              ? 'online'
+                              : 'offline'}
                       </span>
                     </span>
                     {confirming ? (
@@ -425,15 +439,50 @@ export default function Home({
                           Cancelar
                         </button>
                       </>
+                    ) : removing ? (
+                      <>
+                        <button
+                          type="button"
+                          className="button small"
+                          disabled={friendBusy}
+                          onClick={() => void removeFriend(person.id)}
+                        >
+                          Remover mesmo
+                        </button>
+                        <button
+                          type="button"
+                          className="button ghost small"
+                          disabled={friendBusy}
+                          onClick={() => setConfirmRemove(null)}
+                        >
+                          Cancelar
+                        </button>
+                      </>
                     ) : (
-                      <button
-                        type="button"
-                        className="button ghost small"
-                        disabled={friendBusy}
-                        onClick={() => setConfirmBlock(person.id)}
-                      >
-                        Bloquear
-                      </button>
+                      <>
+                        <button
+                          type="button"
+                          className="button ghost small"
+                          disabled={friendBusy}
+                          onClick={() => {
+                            setConfirmBlock(null)
+                            setConfirmRemove(person.id)
+                          }}
+                        >
+                          Remover
+                        </button>
+                        <button
+                          type="button"
+                          className="button ghost small"
+                          disabled={friendBusy}
+                          onClick={() => {
+                            setConfirmRemove(null)
+                            setConfirmBlock(person.id)
+                          }}
+                        >
+                          Bloquear
+                        </button>
+                      </>
                     )}
                   </li>
                 )
