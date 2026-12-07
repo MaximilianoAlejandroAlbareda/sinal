@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'bun:test'
 import { createMemoryStore } from '../server/store-memory.js'
 import { Presence } from '../server/presence.js'
-import { INVITE_TTL_MS, handleInviteMessage } from '../server/invites.js'
+import { INVITE_TTL_MS, ROOM_INVITES_PER_HOUR, handleInviteMessage } from '../server/invites.js'
 import { handleFriendMessage } from '../server/friends.js'
 
 // Convite de sala: mesma abordagem dos testes de amigos — entra a mensagem e sai o
@@ -196,6 +196,30 @@ describe('convite de sala', () => {
     await handleFriendMessage(a.ws, { type: 'friend-block', id: w.beto.id }, context(w))
 
     expect(last(b.sent, 'friends')?.invites).toHaveLength(0)
+  })
+
+  it('para no teto de convites de sala por hora', async () => {
+    const w = await world()
+    const a = socket(w.ana.id)
+    w.presence.add(w.ana.id, a.ws)
+    for (let index = 0; index < ROOM_INVITES_PER_HOUR; index += 1) await w.store.recordRoomInvite(w.ana.id, new Date())
+
+    await invite(a, { type: 'invite-send', id: 'p1', to: w.beto.id, room: 'ABCD' }, w)
+
+    expect(last(a.sent, 'invite-result')).toMatchObject({ ok: false })
+    expect(last(a.sent, 'invite-result')?.message).toContain(`Limite de ${ROOM_INVITES_PER_HOUR} convites por hora`)
+  })
+
+  it('convites de sala de mais de uma hora atrás não contam', async () => {
+    const w = await world()
+    const a = socket(w.ana.id)
+    w.presence.add(w.ana.id, a.ws)
+    const twoHoursAgo = new Date(Date.now() - 2 * 60 * 60 * 1000)
+    for (let index = 0; index < ROOM_INVITES_PER_HOUR; index += 1) await w.store.recordRoomInvite(w.ana.id, twoHoursAgo)
+
+    await invite(a, { type: 'invite-send', id: 'p1', to: w.beto.id, room: 'ABCD' }, w)
+
+    expect(last(a.sent, 'invite-result')).toMatchObject({ ok: true })
   })
 
   it('sem conta não convida', async () => {

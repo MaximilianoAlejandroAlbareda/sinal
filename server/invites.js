@@ -7,6 +7,12 @@ const { pushSnapshot } = require('./friends')
 // ainda encontra o convite no dia seguinte, e o código da sala continua o mesmo.
 const INVITE_TTL_MS = 24 * 60 * 60 * 1000
 
+// O teto por hora existe porque o convite vale para qualquer amigo: sem ele, quem tem
+// a lista cheia enche a fila dos outros. Conta envios, e não convites na fila, para
+// renovar o mesmo convite também gastar a cota.
+const ROOM_INVITES_PER_HOUR = 20
+const INVITE_WINDOW_MS = 60 * 60 * 1000
+
 const clean = (value, max) => String(value ?? '').trim().slice(0, max)
 
 function send(ws, payload) {
@@ -78,6 +84,12 @@ async function sendInvite(ws, msg, me, { store, presence, rooms }) {
   }
 
   const now = Date.now()
+  const sent = await store.countRoomInvites(me.id, now - INVITE_WINDOW_MS)
+  if (sent >= ROOM_INVITES_PER_HOUR) {
+    result(ws, msg, false, `Limite de ${ROOM_INVITES_PER_HOUR} convites por hora. Tente de novo mais tarde.`)
+    return
+  }
+
   const invite = await store.createRoomInvite({
     fromId: me.id,
     toId: target.id,
@@ -87,6 +99,7 @@ async function sendInvite(ws, msg, me, { store, presence, rooms }) {
     expiresAt: new Date(now + INVITE_TTL_MS),
   })
 
+  await store.recordRoomInvite(me.id, new Date(now))
   result(ws, msg, true, `Convite enviado para ${target.name}.`, { room: inside.room })
 
   // Ao vivo, para o som e o aviso chegarem na hora; a lista vem no retrato abaixo,
@@ -189,4 +202,4 @@ async function handleInviteMessage(ws, msg, context) {
   }
 }
 
-module.exports = { INVITE_TTL_MS, handleInviteMessage }
+module.exports = { INVITE_TTL_MS, ROOM_INVITES_PER_HOUR, handleInviteMessage }

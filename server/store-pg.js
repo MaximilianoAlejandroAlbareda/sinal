@@ -66,6 +66,12 @@ CREATE TABLE IF NOT EXISTS room_invites (
   CONSTRAINT room_invites_nao_e_voce CHECK (from_user_id <> to_user_id)
 );
 CREATE INDEX IF NOT EXISTS room_invites_por_destino ON room_invites (to_user_id, expires_at);
+CREATE TABLE IF NOT EXISTS room_invite_sends (
+  id bigserial PRIMARY KEY,
+  user_id bigint NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS room_invite_sends_por_hora ON room_invite_sends (user_id, created_at);
 CREATE INDEX IF NOT EXISTS friend_requests_por_destino ON friend_requests (to_user_id, expires_at);
 `
 
@@ -301,6 +307,18 @@ function createPgStore(options = {}) {
     await pool.query('INSERT INTO friend_invites (user_id, created_at) VALUES ($1, $2)', [userId, at])
   }
 
+  async function countRoomInvites(userId, since) {
+    const { rows } = await pool.query(
+      'SELECT count(*)::int AS n FROM room_invite_sends WHERE user_id = $1 AND created_at > $2',
+      [userId, new Date(since)],
+    )
+    return Number(rows[0]?.n ?? 0)
+  }
+
+  async function recordRoomInvite(userId, at = new Date()) {
+    await pool.query('INSERT INTO room_invite_sends (user_id, created_at) VALUES ($1, $2)', [userId, at])
+  }
+
   async function createRoomInvite({ fromId, toId, fromName, roomCode, createdAt, expiresAt }) {
     // A UNIQUE (from, to, room) é o que impede dois cartões iguais: convidar de novo
     // renova o prazo do convite que já está na fila.
@@ -400,6 +418,8 @@ function createPgStore(options = {}) {
     pruneFriendRequests,
     countFriendInvites,
     recordFriendInvite,
+    countRoomInvites,
+    recordRoomInvite,
     isFriendBlocked,
     addFriendBlock,
     removeFriendBlock,

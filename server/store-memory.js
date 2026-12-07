@@ -30,6 +30,8 @@ function createMemoryStore() {
   const requests = new Map()
   /** @type {Map<string, number[]>} */
   const invites = new Map()
+  /** @type {Map<string, number[]>} */
+  const roomInviteSends = new Map()
   /** @type {Map<string, {id: string, fromId: string, toId: string, fromName: string, roomCode: string, createdAt: number, expiresAt: number}>} */
   const roomInvites = new Map()
   let requestSeq = 0
@@ -182,6 +184,19 @@ function createMemoryStore() {
       const sentAt = invites.get(key(userId)) ?? []
       sentAt.push(new Date(at).getTime())
       invites.set(key(userId), sentAt)
+    },
+
+    async countRoomInvites(userId, since) {
+      const sentAt = roomInviteSends.get(key(userId)) ?? []
+      return sentAt.filter((at) => at > Number(since)).length
+    },
+
+    async recordRoomInvite(userId, at = new Date()) {
+      // Mesma regra do convite de amigo: guarda o envio cru, e a janela é aplicada
+      // na contagem.
+      const sentAt = roomInviteSends.get(key(userId)) ?? []
+      sentAt.push(new Date(at).getTime())
+      roomInviteSends.set(key(userId), sentAt)
     },
 
     async createRoomInvite({ fromId, toId, fromName, roomCode, createdAt, expiresAt }) {

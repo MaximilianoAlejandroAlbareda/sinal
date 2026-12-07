@@ -31,6 +31,7 @@ const { randomBytes } = require('node:crypto')
  *   roomInviteById(id), deleteRoomInvite(id), deleteRoomInvitesBetween(a, b)
  *   incomingRoomInvites(userId, now) -> Promise<[{id, roomCode, fromName, expiresAt, from}]>
  *   pruneRoomInvites(now)
+ *   countRoomInvites(userId, since), recordRoomInvite(userId, at)
  *
  * Pedido de amigo é { id, fromId, toId, createdAt, expiresAt } com as datas em
  * milissegundos nos dois stores. Convite de sala é o mesmo acrescido de `fromName` e

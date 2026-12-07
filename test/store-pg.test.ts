@@ -46,7 +46,7 @@ describe('schema no boot', () => {
     expect(await store.init()).toBe(pool)
     expect(pool.calls[0].sql).toContain('CREATE TABLE IF NOT EXISTS users')
     expect(pool.calls[0].sql).toContain('CREATE TABLE IF NOT EXISTS sessions')
-    for (const table of ['friends', 'friend_requests', 'friend_blocks', 'friend_invites']) {
+    for (const table of ['friends', 'friend_requests', 'friend_blocks', 'friend_invites', 'room_invite_sends']) {
       expect(pool.calls[0].sql).toContain(`CREATE TABLE IF NOT EXISTS ${table}`)
     }
   })
@@ -117,6 +117,21 @@ describe('amizades', () => {
     expect(pool.calls[0].sql).toContain('FROM friend_invites')
     expect(pool.calls[1].sql).toContain('INSERT INTO friend_invites')
     expect(pool.calls[1].params?.[1]).toEqual(new Date(5_000))
+  })
+
+  it('conta os envios de convite de sala e registra cada envio', async () => {
+    const pool = fakePool([
+      { rows: [{ n: 2 }] },
+      { rows: [] },
+    ])
+    const store = createPgStore({ pool })
+
+    expect(await store.countRoomInvites('1', Date.now() - 60_000)).toBe(2)
+    await store.recordRoomInvite('1', new Date(6_000))
+
+    expect(pool.calls[0].sql).toContain('FROM room_invite_sends')
+    expect(pool.calls[1].sql).toContain('INSERT INTO room_invite_sends')
+    expect(pool.calls[1].params?.[1]).toEqual(new Date(6_000))
   })
 })
 
