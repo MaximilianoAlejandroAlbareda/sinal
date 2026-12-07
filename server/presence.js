@@ -2,6 +2,7 @@
 
 const { newSessionToken, sessionExpiry, sessionHash } = require('./auth')
 const { friendsSnapshot, handleFriendMessage } = require('./friends')
+const { handleInviteMessage } = require('./invites')
 const { toPublicUser } = require('./store')
 
 /**
@@ -14,6 +15,27 @@ class Presence {
   constructor() {
     /** @type {Map<string, Set<any>>} */
     this.byUser = new Map()
+    /**
+     * Sala em que a pessoa está agora, por conta: {code, client}. A conexão da sala não
+     * sabe de conta nenhuma (entrar numa sala não exige login), então é o canal da conta
+     * que guarda onde a pessoa está — e é por aqui que o convite confere se quem manda
+     * está mesmo dentro da sala.
+     * @type {Map<string, {code: string, client: string}>}
+     */
+    this.rooms = new Map()
+  }
+
+  setRoom(userId, code, client) {
+    const key = String(userId)
+    if (!code) {
+      this.rooms.delete(key)
+      return
+    }
+    this.rooms.set(key, { code: String(code).toUpperCase(), client: String(client || '') })
+  }
+
+  currentRoom(userId) {
+    return this.rooms.get(String(userId)) ?? null
   }
 
   add(userId, ws) {
@@ -32,7 +54,12 @@ class Presence {
     const sockets = this.byUser.get(key)
     if (!sockets) return
     sockets.delete(ws)
-    if (sockets.size === 0) this.byUser.delete(key)
+    if (sockets.size === 0) {
+      this.byUser.delete(key)
+      // Sem conexão da conta não há a quem entregar convite nem para onde voltar: a
+      // sala conhecida não vale mais do que a conexão que a registrou.
+      this.rooms.delete(key)
+    }
   }
 
   isOnline(userId) {
@@ -108,6 +135,19 @@ async function handlePresenceMessage(ws, msg, context) {
   // identidade confirmada não há a quem pedir.
   if (msg.type === 'friends' || msg.type.startsWith('friend-')) {
     await handleFriendMessage(ws, msg, context)
+    return
+  }
+
+  if (msg.type.startsWith('invite-')) {
+    await handleInviteMessage(ws, msg, context)
+    return
+  }
+
+  // O app avisa em que sala está para o convite saber de onde ele sai; sem conta não
+  // há a quem associar, e a mensagem só limpa o que tivesse.
+  if (msg.type === 'room') {
+    if (!ws.userId) return
+    presence.setRoom(ws.userId, typeof msg.code === 'string' ? msg.code : '', msg.client)
     return
   }
 

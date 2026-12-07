@@ -61,3 +61,14 @@ export function playJoin() {
 export function playLeave() {
   bell(false)
 }
+
+/**
+ * Convite chegando: duas notas que sobem, mais curtas e agudas que o sino da sala —
+ * dá para distinguir "alguém entrou" de "estão me chamando" sem olhar a tela.
+ */
+export function playInvite() {
+  const ac = audio()
+  if (!ac) return
+  tone(ac, 587.33, { dur: 0.32, gain: 0.07 })
+  tone(ac, 880, { at: 0.15, dur: 0.45, gain: 0.06 })
+}

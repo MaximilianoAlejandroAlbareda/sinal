@@ -54,6 +54,18 @@ CREATE TABLE IF NOT EXISTS friend_invites (
   created_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS friend_invites_por_hora ON friend_invites (user_id, created_at);
+CREATE TABLE IF NOT EXISTS room_invites (
+  id bigserial PRIMARY KEY,
+  from_user_id bigint NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  to_user_id bigint NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  from_name text NOT NULL,
+  room_code text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  expires_at timestamptz NOT NULL,
+  UNIQUE (from_user_id, to_user_id, room_code),
+  CONSTRAINT room_invites_nao_e_voce CHECK (from_user_id <> to_user_id)
+);
+CREATE INDEX IF NOT EXISTS room_invites_por_destino ON room_invites (to_user_id, expires_at);
 CREATE INDEX IF NOT EXISTS friend_requests_por_destino ON friend_requests (to_user_id, expires_at);
 `
 
@@ -85,6 +97,21 @@ function toRequest(row) {
     expiresAt: row.expires_at.getTime(),
   }
 }
+
+/** Convite de sala no formato comum aos dois stores (datas em milissegundos). */
+function toRoomInvite(row) {
+  return {
+    id: String(row.id),
+    fromId: String(row.from_user_id),
+    toId: String(row.to_user_id),
+    fromName: row.from_name,
+    roomCode: row.room_code,
+    createdAt: row.created_at.getTime(),
+    expiresAt: row.expires_at.getTime(),
+  }
+}
+
+const INVITE_COLUMNS = 'id, from_user_id, to_user_id, from_name, room_code, created_at, expires_at'
 
 /**
  * Postgres (o Supabase é o escolhido, mas serve qualquer Postgres free).
@@ -274,6 +301,58 @@ function createPgStore(options = {}) {
     await pool.query('INSERT INTO friend_invites (user_id, created_at) VALUES ($1, $2)', [userId, at])
   }
 
+  async function createRoomInvite({ fromId, toId, fromName, roomCode, createdAt, expiresAt }) {
+    // A UNIQUE (from, to, room) é o que impede dois cartões iguais: convidar de novo
+    // renova o prazo do convite que já está na fila.
+    const { rows } = await pool.query(
+      `INSERT INTO room_invites (from_user_id, to_user_id, from_name, room_code, created_at, expires_at)
+       VALUES ($1, $2, $3, $4, $5, $6)
+       ON CONFLICT (from_user_id, to_user_id, room_code) DO UPDATE
+         SET from_name = EXCLUDED.from_name, created_at = EXCLUDED.created_at, expires_at = EXCLUDED.expires_at
+       RETURNING ${INVITE_COLUMNS}`,
+      [fromId, toId, fromName, roomCode, createdAt ?? new Date(), expiresAt],
+    )
+    return toRoomInvite(rows[0])
+  }
+
+  async function roomInviteById(id) {
+    const { rows } = await pool.query(`SELECT ${INVITE_COLUMNS} FROM room_invites WHERE id = $1`, [id])
+    return rows[0] ? toRoomInvite(rows[0]) : null
+  }
+
+  async function deleteRoomInvite(id) {
+    await pool.query('DELETE FROM room_invites WHERE id = $1', [id])
+  }
+
+  async function deleteRoomInvitesBetween(a, b) {
+    await pool.query(
+      `DELETE FROM room_invites
+       WHERE (from_user_id = $1 AND to_user_id = $2) OR (from_user_id = $2 AND to_user_id = $1)`,
+      [a, b],
+    )
+  }
+
+  async function incomingRoomInvites(userId, now = Date.now()) {
+    const { rows } = await pool.query(
+      `SELECT i.id, i.from_name, i.room_code, i.expires_at, u.id AS user_id, u.code, u.name, u.email
+       FROM room_invites i JOIN users u ON u.id = i.from_user_id
+       WHERE i.to_user_id = $1 AND i.expires_at > $2
+       ORDER BY i.created_at, i.id`,
+      [userId, new Date(now)],
+    )
+    return rows.map((row) => ({
+      id: String(row.id),
+      roomCode: row.room_code,
+      fromName: row.from_name,
+      expiresAt: row.expires_at.getTime(),
+      from: { id: String(row.user_id), code: row.code, name: row.name, email: row.email },
+    }))
+  }
+
+  async function pruneRoomInvites(now = Date.now()) {
+    await pool.query('DELETE FROM room_invites WHERE expires_at <= $1', [new Date(now)])
+  }
+
   async function isFriendBlocked(a, b) {
     const { rows } = await pool.query(
       `SELECT 1 FROM friend_blocks
@@ -325,6 +404,12 @@ function createPgStore(options = {}) {
     addFriendBlock,
     removeFriendBlock,
     listBlockedIds,
+    createRoomInvite,
+    roomInviteById,
+    deleteRoomInvite,
+    deleteRoomInvitesBetween,
+    incomingRoomInvites,
+    pruneRoomInvites,
     close: () => pool.end(),
   }
 }

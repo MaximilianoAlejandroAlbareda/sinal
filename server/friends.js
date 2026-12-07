@@ -31,6 +31,7 @@ function publicFriend(user, presence) {
  */
 async function friendsSnapshot(store, presence, userId, now = Date.now()) {
   await store.pruneFriendRequests(now)
+  await store.pruneRoomInvites(now)
 
   const friends = []
   for (const id of await store.listFriendIds(userId)) {
@@ -57,7 +58,17 @@ async function friendsSnapshot(store, presence, userId, now = Date.now()) {
     if (user) blocked.push(publicFriend(user, presence))
   }
 
-  return { type: 'friends', friends, incoming, outgoing, blocked }
+  // Convite de sala vem junto: é a fila que esperou a pessoa ficar online, e o
+  // cartão de aceitar/recusar é desenhado a partir daqui.
+  const invites = (await store.incomingRoomInvites(userId, now)).map((invite) => ({
+    id: String(invite.id),
+    room: String(invite.roomCode),
+    fromName: invite.fromName,
+    expiresAt: invite.expiresAt,
+    from: publicFriend(invite.from, presence),
+  }))
+
+  return { type: 'friends', friends, incoming, outgoing, blocked, invites }
 }
 
 /** Manda o retrato novo para todas as janelas abertas da conta (se ela estiver online). */
@@ -187,6 +198,7 @@ async function blockUser(ws, msg, me, { store, presence }) {
   await store.addFriendBlock(me.id, target.id)
   await store.removeFriendship(me.id, target.id)
   await store.deleteFriendRequestsBetween(me.id, target.id)
+  await store.deleteRoomInvitesBetween(me.id, target.id)
   result(ws, msg, true, `${target.name} foi bloqueado.`)
   await pushSnapshot(store, presence, me.id)
   await pushSnapshot(store, presence, target.id)
@@ -250,4 +262,5 @@ module.exports = {
   REQUEST_TTL_MS,
   friendsSnapshot,
   handleFriendMessage,
+  pushSnapshot,
 }

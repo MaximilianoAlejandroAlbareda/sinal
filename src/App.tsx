@@ -3,11 +3,33 @@ import Home from './pages/Home'
 import Room from './pages/Room'
 import UpdateBanner from './components/UpdateBanner'
 import { parseHash, type Route } from './lib/roomRoute'
-import { EMPTY_FRIENDS, Presence, type FriendsState, type PresenceState } from './lib/presence'
+import { EMPTY_FRIENDS, Presence, type FriendsState, type PresenceState, type RoomInvite } from './lib/presence'
 import type { Account } from './lib/identity'
+import { localClientId } from './lib/signaling'
+import { playInvite } from './lib/sounds'
 
 // Reexportado porque já era importado daqui; a regra em si vive em lib/roomRoute.
 export { parseHash } from './lib/roomRoute'
+
+/**
+ * Convite ao vivo: som e notificação do sistema, e o clique leva direto para a sala.
+ * O cartão na tela não depende disto — ele vem no retrato da lista e fica lá.
+ */
+function avisarConvite(invite: RoomInvite) {
+  playInvite()
+  try {
+    const aviso = new Notification('Convite para a sala', {
+      body: `${invite.fromName} chamou você para a sala ${invite.room}.`,
+    })
+    aviso.onclick = () => {
+      location.hash = `#/sala/${invite.room}`
+      window.focus()
+      aviso.close()
+    }
+  } catch {
+    // Sem notificação do sistema (ou sem permissão) o som e o cartão continuam.
+  }
+}
 
 export default function App() {
   const [route, setRoute] = useState<Route>(() => parseHash(location.hash))
@@ -30,12 +52,22 @@ export default function App() {
     const client = new Presence((state: PresenceState) => setAccount(state.account))
     presence.current = client
     const stopFriends = client.onFriends(setFriends)
+    const stopInvites = client.onInvite(avisarConvite)
     return () => {
+      stopInvites()
       stopFriends()
       client.close()
       presence.current = null
     }
   }, [])
+
+  // O servidor só deixa convidar de dentro da sala: o app conta em que sala está a
+  // cada troca de rota, e o canal da conta leva isso junto no login e na reconexão.
+  useEffect(() => {
+    const client = presence.current
+    if (!client) return
+    client.setRoom(route.name === 'room' ? route.code : null, localClientId())
+  }, [route])
 
   // Login pelo navegador do sistema, no processo principal: o renderer não pode
   // abrir janela nem receber o retorno do loopback.
@@ -50,11 +82,21 @@ export default function App() {
   }
 
   // Ação de amizade sempre passa pela conexão da conta: sem ela não há a quem pedir.
-  const withPresence = (run: (client: Presence) => Promise<string>) => {
+  const withPresence = <T,>(run: (client: Presence) => Promise<T>) => {
     const client = presence.current
     if (!client) return Promise.reject(new Error('Entre na sua conta para usar os amigos.'))
     return run(client)
   }
+
+  // Aceitar convite leva para a sala do convite; a mensagem que volta é a do servidor.
+  const acceptInvite = async (id: string) => {
+    const result = await withPresence((client) => client.acceptInvite(id))
+    if (result.room) location.hash = `#/sala/${result.room}`
+    return result.message
+  }
+
+  const declineInvite = async (id: string) =>
+    (await withPresence((client) => client.declineInvite(id))).message
 
   // Link sinal://sala/CODE: o processo principal traz a janela da bandeja e manda o
   // código. Com o app já aberto ele chega pelo evento; na abertura pelo link, o que
@@ -85,7 +127,13 @@ export default function App() {
     <>
       <UpdateBanner />
       {route.name === 'room' ? (
-        <Room key={route.code} code={route.code} isOwner={route.host} />
+        <Room
+          key={route.code}
+          code={route.code}
+          isOwner={route.host}
+          friends={friends}
+          onInvite={(id) => withPresence((client) => client.inviteFriend(id)).then((result) => result.message)}
+        />
       ) : (
         <Home
           account={account}
@@ -100,6 +148,8 @@ export default function App() {
           onRemoveFriend={(id) => withPresence((client) => client.removeFriend(id))}
           onBlockFriend={(id) => withPresence((client) => client.blockFriend(id))}
           onUnblockFriend={(id) => withPresence((client) => client.unblockFriend(id))}
+          onAcceptInvite={acceptInvite}
+          onDeclineInvite={declineInvite}
         />
       )}
     </>

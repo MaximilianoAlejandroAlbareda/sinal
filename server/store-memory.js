@@ -30,7 +30,10 @@ function createMemoryStore() {
   const requests = new Map()
   /** @type {Map<string, number[]>} */
   const invites = new Map()
+  /** @type {Map<string, {id: string, fromId: string, toId: string, fromName: string, roomCode: string, createdAt: number, expiresAt: number}>} */
+  const roomInvites = new Map()
   let requestSeq = 0
+  let roomInviteSeq = 0
 
   function freshCode() {
     for (;;) {
@@ -179,6 +182,75 @@ function createMemoryStore() {
       const sentAt = invites.get(key(userId)) ?? []
       sentAt.push(new Date(at).getTime())
       invites.set(key(userId), sentAt)
+    },
+
+    async createRoomInvite({ fromId, toId, fromName, roomCode, createdAt, expiresAt }) {
+      const created = new Date(createdAt ?? Date.now()).getTime()
+      const expires = new Date(expiresAt).getTime()
+      // Um convite por dupla e sala: convidar de novo renova o prazo em vez de empilhar
+      // dois cartões iguais na tela de quem recebe.
+      for (const existing of roomInvites.values()) {
+        if (
+          existing.fromId === key(fromId) &&
+          existing.toId === key(toId) &&
+          existing.roomCode === String(roomCode)
+        ) {
+          existing.fromName = String(fromName)
+          existing.createdAt = created
+          existing.expiresAt = expires
+          return existing
+        }
+      }
+      const invite = {
+        id: `i${++roomInviteSeq}`,
+        fromId: key(fromId),
+        toId: key(toId),
+        fromName: String(fromName),
+        roomCode: String(roomCode),
+        createdAt: created,
+        expiresAt: expires,
+      }
+      roomInvites.set(invite.id, invite)
+      return invite
+    },
+
+    async roomInviteById(id) {
+      return roomInvites.get(String(id)) ?? null
+    },
+
+    async deleteRoomInvite(id) {
+      roomInvites.delete(String(id))
+    },
+
+    async deleteRoomInvitesBetween(a, b) {
+      for (const [id, invite] of roomInvites) {
+        const pair =
+          (invite.fromId === key(a) && invite.toId === key(b)) ||
+          (invite.fromId === key(b) && invite.toId === key(a))
+        if (pair) roomInvites.delete(id)
+      }
+    },
+
+    async incomingRoomInvites(userId, now = Date.now()) {
+      const list = []
+      for (const invite of roomInvites.values()) {
+        if (invite.toId !== key(userId) || invite.expiresAt <= now) continue
+        const from = byId.get(invite.fromId)
+        if (from) {
+          list.push({
+            id: invite.id,
+            roomCode: invite.roomCode,
+            fromName: invite.fromName,
+            expiresAt: invite.expiresAt,
+            from,
+          })
+        }
+      }
+      return list
+    },
+
+    async pruneRoomInvites(now = Date.now()) {
+      for (const [id, invite] of roomInvites) if (invite.expiresAt <= now) roomInvites.delete(id)
     },
 
     async isFriendBlocked(a, b) {

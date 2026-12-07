@@ -40,8 +40,57 @@ import {
   StopIcon,
 } from '../components/room/icons'
 import { Logo } from './Home'
+import type { FriendsState } from '../lib/presence'
 
-type Props = { code: string; isOwner: boolean }
+type Props = { code: string; isOwner: boolean; friends?: FriendsState; onInvite?: (id: string) => Promise<string> }
+
+/**
+ * Convidar amigos de dentro da sala. O convite carrega o nome que a pessoa tem aqui
+ * dentro, e o servidor recusa se ela não estiver na sala — por isso o menu só existe
+ * na sala e só lista quem está na lista de amigos.
+ */
+function InviteFriendsMenu({ friends, onInvite }: { friends: FriendsState; onInvite: (id: string) => Promise<string> }) {
+  const [open, setOpen] = useState(false)
+  const [note, setNote] = useState('')
+  const [busy, setBusy] = useState<string | null>(null)
+
+  async function send(id: string) {
+    setBusy(id)
+    try {
+      setNote(await onInvite(id))
+    } catch (err) {
+      setNote(err instanceof Error ? err.message : 'Não foi possível convidar.')
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  if (!friends.friends.length) return null
+  return (
+    <div className="share-menu">
+      <button
+        type="button"
+        className="button ghost small"
+        onClick={() => setOpen((value) => !value)}
+        aria-haspopup="menu"
+        aria-expanded={open}
+      >
+        Convidar amigo
+      </button>
+      {open && (
+        <div className="share-menu-list" role="menu">
+          {friends.friends.map((person) => (
+            <button key={person.id} type="button" role="menuitem" disabled={busy === person.id} onClick={() => void send(person.id)}>
+              {person.name}
+              {person.online ? '' : ' (offline)'}
+            </button>
+          ))}
+          {note && <p className="friend-note">{note}</p>}
+        </div>
+      )}
+    </div>
+  )
+}
 
 // Uma tentativa de abrir o app por aba: a sala web funciona, e levar para o sinal:// a
 // cada visita tiraria a escolha de quem quer assistir pelo navegador.
@@ -64,7 +113,7 @@ function isGateway() {
   }
 }
 
-export default function Room({ code, isOwner }: Props) {
+export default function Room({ code, isOwner, friends, onInvite }: Props) {
   const [name, setName] = useState(() => localStorage.getItem('sinal:nome') ?? '')
   const [draft, setDraft] = useState('')
   const [gateway, setGateway] = useState(isGateway)
@@ -167,7 +216,9 @@ export default function Room({ code, isOwner }: Props) {
     )
   }
 
-  return <RoomView code={code} name={name} isOwner={isOwner} onOpenInApp={openInApp} />
+  return (
+    <RoomView code={code} name={name} isOwner={isOwner} onOpenInApp={openInApp} friends={friends} onInvite={onInvite} />
+  )
 }
 
 // isOwner aqui é o criador da sala (a URL dele leva ?host=1); quem está transmitindo
@@ -177,11 +228,15 @@ function RoomView({
   name,
   isOwner,
   onOpenInApp,
+  friends,
+  onInvite,
 }: {
   code: string
   name: string
   isOwner: boolean
   onOpenInApp: () => void
+  friends?: FriendsState
+  onInvite?: (id: string) => Promise<string>
 }) {
   const {
     state,
@@ -1163,6 +1218,7 @@ function RoomView({
           </div>
 
           <div className="topbar-right">
+            {friends && onInvite && <InviteFriendsMenu friends={friends} onInvite={onInvite} />}
             {localStream ? (
               <div className="share-menu" ref={shareMenuRef}>
                 <button

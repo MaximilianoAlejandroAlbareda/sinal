@@ -48,6 +48,9 @@ type HomeProps = {
   onRemoveFriend?: (id: string) => Promise<string>
   onBlockFriend?: (id: string) => Promise<string>
   onUnblockFriend?: (id: string) => Promise<string>
+  /** Convite de sala: aceitar entra na sala do convite, recusar tira da fila. */
+  onAcceptInvite?: (id: string) => Promise<string>
+  onDeclineInvite?: (id: string) => Promise<string>
 }
 
 export default function Home({
@@ -63,6 +66,8 @@ export default function Home({
   onRemoveFriend,
   onBlockFriend,
   onUnblockFriend,
+  onAcceptInvite,
+  onDeclineInvite,
 }: HomeProps) {
   const [name, setName] = useState(() => localStorage.getItem('sinal:nome') ?? '')
   const [code, setCode] = useState('')
@@ -369,6 +374,37 @@ export default function Home({
               <p className="friends-empty-title">Ninguém por aqui ainda.</p>
               <p>Passe seu código para alguém e adicione o código da pessoa. Quem aceitar aparece aqui, com o ponto verde de online.</p>
             </div>
+          )}
+
+          {/* Convite de sala vem antes de tudo: é o único que tem prazo curto e uma
+              pessoa esperando do outro lado. */}
+          {friends.invites.length > 0 && (
+            <ul className="friend-list">
+              {friends.invites.map((invite) => (
+                <li key={invite.id}>
+                  <span className="friend-who">
+                    <span className="friend-name">{invite.fromName}</span>
+                    <span className="friend-note">chamou você para a sala {invite.room}</span>
+                  </span>
+                  <button
+                    type="button"
+                    className="button small"
+                    disabled={friendBusy}
+                    onClick={() => void runFriendAction(() => onAcceptInvite?.(invite.id))}
+                  >
+                    Entrar
+                  </button>
+                  <button
+                    type="button"
+                    className="button ghost small"
+                    disabled={friendBusy}
+                    onClick={() => void runFriendAction(() => onDeclineInvite?.(invite.id))}
+                  >
+                    Recusar
+                  </button>
+                </li>
+              ))}
+            </ul>
           )}
 
           {friends.incoming.length > 0 && (
