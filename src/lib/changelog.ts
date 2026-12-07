@@ -28,7 +28,7 @@ export const KIND_LABEL: Record<ChangeKind, string> = {
 export const RELEASES: Release[] = [
   {
     version: '0.7.0',
-    date: '2026-12-04',
+    date: '2026-12-07',
     groups: [
       {
         kind: 'novidade',
