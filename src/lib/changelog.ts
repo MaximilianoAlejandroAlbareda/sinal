@@ -33,14 +33,17 @@ export const RELEASES: Release[] = [
       {
         kind: 'novidade',
         items: [
-          'Conta Google opcional no app: entrar pelo navegador do sistema mostra seu nome na tela inicial e guarda a sessão por 180 dias no aparelho, criptografada. Sem conta, criar e entrar na sala continuam iguais — a conta existe para os amigos, que chegam na próxima versão.',
+          'Conta Google opcional no app: entrar pelo navegador do sistema mostra seu nome na tela inicial e guarda a sessão por 180 dias no aparelho, criptografada. Sem conta, criar e entrar na sala continuam iguais — a conta é o que sustenta a lista de amigos.',
           'A conta fica numa conexão separada da sala: cair ou reconectar a conta não derruba a transmissão, e sair da sala não apaga quem está online para os amigos.',
+          'Amigos na tela inicial: a barra à direita mostra quem está online, os pedidos de amizade e quem está bloqueado, e cada conta tem um código de 8 caracteres para copiar e mandar num chat — quem cola pede amizade, e o outro aceita ou recusa no app.',
+          'Convite de sala para um amigo, sem link: na sala, o botão de convidar escolhe alguém da lista, a pessoa recebe o convite no app com som e aviso, e "Entrar" leva direto para a mesma sala. O convite vale por 24 horas.',
         ],
       },
       {
         kind: 'melhoria',
         items: [
           'O dock ficou só com o nome de cada pessoa: saíram as etiquetas "Criador", "espectador" e as de transmissão. Quem está no ar continua destacado, e tela, câmera e microfone aparecem no palco sem texto repetindo o que já está à vista.',
+          'Remover um amigo não bloqueia: a pessoa sai da lista, mas o código dela continua valendo para um pedido novo. O código de amigo saiu do topo da tela inicial e passou para a barra de amigos.',
         ],
       },
       {
