@@ -27,6 +27,19 @@ export const KIND_LABEL: Record<ChangeKind, string> = {
 // A mais recente primeiro: é o que a pessoa vê ao abrir.
 export const RELEASES: Release[] = [
   {
+    version: 'Não lançado',
+    date: '2026-12-08',
+    groups: [
+      {
+        kind: 'novidade',
+        items: [
+          'O próprio preview pode sair do palco: quem está transmitindo esconde a própria imagem da grade pelo botão no tile, sem interromper o que os outros veem, e a escolha fica salva. Com outras transmissões no palco, "Mostrar meu preview" no canto da imagem traz a sua de volta; se era a única, o palco mostra o aviso com o mesmo botão.',
+          'A tecla F coloca a janela em tela cheia e sai dela, o mesmo que o botão do dock — agora também pelo teclado, sem precisar achar o controle no meio da transmissão.',
+        ],
+      },
+    ],
+  },
+  {
     version: '0.7.0',
     date: '2026-12-07',
     groups: [

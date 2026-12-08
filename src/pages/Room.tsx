@@ -35,6 +35,7 @@ import {
   CollapseIcon,
   ExpandIcon,
   EyeIcon,
+  EyeOffIcon,
   MicIcon,
   ScreenIcon,
   StopIcon,
@@ -274,6 +275,9 @@ function RoomView({
   const [focusedId, setFocusedId] = useState<string | null>(null)
   // O dock é sobreposto ao vídeo; a alça deixa escondê-lo para ver a imagem inteira.
   const [dockHidden, setDockHidden] = useState(false)
+  // O próprio preview ocupa espaço de quem transmite. Esconder é escolha de quem usa
+  // (fica salva) e não mexe na transmissão: os outros seguem vendo a tela normalmente.
+  const [hideSelf, setHideSelf] = useState(() => localStorage.getItem('sinal:ocultar-preview') === '1')
   // Modo imersivo: a janela toda em tela cheia, só vídeo e dock. No desktop quem
   // comanda é a janela do Electron; no navegador, a Fullscreen API.
   const [immersive, setImmersive] = useState(false)
@@ -317,6 +321,9 @@ function RoomView({
   // o clique seguinte parte do pedido — e não do estado antigo —, senão dois cliques
   // seguidos pediriam a mesma coisa e a janela ficaria do lado errado.
   const fsPending = useRef<boolean | null>(null)
+  // Versão atual do toggle de tela cheia, para o atalho de teclado não depender de
+  // uma função recriada a cada render.
+  const toggleImmersiveRef = useRef<() => void>(() => {})
 
   const videoRef = useRef<HTMLVideoElement>(null)
   const sourceIdRef = useRef<string | null>(null)
@@ -369,14 +376,20 @@ function RoomView({
   // grade no mesmo render.
   const focused = focusedId && tiles.some((tile) => tile.id === focusedId) ? focusedId : null
   const focusMode = focused !== null && tiles.length > 1
-  const visibleTiles = focusMode ? tiles.filter((tile) => tile.id === focused) : tiles
+  // Sem tile próprio não há preview para esconder (e o filtro precisaria do próprio
+  // tile para saber disso).
+  const hideOwn = hideSelf && tiles.some((tile) => tile.self)
+  const stagedTiles = focusMode ? tiles.filter((tile) => tile.id === focused) : tiles
+  const visibleTiles = hideOwn ? stagedTiles.filter((tile) => !tile.self) : stagedTiles
 
   // O layout já cai para a grade sozinho, mas o estado precisa ser limpo: sem isso o
   // foco voltaria sozinho se aquele mesmo tile reaparecesse na sala.
   useEffect(() => {
     if (!focusedId) return
+    // Esconder o próprio preview com ele em foco deixaria o palco vazio.
+    if (hideSelf && focusedId === 'self') setFocusedId(null)
     if (tiles.length < 2 || !tiles.some((tile) => tile.id === focusedId)) setFocusedId(null)
-  }, [focusedId, tiles])
+  }, [focusedId, tiles, hideSelf])
 
   // Esc sai do foco e também do modo imersivo quando não há tela cheia nativa para
   // o navegador fechar (é o caso do layout imersivo que assumimos no lugar dela).
@@ -403,6 +416,21 @@ function RoomView({
         return
       }
       setImmersive((current) => (current ? false : current))
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
+  // F alterna a tela cheia do app — o mesmo caminho do botão do dock. Ignora os
+  // campos de texto para não roubar a letra de quem está digitando.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.ctrlKey || event.metaKey || event.altKey) return
+      if (event.key.toLowerCase() !== 'f') return
+      const target = event.target
+      if (target instanceof HTMLElement && target.closest('input, textarea, select, [contenteditable="true"]')) return
+      event.preventDefault()
+      toggleImmersiveRef.current()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -712,6 +740,15 @@ function RoomView({
     }
   }
 
+  // Esconder/mostrar o próprio preview. Com ele fora, o foco também sai: o palco
+  // ficaria sem a transmissão em foco.
+  function toggleSelfPreview() {
+    const next = !hideSelf
+    setHideSelf(next)
+    localStorage.setItem('sinal:ocultar-preview', next ? '1' : '0')
+    if (next) setFocusedId(null)
+  }
+
   // Modo imersivo: no desktop a janela do Electron vai para tela cheia de verdade. No
   // navegador tentamos a Fullscreen API, mas ela pode ser recusada (painel embutido,
   // permissão negada, iframe sem allowfullscreen). Nesse caso o layout imersivo entra
@@ -774,6 +811,12 @@ function RoomView({
       )
     }
   }
+
+  // O atalho de F lê o toggle do render atual (o estado `immersive` muda a cada
+  // render e a janela avisa por evento).
+  useEffect(() => {
+    toggleImmersiveRef.current = () => void toggleImmersive()
+  })
 
   async function toggleMaximize() {
     if (!window.sinal) return
@@ -1320,7 +1363,9 @@ function RoomView({
       )}
 
       <main className="stage">
-        <div className={`stage-grid${tiles.length > 1 ? ' multi' : ''}${focusMode ? ' focused' : ''}`}>
+        {/* A grade conta só o que aparece: com o preview próprio oculto, um tile não
+            pode ficar ocupando meia tela. */}
+        <div className={`stage-grid${visibleTiles.length > 1 ? ' multi' : ''}${focusMode ? ' focused' : ''}`}>
           {visibleTiles.map((tile) => {
             const isFocused = tile.id === focused
             const saved = volumes[tile.client]
@@ -1338,12 +1383,24 @@ function RoomView({
                 lastVolume={saved?.last ?? 1}
                 onVolumeChange={(volume, last) => changeVolume(tile.client, volume, last)}
                 onToggleFocus={() => setFocusedId(isFocused ? null : tile.id)}
+                onHideSelf={tile.self ? toggleSelfPreview : undefined}
                 videoRef={tile.self ? videoRef : undefined}
                 focused={focusMode && isFocused}
                 focusable={tiles.length > 1}
               />
             )
           })}
+
+          {/* Você transmite e o preview está oculto: a espera seria mentira. */}
+          {tiles.length > 0 && visibleTiles.length === 0 && (
+            <div className="waiting">
+              <h2>Seu preview está oculto</h2>
+              <p>Sua transmissão continua no ar: quem está na sala segue vendo a sua tela.</p>
+              <button type="button" className="button ghost" onClick={toggleSelfPreview}>
+                Mostrar meu preview
+              </button>
+            </div>
+          )}
 
           {tiles.length === 0 && (
             <div className="waiting">
@@ -1359,6 +1416,20 @@ function RoomView({
             </div>
           )}
         </div>
+
+        {/* Com outras transmissões no palco, o caminho de volta fica no canto: o
+            botão de esconder vive no tile, que saiu da grade. */}
+        {hideOwn && visibleTiles.length > 0 && (
+          <button
+            type="button"
+            className="button ghost small stage-preview-toggle"
+            onClick={toggleSelfPreview}
+            title="Mostrar meu preview"
+          >
+            <EyeOffIcon />
+            Mostrar meu preview
+          </button>
+        )}
 
         {/* Avisos flutuam sobre a imagem: não roubam altura do palco. */}
         {(shareError || cameraError || micError || (sharing && (audioWarning || frozen))) && (
@@ -1617,8 +1688,8 @@ function RoomView({
             type="button"
             className="dock-icon"
             onClick={() => void toggleImmersive()}
-            title={immersive ? 'Sair da tela cheia' : 'Tela cheia'}
-            aria-label={immersive ? 'Sair da tela cheia' : 'Tela cheia'}
+            title={immersive ? 'Sair da tela cheia (F)' : 'Tela cheia (F)'}
+            aria-label={immersive ? 'Sair da tela cheia (atalho F)' : 'Tela cheia (atalho F)'}
           >
             {immersive ? <CollapseIcon /> : <ExpandIcon />}
           </button>

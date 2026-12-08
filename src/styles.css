@@ -1115,6 +1115,24 @@ input:focus {
   bottom: 16px;
 }
 
+/* Preview próprio oculto: o botão de voltar fica no canto do palco, sem depender do
+   hover — o tile que o mostraria saiu da grade. Fundo próprio porque ele fica sobre
+   o vídeo de outra pessoa. */
+.button.stage-preview-toggle {
+  position: absolute;
+  top: 22px;
+  right: 26px;
+  z-index: 4;
+  background: rgba(10, 12, 14, 0.78);
+  backdrop-filter: blur(8px);
+}
+
+.button.stage-preview-toggle:hover {
+  background: rgba(24, 26, 28, 0.92);
+  border-color: var(--line-strong);
+  color: #fff;
+}
+
 .stage-tools .button {
   background: rgba(10, 12, 14, 0.78);
   border-color: var(--line);
