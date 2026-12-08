@@ -16,6 +16,11 @@ export type StorageLike = {
 
 export const VOLUME_KEY = 'sinal:volume'
 
+// O som da transmissão começa em zero para quem assiste: entrar numa sala não pode
+// estourar o som de outra pessoa na máquina de quem chega. O "último volume" segue
+// em 1, então um clique no ícone devolve o som cheio.
+export const VOLUME_START = 0
+
 // Ganho do microfone: 1 é o nível natural da voz, até 2 amplifica quem fala baixo.
 // É um ajuste separado do volume da transmissão — silenciar a tela não pode calar a
 // voz de quem está falando.
