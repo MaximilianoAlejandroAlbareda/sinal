@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type RefObject } from 'react'
 import { hasAudibleAudio } from '../../lib/stage'
+import { initials } from '../../lib/format'
 import { EyeOffIcon } from './icons'
 
 // Um transmissor no palco. O volume é de cada transmissão mas mora no RoomView, para
@@ -263,23 +264,35 @@ export default function StageTile({
         </button>
       )}
 
-      <span className={`tile-name${self ? '' : ' live'}`}>{name}</span>
+      {/* Parado, o tile mostra só o ponto de áudio e a plaquinha. */}
+      <span
+        className={`tile-dot${hasAudio || voice ? '' : ' is-muted'}`}
+        title={hasAudio || voice ? 'Áudio ligado' : 'Sem áudio'}
+        aria-hidden="true"
+      />
 
-      <div className="stage-tools" onClick={(event) => event.stopPropagation()} onKeyDown={(event) => event.stopPropagation()}>
-        {/* Quem transmite assiste à própria imagem, e ela ocupa metade do palco: o
-            botão de esconder fica junto dos outros controles do tile. */}
+      <div className="tile-plate">
+        <b aria-hidden="true">{initials(name)}</b>
+        <span className="tile-plate-name">{name}</span>
+        {/* O olho fica na plaquinha: esconde o próprio preview sem gastar o canto
+            do tile que já pertence aos controles de som. */}
         {self && onHideSelf && (
           <button
             type="button"
-            className="button ghost small"
-            onClick={onHideSelf}
-            title="Ocultar meu preview"
-            aria-label="Ocultar meu preview"
+            className="tile-plate-eye"
+            onClick={(event) => {
+              event.stopPropagation()
+              onHideSelf()
+            }}
+            title="Ocultar preview"
+            aria-label="Ocultar preview"
           >
             <EyeOffIcon />
-            Ocultar preview
           </button>
         )}
+      </div>
+
+      <div className="stage-tools" onClick={(event) => event.stopPropagation()} onKeyDown={(event) => event.stopPropagation()}>
         {/* A imagem está no ar, mas o navegador só libera o som depois de um clique. */}
         {!self && needsTap && hasAudio && (
           <button type="button" className="button ghost small" onClick={enableSound}>
