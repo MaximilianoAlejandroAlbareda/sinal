@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type RefObject } from 'react'
 import { hasAudibleAudio } from '../../lib/stage'
+import { EyeOffIcon } from './icons'
 
 // Um transmissor no palco. O volume é de cada transmissão mas mora no RoomView, para
 // sobreviver ao remount. Tela cheia não mora aqui: quem expande é o dock (a janela
@@ -21,6 +22,7 @@ export default function StageTile({
   focused = false,
   focusable = false,
   onToggleFocus,
+  onHideSelf,
 }: {
   stream: MediaStream
   // Câmera de quem transmite, mostrada como PiP sobre a tela. Quando é a única
@@ -46,6 +48,8 @@ export default function StageTile({
   // Com uma transmissão só não há o que focar: o tile não vira clicável.
   focusable?: boolean
   onToggleFocus?: () => void
+  // Só o preview local: tira o próprio tile da grade sem mexer na transmissão.
+  onHideSelf?: () => void
 }) {
   const ownRef = useRef<HTMLVideoElement>(null)
   const cameraRef = useRef<HTMLVideoElement>(null)
@@ -262,6 +266,20 @@ export default function StageTile({
       <span className={`tile-name${self ? '' : ' live'}`}>{name}</span>
 
       <div className="stage-tools" onClick={(event) => event.stopPropagation()} onKeyDown={(event) => event.stopPropagation()}>
+        {/* Quem transmite assiste à própria imagem, e ela ocupa metade do palco: o
+            botão de esconder fica junto dos outros controles do tile. */}
+        {self && onHideSelf && (
+          <button
+            type="button"
+            className="button ghost small"
+            onClick={onHideSelf}
+            title="Ocultar meu preview"
+            aria-label="Ocultar meu preview"
+          >
+            <EyeOffIcon />
+            Ocultar preview
+          </button>
+        )}
         {/* A imagem está no ar, mas o navegador só libera o som depois de um clique. */}
         {!self && needsTap && hasAudio && (
           <button type="button" className="button ghost small" onClick={enableSound}>
