@@ -1,0 +1,1117 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Sinal — layout da sala</title>
+<style>
+  /* Cópia reduzida do src/styles.css: mesmas cores, medidas e formas da sala de hoje. */
+  :root {
+    --bg: #000000;
+    --surface: #0a0c0e;
+    --surface-2: #0d0d0d;
+    --dock: #101213;
+    --line: rgba(255, 255, 255, 0.06);
+    --line-strong: rgba(255, 255, 255, 0.12);
+    --text: #f5f5f7;
+    --muted: #8a8a93;
+    --primary: #f0ecfb;
+    --primary-text: #1b1526;
+    --accent: #8b5cf6;
+    --accent-soft: #c4b5fd;
+    --green: #4ade80;
+    --danger: #f87171;
+    --radius-sm: 12px;
+    --radius: 16px;
+    --radius-lg: 28px;
+    --stage-pad: 14px;
+    --dock-height: 76px;
+    --dock-gap: 18px;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 26px 24px 60px;
+    background: #050506;
+    color: var(--text);
+    font-family: 'Inter', -apple-system, 'Segoe UI', Roboto, system-ui, sans-serif;
+    font-size: 14px;
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 1228px; margin: 0 auto; }
+  h1 { font-size: 20px; font-weight: 600; margin: 0 0 6px; }
+  .sub { color: var(--muted); font-size: 13px; line-height: 1.6; margin: 0 0 18px; max-width: 70ch; }
+
+  /* ---------- janela do app ---------- */
+  .app {
+    position: relative;
+    height: 720px;
+    display: flex;
+    flex-direction: column;
+    border-radius: 14px;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    background: var(--bg);
+    overflow: hidden;
+    box-shadow: 0 30px 80px rgba(0, 0, 0, 0.7);
+  }
+
+  /* ---------- topbar ---------- */
+  .topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    height: 56px;
+    padding: 0 10px 0 16px;
+    border-bottom: 1px solid var(--line);
+    background: var(--surface);
+    flex: none;
+  }
+  .topbar-left, .topbar-right { display: flex; align-items: center; gap: 10px; min-width: 0; }
+
+  .logo { display: inline-flex; align-items: center; gap: 10px; }
+  .logo-mark { width: 26px; height: 26px; flex: none; color: var(--text); }
+  .logo-text { font-weight: 700; letter-spacing: 0.24em; font-size: 13px; }
+
+  .room-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    height: 30px;
+    padding: 0 12px;
+    border-radius: 999px;
+    border: 1px solid var(--line);
+    background: var(--surface-2);
+    color: var(--text);
+    cursor: pointer;
+  }
+  .room-pill:hover { background: #15171a; border-color: rgba(196, 181, 253, 0.4); }
+  .room-pill-code { font-size: 12.5px; font-weight: 700; letter-spacing: 0.14em; color: var(--accent-soft); }
+  .room-pill-copy { display: grid; place-items: center; color: var(--muted); }
+  .room-pill:hover .room-pill-copy { color: var(--accent-soft); }
+
+  .button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    height: 38px;
+    padding: 0 16px;
+    border-radius: 10px;
+    border: 1px solid var(--line-strong);
+    background: var(--surface-2);
+    color: var(--text);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .button:hover { background: #16181a; border-color: rgba(255, 255, 255, 0.2); }
+  .button:active { transform: translateY(1px); }
+  .button.ghost { background: transparent; border-color: var(--line); color: #cfcfd6; }
+  .button.ghost:hover { background: rgba(255, 255, 255, 0.05); border-color: var(--line-strong); }
+  .button.small { height: 32px; padding: 0 12px; font-size: 12.5px; border-radius: 9px; }
+  .button svg { flex: none; }
+
+  /* Controles da janela só aparecem no hover da topbar. */
+  .window-controls { display: flex; align-items: center; gap: 2px; margin-left: 4px; opacity: 0; transition: opacity 0.18s ease; }
+  .topbar:hover .window-controls, .window-controls:focus-within { opacity: 1; }
+  .window-controls button {
+    display: grid;
+    place-items: center;
+    width: 34px;
+    height: 30px;
+    padding: 0;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: #b6b6bd;
+    cursor: pointer;
+  }
+  .window-controls button:hover { background: rgba(255, 255, 255, 0.07); color: var(--text); }
+  .window-controls .window-close:hover { background: #e5484d; color: #fff; }
+  .window-controls svg { width: 12px; height: 12px; }
+
+  /* Faixa "Na sala": os nomes em texto, no lugar dos círculos do dock. */
+  .room-people {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    height: 30px;
+    padding: 0 16px;
+    border-bottom: 1px solid var(--line);
+    background: rgba(10, 12, 14, 0.6);
+    flex: none;
+    font-size: 12px;
+    color: #c9c9d1;
+  }
+  .room-people-label { font-size: 10px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+  .room-people-who { display: inline-flex; align-items: center; gap: 6px; }
+  .room-people-who i { width: 6px; height: 6px; border-radius: 50%; background: var(--green); }
+  .room-people-who.is-muted i { background: var(--muted); }
+  .room-people-who em { font-style: normal; color: var(--muted); }
+
+  /* ---------- palco ---------- */
+  .stage { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; padding: var(--stage-pad); }
+  .stage-grid {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-rows: minmax(0, 1fr);
+    gap: 12px;
+  }
+  .stage-grid > :nth-child(3):last-child { grid-column: span 2; }
+
+  .video-frame {
+    position: relative;
+    min-height: 0;
+    border-radius: var(--radius);
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    background: #050506;
+    overflow: hidden;
+    display: grid;
+    place-items: center;
+    animation: tile-in 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+  }
+  .video-frame:nth-child(2) { animation-delay: 0.07s; }
+  .video-frame:nth-child(3) { animation-delay: 0.14s; }
+  @keyframes tile-in {
+    from { opacity: 0; transform: translateY(6px); filter: blur(7px); }
+  }
+
+  /* Plaquinha do mockup de efeitos: inicial + nome, canto inferior esquerdo. */
+  .tile-plate {
+    position: absolute;
+    left: 10px;
+    bottom: 10px;
+    z-index: 3;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    height: 26px;
+    padding: 0 10px 0 4px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    background: rgba(6, 6, 8, 0.66);
+    backdrop-filter: blur(12px);
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--text);
+  }
+  .tile-plate b {
+    display: grid;
+    place-items: center;
+    width: 19px;
+    height: 19px;
+    border-radius: 50%;
+    background: #2a2136;
+    color: var(--accent-soft);
+    font-size: 9.5px;
+    font-weight: 700;
+  }
+  /* Olho traçado na plaquinha: esconde o próprio preview sem ocupar o canto do tile. */
+  .tile-plate-eye {
+    display: grid;
+    place-items: center;
+    width: 16px;
+    height: 16px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--muted);
+    cursor: pointer;
+    transition: color 0.15s ease;
+  }
+  .tile-plate-eye:hover { color: #fff; }
+
+  /* Controles do tile: só no hover. Parado, o tile mostra um ponto.
+     Ficam colados no canto; a variável --lift (medida no JS) sobe só quando o dock cobre a área. */
+  .stage-tools {
+    position: absolute;
+    right: 10px;
+    bottom: calc(10px + var(--lift, 0px));
+    z-index: 3;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    opacity: 0;
+    transition: opacity 0.18s ease;
+  }
+  .video-frame:hover .stage-tools, .video-frame:focus-within .stage-tools { opacity: 1; }
+  .tile-dot {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    z-index: 3;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--green);
+  }
+  .tile-dot.is-muted { background: var(--danger); box-shadow: 0 0 8px rgba(248, 113, 113, 0.45); }
+  .stage-tools .button { background: rgba(10, 12, 14, 0.78); border-color: var(--line); }
+  .stage-hint {
+    display: inline-flex;
+    align-items: center;
+    height: 28px;
+    padding: 0 10px;
+    border-radius: 999px;
+    border: 1px solid var(--line);
+    background: rgba(10, 12, 14, 0.78);
+    color: var(--muted);
+    font-size: 10.5px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+  .volume {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    height: 28px;
+    padding: 0 12px 0 4px;
+    border-radius: 999px;
+    border: 1px solid var(--line);
+    background: rgba(10, 12, 14, 0.78);
+    color: #d3d3da;
+  }
+  .volume-icon { display: grid; place-items: center; width: 26px; height: 26px; padding: 0; border: 0; background: none; color: inherit; cursor: pointer; }
+  .volume-slider {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 74px;
+    height: 3px;
+    border-radius: 999px;
+    background: linear-gradient(90deg, var(--accent-soft) 0 var(--fill, 100%), rgba(255, 255, 255, 0.16) var(--fill, 100%) 100%);
+    outline: none;
+  }
+  .volume-slider::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: #fff;
+    border: 0;
+  }
+
+  /* PiP da câmera de quem transmite a tela. */
+  .tile-pip {
+    position: absolute;
+    /* Colado no canto, na mesma linha da plaquinha do nome; --lift sobe se o dock cobrir. */
+    right: 10px;
+    bottom: calc(10px + var(--lift, 0px));
+    z-index: 2;
+    width: clamp(104px, 22%, 300px);
+    aspect-ratio: 16 / 9;
+    border-radius: 10px;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    overflow: hidden;
+    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.55);
+  }
+
+  /* ---------- conteúdo falso das transmissões ---------- */
+  .fake { position: absolute; inset: 0; overflow: hidden; }
+  .screen { position: absolute; inset: 0; background: #000; }
+  .shot { position: absolute; inset: 0; overflow: hidden; }
+
+  .fake-code { display: flex; align-items: stretch; background: #0b0d11; }
+  .code-side { width: 26%; background: #0a0c10; border-right: 1px solid rgba(255, 255, 255, 0.05); padding: 12px 10px; }
+  .dot-row { display: flex; gap: 4px; margin-bottom: 12px; }
+  .dot-row i { width: 6px; height: 6px; border-radius: 50%; background: #2a2f38; }
+  .bar { height: 5px; border-radius: 3px; background: #222833; margin: 7px 0; }
+  .bar.hi { background: #3d4a5e; }
+  .code-main { flex: 1; padding: 12px 14px; }
+  .code-tabs { display: flex; gap: 6px; margin-bottom: 14px; }
+  .code-tabs span { height: 6px; width: 42px; border-radius: 3px; background: #1d232c; }
+  .code-tabs span:first-child { background: #3b2f63; }
+  .lines span { display: block; height: 6px; border-radius: 3px; margin: 9px 0; background: #262d38; }
+  .lines span.v { background: #4a3d78; }
+  .lines span.g { background: #2f4a3d; }
+  .lines span.o { background: #4a3f2f; }
+
+  .fake-shop { display: block; background: #0c0e12; padding: 0 0 12px; }
+  .shop-tabs { display: flex; align-items: center; gap: 6px; height: 22px; padding: 0 10px; background: #0a0c0f; border-bottom: 1px solid rgba(255, 255, 255, 0.05); }
+  .shop-tabs i { width: 7px; height: 7px; border-radius: 50%; background: #2a2f38; }
+  .shop-tabs span { height: 10px; border-radius: 5px; background: #1d232c; flex: 1; max-width: 200px; }
+  .shop-top { display: flex; align-items: center; gap: 10px; padding: 12px 14px 10px; }
+  .shop-logo { width: 74px; height: 9px; border-radius: 4px; background: #37506b; }
+  .shop-search { flex: 1; height: 16px; border-radius: 8px; background: #171c24; }
+  .shop-pill { width: 26px; height: 14px; border-radius: 7px; background: #2a3441; }
+  .shop-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; padding: 0 14px; }
+  .shop-card { border-radius: 8px; background: #14181e; padding: 8px; }
+  .shop-card i { display: block; height: 56px; border-radius: 5px; background: #1d232c; margin-bottom: 7px; }
+  .shop-card b { display: block; height: 5px; width: 74%; border-radius: 3px; background: #2b3440; margin-bottom: 5px; }
+  .shop-card u { display: block; height: 5px; width: 42%; border-radius: 3px; background: #3a4b60; }
+
+  .fake-game {
+    background: radial-gradient(circle at 50% 42%, #8a5a35 0%, #5c3226 34%, #23141a 70%, #120c11 100%);
+    display: grid;
+    place-items: center;
+  }
+  .sun { width: 22%; aspect-ratio: 1; border-radius: 50%; background: radial-gradient(circle at 40% 35%, #e8b98a, #c27a4c 55%, #7a4227 100%); box-shadow: 0 0 70px rgba(200, 120, 70, 0.4); }
+  .ground { position: absolute; left: 0; right: 0; bottom: 0; height: 34%; background: linear-gradient(180deg, rgba(30, 16, 20, 0.2), #150d12); }
+
+  .fake-cam { background: radial-gradient(circle at 50% 35%, #3a2a55 0%, #221a30 45%, #0d0b12 100%); display: grid; place-items: center; }
+  .head { width: 24%; aspect-ratio: 1; border-radius: 50%; background: linear-gradient(160deg, #6d5aa0, #3b2f55); box-shadow: 0 0 50px rgba(139, 92, 246, 0.35); }
+  .torso { position: absolute; bottom: -8%; width: 52%; height: 34%; border-radius: 50% 50% 0 0; background: linear-gradient(180deg, #4a3b6e, #241d33); }
+
+  /* ---------- dock ---------- */
+  /* Dock do mockup de efeitos: uma pill de botões redondos de 42px. */
+  .dock {
+    position: absolute;
+    left: 50%;
+    bottom: var(--dock-gap);
+    z-index: 8;
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px;
+    border-radius: 999px;
+    border: 1px solid var(--line);
+    background: rgba(10, 12, 14, 0.94);
+    box-shadow: 0 22px 55px rgba(0, 0, 0, 0.6);
+  }
+  .dock-sep { width: 1px; height: 26px; margin: 0 4px; background: rgba(255, 255, 255, 0.1); }
+
+  .dock-actions { display: flex; align-items: center; gap: 6px; }
+  .dock-icon {
+    display: grid;
+    place-items: center;
+    width: 42px;
+    height: 42px;
+    padding: 0;
+    border: 1px solid rgba(255, 255, 255, 0.07);
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.03);
+    color: #cfcfd6;
+    cursor: pointer;
+    transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.12s ease;
+  }
+  .dock-icon:hover { background: rgba(255, 255, 255, 0.06); border-color: rgba(255, 255, 255, 0.14); color: #fff; }
+  .dock-icon:active { transform: scale(0.92); }
+  .dock-icon.is-on { border-color: rgba(196, 181, 253, 0.4); background: rgba(196, 181, 253, 0.1); color: var(--accent-soft); }
+
+  /* Botão único de dispositivos, no lugar dos chevrons de câmera e microfone. */
+  .dock-more {
+    display: grid;
+    place-items: center;
+    width: 30px;
+    height: 42px;
+    padding: 0;
+    border: 1px solid rgba(255, 255, 255, 0.07);
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.03);
+    color: #8c8c96;
+    cursor: pointer;
+  }
+  .dock-more:hover { color: #fff; border-color: rgba(255, 255, 255, 0.14); }
+  /* Compartilhar tela mora no dock: inicia, troca e encerra. */
+  .dock-icon.share { background: rgba(196, 181, 253, 0.16); border-color: rgba(196, 181, 253, 0.5); color: var(--accent-soft); }
+  .dock-icon.share:hover { background: rgba(196, 181, 253, 0.26); color: #fff; }
+  .dock-more.is-share { background: rgba(196, 181, 253, 0.08); border-color: rgba(196, 181, 253, 0.35); color: var(--accent-soft); }
+  .dock-more.is-share:hover { color: #fff; }
+  .dock-icon.danger { background: #1e1214; border-color: rgba(248, 113, 113, 0.25); color: var(--danger); }
+  .dock-icon.danger:hover { background: #2a1418; border-color: rgba(248, 113, 113, 0.5); color: var(--danger); }
+
+  /* ---------- reações: os mesmos gestos do app hoje ---------- */
+  [hidden] { display: none !important; }
+  .button:focus-visible, .room-pill:focus-visible, .volume-icon:focus-visible,
+  .dock-icon:focus-visible, .dock-more:focus-visible, .video-frame:focus-visible {
+    outline: 2px solid var(--accent-soft);
+    outline-offset: 2px;
+  }
+  .app.is-immersive .topbar, .app.is-immersive .room-people { display: none; }
+  .app.is-immersive .stage { padding: 0; }
+  /* O olho do dock esconde o dock inteiro; a alça com a seta para cima o traz de volta.
+     A faixa "Na sala" fica sempre visível. */
+  .dock.is-hidden { display: none; }
+  .dock-handle {
+    position: absolute;
+    left: 50%;
+    bottom: 14px;
+    z-index: 8;
+    transform: translateX(-50%);
+    display: grid;
+    place-items: center;
+    width: 46px;
+    height: 26px;
+    padding: 0;
+    border-radius: 999px;
+    border: 1px solid var(--line);
+    background: rgba(16, 18, 19, 0.9);
+    color: #c7c7ce;
+    cursor: pointer;
+    backdrop-filter: blur(14px);
+    opacity: 0.55;
+    transition: opacity 0.15s ease, background 0.15s ease;
+  }
+  .dock-handle:hover { opacity: 1; background: rgba(24, 26, 28, 0.95); }
+
+  /* Clique no tile foca; o foco deixa só ele no palco. */
+  .stage-grid.multi .video-frame { cursor: pointer; }
+  /* Sem o tile próprio restam duas transmissões: elas dividem as colunas e a
+     terceira posição deixa de ocupar a linha inteira. */
+  .stage-grid.no-self { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .stage-grid.no-self > :nth-child(3):last-child { grid-column: auto; }
+  .stage-grid.focused { grid-template-columns: minmax(0, 1fr); }
+  .stage-grid.focused .video-frame { display: none; }
+  .stage-grid.focused .video-frame.is-focused { display: grid; }
+  .video-frame.is-focused { box-shadow: inset 0 0 0 1px rgba(196, 181, 253, 0.45); }
+  .stage-tools { pointer-events: none; }
+  .video-frame:hover .stage-tools, .video-frame:focus-within .stage-tools { pointer-events: auto; }
+  .tile-pip.is-hidden { display: none; }
+  /* Sem tela no ar, o tile próprio é só a câmera: ela ocupa o quadro inteiro. */
+  .video-frame.is-camera .screen { display: none; }
+  .video-frame.is-camera .tile-pip {
+    inset: 0;
+    width: auto;
+    aspect-ratio: auto;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  /* Botão de voltar do preview oculto: fica no canto do palco, sem hover. */
+  .button.stage-preview-toggle {
+    position: absolute;
+    top: 22px;
+    right: 26px;
+    z-index: 4;
+    background: rgba(10, 12, 14, 0.78);
+    backdrop-filter: blur(8px);
+  }
+
+  .volume.is-muted { border-color: rgba(248, 113, 113, 0.35); }
+  .volume .vol-slash { display: none; }
+  .volume.is-muted .vol-slash { display: inline; }
+  .volume.is-muted .vol-wave { display: none; }
+
+  /* Menus do dock: sobem por cima do vídeo, com a mesma entrada do app. */
+  /* O chevron fica a 6px do botão, igual ao par microfone x chevron. */
+  .dock-menu-wrap { position: relative; display: flex; align-items: center; gap: 6px; }
+  .dock-menu {
+    position: absolute;
+    right: 0;
+    bottom: calc(100% + 10px);
+    z-index: 12;
+    min-width: 208px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 6px;
+    border-radius: 12px;
+    border: 1px solid var(--line-strong);
+    background: rgba(16, 18, 19, 0.97);
+    box-shadow: 0 18px 44px rgba(0, 0, 0, 0.55);
+    backdrop-filter: blur(14px);
+    animation: menu-in 0.14s ease-out;
+  }
+  .dock-menu-heading { padding: 4px 8px 6px; font-size: 10px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+  .dock-menu-heading + .dock-menu-heading, .dock-menu button + .dock-menu-heading { margin-top: 4px; }
+  .dock-menu button {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    padding: 8px 10px;
+    border: 0;
+    border-radius: 8px;
+    background: none;
+    color: var(--text);
+    font: inherit;
+    font-size: 12.5px;
+    font-weight: 600;
+    text-align: left;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  .dock-menu button:hover { background: rgba(255, 255, 255, 0.07); }
+  .dock-menu button.danger { color: var(--danger); }
+  .dock-menu button.danger:hover { background: rgba(244, 63, 94, 0.12); }
+  .dock-menu button[aria-checked='true'] { color: var(--accent-soft); }
+  .dock-menu button[aria-checked='true']::after { content: '•'; margin-left: auto; }
+  @keyframes menu-in { from { opacity: 0; transform: translateY(4px); } }
+
+  .dock-icon.share.is-idle { background: rgba(255, 255, 255, 0.03); border-color: rgba(255, 255, 255, 0.07); color: #cfcfd6; }
+  .app.is-immersive #btn-full .icon-expand { display: none; }
+  #btn-full .icon-collapse { display: none; }
+  .app.is-immersive #btn-full .icon-collapse { display: block; }
+
+  /* Aviso flutuante do app: não rouba altura do palco. */
+  .toast {
+    position: absolute;
+    top: 76px;
+    left: 50%;
+    z-index: 30;
+    transform: translateX(-50%);
+    max-width: min(560px, calc(100% - 32px));
+    padding: 10px 16px;
+    border-radius: 999px;
+    border: 1px solid var(--line-strong);
+    background: rgba(16, 18, 19, 0.95);
+    color: var(--text);
+    font-size: 12.5px;
+    font-weight: 600;
+    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5);
+    backdrop-filter: blur(14px);
+    animation: menu-in 0.14s ease-out;
+    pointer-events: none;
+  }
+
+  .notes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 18px; }
+  .note { border: 1px solid var(--line); border-radius: 14px; padding: 13px 15px; background: #08090a; }
+  .note h3 { margin: 0 0 4px; font-size: 13px; font-weight: 600; }
+  .note p { margin: 0; color: var(--muted); font-size: 12.5px; line-height: 1.55; }
+  .note .tag { font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent-soft); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Sala como está hoje</h1>
+  <p class="sub">
+    Protótipo clicável: os botões reagem como no app (copiar o link, câmera, microfone, dispositivos,
+    compartilhar tela, foco no tile, volume, tela cheia). O layout inteiro: topbar com o link da sala e o convite, a faixa com os nomes de quem
+    está na sala, a grade de três transmissões com o PiP da câmera, os controles do tile e o dock
+    com os botões de câmera, microfone, compartilhar tela e tela cheia. Mesmas cores, medidas e
+    raios do <code>src/styles.css</code>.
+  </p>
+
+  <div class="app">
+    <header class="topbar">
+      <div class="topbar-left">
+        <span class="logo">
+          <svg class="logo-mark" viewBox="0 0 28 28" aria-hidden="true">
+            <rect x="1" y="8" width="2" height="12" rx="1" fill="currentColor" />
+            <rect x="5" y="5.5" width="2" height="17" rx="1" fill="currentColor" />
+            <rect x="9" y="8" width="2" height="12" rx="1" fill="currentColor" />
+            <rect x="13" y="11.5" width="2" height="5" rx="1" fill="currentColor" />
+            <rect x="17" y="10.5" width="2" height="7" rx="1" fill="currentColor" />
+            <rect x="21" y="7" width="2" height="14" rx="1" fill="currentColor" />
+            <rect x="25" y="4" width="2" height="20" rx="1" fill="currentColor" />
+          </svg>
+          <span class="logo-text">SINAL</span>
+        </span>
+        <button class="room-pill" title="Copiar o link da sala">
+          <span class="room-pill-code">U9FH</span>
+          <span class="room-pill-copy" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="13" height="13">
+              <rect x="9" y="9" width="11" height="11" rx="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+              <path d="M15 6.5V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+            </svg>
+          </span>
+        </button>
+      </div>
+
+      <div class="topbar-right">
+        <button class="button ghost small">Convidar amigo</button>
+
+        <div class="window-controls">
+          <button aria-label="Minimizar">
+            <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 6h6" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" /></svg>
+          </button>
+          <button aria-label="Maximizar">
+            <svg viewBox="0 0 12 12" aria-hidden="true"><rect x="3" y="3" width="6" height="6" fill="none" stroke="currentColor" stroke-width="1.1" /></svg>
+          </button>
+          <button class="window-close" aria-label="Fechar">
+            <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3.4 3.4l5.2 5.2M8.6 3.4L3.4 8.6" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" /></svg>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <div class="room-people">
+      <span class="room-people-label">Na sala</span>
+      <span class="room-people-who">Ana <em>(você)</em> <i></i></span>
+      <span class="room-people-who">Beto <i></i></span>
+      <span class="room-people-who is-muted">Carla <i></i></span>
+    </div>
+
+    <main class="stage">
+      <div class="stage-grid multi" id="grid">
+        <!-- 1: eu, com a tela no ar e a câmera em PiP -->
+        <div class="video-frame" id="tile-self">
+          <div class="screen">
+            <div class="shot fake fake-code">
+              <div class="code-side">
+                <div class="dot-row"><i></i><i></i><i></i></div>
+                <div class="bar hi" style="width:78%"></div>
+                <div class="bar" style="width:56%"></div>
+                <div class="bar" style="width:66%"></div>
+                <div class="bar" style="width:44%"></div>
+                <div class="bar hi" style="width:60%"></div>
+                <div class="bar" style="width:50%"></div>
+              </div>
+              <div class="code-main">
+                <div class="code-tabs"><span></span><span></span><span></span></div>
+                <div class="lines">
+                  <span style="width:62%"></span>
+                  <span class="v" style="width:80%"></span>
+                  <span style="width:48%"></span>
+                  <span class="g" style="width:71%"></span>
+                  <span style="width:55%"></span>
+                  <span class="o" style="width:64%"></span>
+                  <span style="width:38%"></span>
+                  <span class="v" style="width:58%"></span>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="tile-pip">
+            <div class="fake fake-cam">
+              <div class="head"></div>
+              <div class="torso"></div>
+            </div>
+          </div>
+          <span class="tile-dot" title="Áudio ligado"></span>
+          <div class="tile-plate"><b>A</b>Ana
+            <button class="tile-plate-eye" id="btn-hide-preview" title="Ocultar preview" aria-label="Ocultar preview">
+              <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
+                <path d="M2.6 12s3.4-6.2 9.4-6.2S21.4 12 21.4 12s-3.4 6.2-9.4 6.2S2.6 12 2.6 12z" fill="none" stroke="currentColor" stroke-width="1.7" />
+                <circle cx="12" cy="12" r="2.6" fill="none" stroke="currentColor" stroke-width="1.7" />
+                <path d="M4.4 19.6L19.6 4.4" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" />
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <!-- 2: Beto, tela com som -->
+        <div class="video-frame" id="tile-beto">
+          <div class="screen">
+            <div class="shot fake fake-shop">
+              <div class="shop-tabs"><i></i><i></i><i></i><span></span></div>
+              <div class="shop-top">
+                <div class="shop-logo"></div>
+                <div class="shop-search"></div>
+                <div class="shop-pill"></div>
+              </div>
+              <div class="shop-grid">
+                <div class="shop-card"><i></i><b></b><u></u></div>
+                <div class="shop-card"><i></i><b></b><u></u></div>
+                <div class="shop-card"><i></i><b></b><u></u></div>
+                <div class="shop-card"><i></i><b></b><u></u></div>
+                <div class="shop-card"><i></i><b></b><u></u></div>
+                <div class="shop-card"><i></i><b></b><u></u></div>
+              </div>
+            </div>
+          </div>
+          <span class="tile-dot" title="Áudio ligado"></span>
+          <div class="tile-plate"><b>B</b>Beto</div>
+          <div class="stage-tools">
+            <div class="volume">
+              <button class="volume-icon" id="vol-icon" aria-label="Silenciar">
+                <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+                  <path d="M4 9.6h3.3L12 5.6v12.8L7.3 14.4H4z" fill="currentColor" />
+                  <path class="vol-wave" d="M15.6 9.1a4.3 4.3 0 0 1 0 5.8" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+                  <path class="vol-wave" d="M18.4 6.4a8.4 8.4 0 0 1 0 11.2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+                  <path class="vol-slash" d="M4 4L20 20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" />
+                </svg>
+              </button>
+              <input class="volume-slider" id="vol-slider" type="range" min="0" max="1" step="0.01" value="0.8" aria-label="Volume da transmissão" style="--fill: 80%" />
+            </div>
+          </div>
+        </div>
+
+        <!-- 3: Carla, só câmera -->
+        <div class="video-frame" id="tile-carla">
+          <div class="screen">
+            <div class="shot fake fake-game">
+              <div class="sun"></div>
+              <div class="ground"></div>
+            </div>
+          </div>
+          <span class="tile-dot is-muted" title="Sem áudio"></span>
+          <div class="tile-plate"><b>C</b>Carla</div>
+          <div class="stage-tools">
+            <span class="stage-hint">Sem áudio</span>
+          </div>
+        </div>
+      </div>
+
+      <button class="button ghost small stage-preview-toggle" id="btn-show-preview" title="Mostrar meu preview" hidden>
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+          <path d="M2.6 12s3.4-6.2 9.4-6.2S21.4 12 21.4 12s-3.4 6.2-9.4 6.2S2.6 12 2.6 12z" fill="none" stroke="currentColor" stroke-width="1.6" />
+          <circle cx="12" cy="12" r="2.6" fill="none" stroke="currentColor" stroke-width="1.6" />
+        </svg>
+        Mostrar meu preview
+      </button>
+    </main>
+
+    <footer class="dock">
+      <div class="dock-actions">
+        <button class="dock-icon" id="btn-people" title="Ocultar participantes" aria-label="Ocultar participantes" aria-pressed="false">
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+            <path d="M2.6 12s3.4-6.2 9.4-6.2S21.4 12 21.4 12s-3.4 6.2-9.4 6.2S2.6 12 2.6 12z" fill="none" stroke="currentColor" stroke-width="1.6" />
+            <circle cx="12" cy="12" r="2.6" fill="none" stroke="currentColor" stroke-width="1.6" />
+          </svg>
+        </button>
+
+        <button class="dock-icon is-on" id="btn-camera" title="Desligar câmera" aria-label="Desligar câmera" aria-pressed="true">
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+            <rect x="3" y="7" width="12" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="1.7" />
+            <path d="M15 11l6-3v8l-6-3z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" />
+          </svg>
+        </button>
+
+        <button class="dock-icon is-on" id="btn-mic" title="Desligar microfone" aria-label="Desligar microfone" aria-pressed="true">
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+            <rect x="9" y="2.8" width="6" height="11.4" rx="3" fill="none" stroke="currentColor" stroke-width="1.7" />
+            <path d="M5.4 11.4a6.6 6.6 0 0013.2 0M12 18v3M8.6 21h6.8" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+          </svg>
+        </button>
+
+        <div class="dock-menu-wrap">
+          <button class="dock-more" id="btn-devices" title="Câmera e microfone" aria-label="Escolher câmera e microfone" aria-haspopup="menu" aria-expanded="false">
+            <svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true">
+              <path d="M7 9.5l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </button>
+          <div class="dock-menu" id="menu-devices" role="menu" aria-label="Câmera e microfone" hidden>
+            <span class="dock-menu-heading">Câmera</span>
+            <button type="button" role="menuitemradio" aria-checked="true" data-device="camera">Padrão do sistema</button>
+            <button type="button" role="menuitemradio" aria-checked="false" data-device="camera">FaceTime HD</button>
+            <span class="dock-menu-heading">Microfone</span>
+            <button type="button" role="menuitemradio" aria-checked="true" data-device="mic">Padrão do sistema</button>
+            <button type="button" role="menuitemradio" aria-checked="false" data-device="mic">Microfone (USB)</button>
+          </div>
+        </div>
+
+        <div class="dock-sep"></div>
+
+        <div class="dock-menu-wrap">
+          <button class="dock-icon share" id="btn-share" title="Parar de transmitir a tela" aria-label="Parar de transmitir a tela" aria-pressed="true">
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+              <rect x="3" y="4" width="18" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="1.8" />
+              <path d="M12 16v4M8 20h8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+            </svg>
+          </button>
+
+          <button class="dock-more is-share" id="btn-share-more" title="Trocar a tela transmitida" aria-label="Trocar a tela transmitida" aria-haspopup="menu" aria-expanded="false">
+            <svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true">
+              <path d="M7 9.5l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </button>
+
+          <div class="dock-menu" id="menu-share" role="menu" aria-label="Transmissão" hidden>
+            <button type="button" role="menuitem" id="menu-share-change">Alterar janela</button>
+          </div>
+        </div>
+
+        <div class="dock-sep"></div>
+
+        <button class="dock-icon" id="btn-full" title="Tela cheia (F)" aria-label="Tela cheia (atalho F)">
+          <svg class="icon-expand" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+            <path d="M9 4H4v5M15 4h5v5M15 20h5v-5M9 20H4v-5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+          <svg class="icon-collapse" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+            <path d="M4 9h5V4M20 9h-5V4M4 15h5v5M20 15h-5v5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+        </button>
+
+        <div class="dock-sep"></div>
+
+        <button class="dock-icon danger" id="btn-exit" title="Sair da sala" aria-label="Sair da sala">
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+            <path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 8l-4 4 4 4M6 12h9" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+        </button>
+      </div>
+    </footer>
+
+    <button class="dock-handle" id="btn-dock-show" title="Mostrar participantes" aria-label="Mostrar participantes" hidden>
+      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+        <path d="M6 15l6-6 6 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+      </svg>
+    </button>
+
+    <div class="toast" id="toast" role="status" hidden></div>
+  </div>
+
+  <div class="notes">
+    <div class="note">
+      <span class="tag">Topbar</span>
+      <h3>56px, arrasta a janela</h3>
+      <p>Marca, pill com o código da sala (clicar copia o link), convidar amigo e os controles da janela, que só aparecem no hover. O compartilhamento de tela saiu daqui e foi para o dock.</p>
+    </div>
+    <div class="note">
+      <span class="tag">Faixa</span>
+      <h3>Na sala, 30px</h3>
+      <p>Os nomes em texto logo abaixo da topbar, com um ponto por pessoa: verde com microfone aberto, cinza sem áudio. O dock fica só com as ações.</p>
+    </div>
+    <div class="note">
+      <span class="tag">Palco</span>
+      <h3>Grade de 2 colunas</h3>
+      <p>Uma transmissão ocupa tudo; duas dividem as colunas; a terceira pega a linha de baixo. O nome fica na plaquinha do canto inferior. Controles e volume só aparecem no hover; parado, o tile mostra um ponto (verde com áudio, vermelho sem áudio). Volume e PiP ficam a 10px do canto e só sobem quando o dock cobre a área deles.</p>
+    </div>
+    <div class="note">
+      <span class="tag">Dock</span>
+      <h3>Botões redondos</h3>
+      <p>Botões redondos de 42px, sem pessoas: quem está na sala aparece na faixa de cima. Olho, câmera, microfone, o botão de dispositivos, o de compartilhar tela (que inicia e encerra) com o chevron de troca, tela cheia e o "Sair" vermelho.</p>
+    </div>
+  </div>
+</div>
+<script>
+  // Reações do mockup: os mesmos gestos do app, sem rede, sem captura e sem sair da página.
+  (() => {
+    const $ = (id) => document.getElementById(id)
+    const app = document.querySelector('.app')
+    const grid = $('grid')
+    const strip = document.querySelector('.room-people')
+    const selfTile = $('tile-self')
+    const selfWho = strip.querySelector('.room-people-who')
+    const selfDot = selfTile.querySelector('.tile-dot')
+    const pip = selfTile.querySelector('.tile-pip')
+    const shareBtn = $('btn-share')
+
+    const state = { sharing: true, preview: true, camera: true, mic: true }
+    let toastTimer = 0
+    let lastVolume = '0.8'
+
+    function toast(text) {
+      const el = $('toast')
+      el.textContent = text
+      el.hidden = false
+      window.clearTimeout(toastTimer)
+      toastTimer = window.setTimeout(() => { el.hidden = true }, 2200)
+    }
+
+    // Preview próprio: aparece com a tela no ar ou só com a câmera ligada, desde que
+    // você não tenha escondido o tile.
+    function renderSelf() {
+      const live = state.sharing || state.camera
+      const visible = live && state.preview
+      // Com o tile próprio focado, escondê-lo deixaria o palco sem nenhum quadro:
+      // o foco some junto e as outras transmissões voltam para a grade.
+      if (!visible) {
+        grid.classList.remove('focused')
+        selfTile.classList.remove('is-focused')
+      }
+      selfTile.style.display = visible ? '' : 'none'
+      grid.classList.toggle('no-self', !visible)
+      // Sem tela transmitida a câmera sai do PiP e vira o quadro; com a tela no ar
+      // o PiP volta a ser só a câmera de quem transmite.
+      selfTile.classList.toggle('is-camera', !state.sharing)
+      pip.classList.toggle('is-hidden', state.sharing && !state.camera)
+      $('btn-show-preview').hidden = !(live && !state.preview)
+      liftOverlays()
+    }
+
+    // ---- topbar ----
+    // Clicar no código copia o link e avisa no toast, como o app faz.
+    document.querySelector('.room-pill').addEventListener('click', async () => {
+      const link = 'https://sinal.app/sala/U9FH'
+      try {
+        await navigator.clipboard.writeText(link)
+        toast('Link da sala copiado!')
+      } catch {
+        toast('Copie o link: ' + link)
+      }
+    })
+
+    document.querySelectorAll('.window-controls button').forEach((button) => {
+      const label = button.getAttribute('aria-label')
+      button.addEventListener('click', () => toast(`No app, este botão ${label.toLowerCase()} a janela.`))
+    })
+
+    // ---- olho do dock ----
+    // O olho esconde o dock inteiro e deixa a alça no rodapé, como no app. A faixa
+    // "Na sala" não entra nisso: ela continua sempre visível.
+    const dock = document.querySelector('.dock')
+    const dockHandle = $('btn-dock-show')
+    $('btn-people').addEventListener('click', () => {
+      dock.classList.add('is-hidden')
+      dockHandle.hidden = false
+      liftOverlays()
+    })
+    dockHandle.addEventListener('click', () => {
+      dock.classList.remove('is-hidden')
+      dockHandle.hidden = true
+      liftOverlays()
+    })
+
+    // ---- controles de canto x dock ----
+    // Volume, dica de áudio e PiP ficam a 10px do canto. Quando o tile chega na
+    // faixa do dock (base do palco) ou o dock cobre a área, eles sobem só o
+    // necessário para passar por cima da pill, com 8px de folga.
+    function liftOverlays() {
+      const dockRect = dock.classList.contains('is-hidden') ? null : dock.getBoundingClientRect()
+      document.querySelectorAll('.tile-pip, .stage-tools').forEach((el) => {
+        el.style.setProperty('--lift', '0px')
+        if (!dockRect) return
+        const rect = el.getBoundingClientRect()
+        if (!rect.width || !rect.height) return
+        if (rect.bottom <= dockRect.top - 8) return
+        el.style.setProperty('--lift', `${Math.ceil(rect.bottom - dockRect.top + 8)}px`)
+      })
+    }
+    window.addEventListener('resize', liftOverlays)
+
+    // ---- câmera e microfone ----
+    const cameraBtn = $('btn-camera')
+    cameraBtn.addEventListener('click', () => {
+      state.camera = !state.camera
+      cameraBtn.classList.toggle('is-on', state.camera)
+      cameraBtn.setAttribute('aria-pressed', String(state.camera))
+      cameraBtn.title = state.camera ? 'Desligar câmera' : 'Ligar câmera'
+      cameraBtn.setAttribute('aria-label', cameraBtn.title)
+      renderSelf()
+      toast(state.camera ? 'Câmera ligada.' : 'Câmera desligada.')
+    })
+
+    const micBtn = $('btn-mic')
+    micBtn.addEventListener('click', () => {
+      state.mic = !state.mic
+      micBtn.classList.toggle('is-on', state.mic)
+      micBtn.setAttribute('aria-pressed', String(state.mic))
+      micBtn.title = state.mic ? 'Desligar microfone' : 'Ligar microfone'
+      micBtn.setAttribute('aria-label', micBtn.title)
+      // O ponto da faixa segue o microfone, como no mockup aprovado.
+      selfWho.classList.toggle('is-muted', !state.mic)
+      selfDot.classList.toggle('is-muted', !state.mic)
+      selfDot.title = state.mic ? 'Áudio ligado' : 'Sem áudio'
+      toast(state.mic ? 'Microfone ligado.' : 'Microfone desligado.')
+    })
+
+    // ---- menus do dock ----
+    // Abrem para cima e fecham com clique fora ou Esc, como no app.
+    function closeMenus() {
+      document.querySelectorAll('.dock-menu').forEach((menu) => { menu.hidden = true })
+      document.querySelectorAll('[aria-expanded]').forEach((button) => button.setAttribute('aria-expanded', 'false'))
+    }
+
+    function bindMenu(button, menu) {
+      button.addEventListener('click', (event) => {
+        event.stopPropagation()
+        const open = menu.hidden
+        closeMenus()
+        menu.hidden = !open
+        button.setAttribute('aria-expanded', String(open))
+      })
+    }
+
+    bindMenu($('btn-devices'), $('menu-devices'))
+    bindMenu($('btn-share-more'), $('menu-share'))
+
+    document.addEventListener('mousedown', (event) => {
+      if (event.target instanceof Element && event.target.closest('.dock-menu-wrap')) return
+      closeMenus()
+    })
+
+    document.querySelectorAll('#menu-devices [data-device]').forEach((item) => {
+      item.addEventListener('click', () => {
+        const group = item.dataset.device
+        document.querySelectorAll(`#menu-devices [data-device="${group}"]`).forEach((other) => {
+          other.setAttribute('aria-checked', String(other === item))
+        })
+        closeMenus()
+        toast(`${group === 'camera' ? 'Câmera' : 'Microfone'}: ${item.textContent}`)
+      })
+    })
+
+    // ---- compartilhar tela ----
+    function setSharing(on, source = 'Janela do editor') {
+      state.sharing = on
+      shareBtn.classList.toggle('share', on)
+      shareBtn.classList.toggle('is-idle', !on)
+      shareBtn.title = on ? 'Parar de transmitir a tela' : 'Transmitir minha tela'
+      shareBtn.setAttribute('aria-label', shareBtn.title)
+      shareBtn.setAttribute('aria-pressed', String(on))
+      // O chevron de troca só existe com uma tela no ar.
+      $('btn-share-more').hidden = !on
+      if (!on) {
+        // O menu mora no chevron, que acabou de sumir: sem isto ele fica aberto sem ancora.
+        closeMenus()
+        grid.classList.remove('focused')
+        selfTile.classList.remove('is-focused')
+      }
+      renderSelf()
+      toast(on ? `Transmitindo: ${source}` : 'Transmissão encerrada.')
+    }
+
+    shareBtn.addEventListener('click', () => setSharing(!state.sharing))
+    $('menu-share-change').addEventListener('click', () => {
+      closeMenus()
+      toast('Janela alterada.')
+    })
+
+    // ---- preview próprio ----
+    $('btn-hide-preview').addEventListener('click', () => {
+      state.preview = false
+      renderSelf()
+    })
+    $('btn-show-preview').addEventListener('click', () => {
+      state.preview = true
+      renderSelf()
+    })
+
+    // ---- foco no tile ----
+    // Com mais de uma transmissão, clicar foca; clicar de novo volta à grade.
+    grid.querySelectorAll('.video-frame').forEach((tile) => {
+      tile.addEventListener('click', (event) => {
+        if (event.target.closest('.stage-tools, .tile-plate')) return
+        if (grid.querySelectorAll('.video-frame').length < 2) return
+        const wasFocused = tile.classList.contains('is-focused') && grid.classList.contains('focused')
+        grid.querySelectorAll('.video-frame').forEach((other) => other.classList.remove('is-focused'))
+        if (wasFocused) {
+          grid.classList.remove('focused')
+          liftOverlays()
+          return
+        }
+        tile.classList.add('is-focused')
+        grid.classList.add('focused')
+        liftOverlays()
+      })
+    })
+
+    // ---- volume de quem transmite ----
+    const slider = $('vol-slider')
+    const volume = slider.closest('.volume')
+    function paintVolume() {
+      const value = Number(slider.value)
+      slider.style.setProperty('--fill', `${Math.round((value / Number(slider.max)) * 100)}%`)
+      volume.classList.toggle('is-muted', value === 0)
+    }
+    slider.addEventListener('input', paintVolume)
+    $('vol-icon').addEventListener('click', () => {
+      if (Number(slider.value) > 0) {
+        lastVolume = slider.value
+        slider.value = '0'
+      } else {
+        slider.value = lastVolume
+      }
+      paintVolume()
+    })
+
+    // ---- tela cheia e saída ----
+    const fullBtn = $('btn-full')
+    function setImmersive(on) {
+      app.classList.toggle('is-immersive', on)
+      liftOverlays()
+      fullBtn.title = on ? 'Sair da tela cheia (F)' : 'Tela cheia (F)'
+      fullBtn.setAttribute('aria-label', on ? 'Sair da tela cheia (atalho F)' : 'Tela cheia (atalho F)')
+    }
+    fullBtn.addEventListener('click', () => setImmersive(!app.classList.contains('is-immersive')))
+
+    $('btn-exit').addEventListener('click', () => toast('Você saiu da sala. No app, esta tela volta para o início.'))
+
+    // ---- atalhos do app ----
+    window.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape') {
+        closeMenus()
+        setImmersive(false)
+        return
+      }
+      if (event.key === 'f' || event.key === 'F') {
+        if (event.target instanceof HTMLElement && ['INPUT', 'TEXTAREA'].includes(event.target.tagName)) return
+        setImmersive(!app.classList.contains('is-immersive'))
+      }
+    })
+
+    renderSelf()
+    paintVolume()
+    // A entrada dos tiles anima com deslocamento: medir depois que ela termina.
+    window.addEventListener('load', () => window.setTimeout(liftOverlays, 700))
+  })()
+</script>
+</body>
+</html>
