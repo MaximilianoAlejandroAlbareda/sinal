@@ -27,6 +27,18 @@ export const KIND_LABEL: Record<ChangeKind, string> = {
 // A mais recente primeiro: é o que a pessoa vê ao abrir.
 export const RELEASES: Release[] = [
   {
+    version: 'Não lançado',
+    date: '2026-12-09',
+    groups: [
+      {
+        kind: 'melhoria',
+        items: [
+          'O palco ganhou movimento: cada transmissão entra com um fade curto em vez de aparecer de uma vez, e os botões do dock afundam de leve no toque. O botão de transmitir dá um pulso de luz quando a captura começa, e câmera e microfone desligados ficam um tom abaixo dos acesos.',
+        ],
+      },
+    ],
+  },
+  {
     version: '0.7.0',
     date: '2026-12-07',
     groups: [
