@@ -294,7 +294,7 @@ function RoomView({
   // Menu de volume do microfone no dock: a pessoa clicada com o botão direito.
   // Guarda também onde ancorar o cartão (coordenadas da tela): ele é desenhado fora
   // do dock, porque a lista de pessoas rola na horizontal e cortaria o cartão.
-  const [gainMenu, setGainMenu] = useState<{ key: string; left: number; bottom: number } | null>(null)
+  const [gainMenu, setGainMenu] = useState<{ key: string; left: number; top: number } | null>(null)
   const [lan, setLan] = useState<{ host: string; port: number } | null>(null)
   const [audioApps, setAudioApps] = useState<AudioProcess[]>([])
   const [audioChoice, setAudioChoice] = useState('auto')
@@ -679,15 +679,13 @@ function RoomView({
   const gainMember = gainMenu ? (members.find((member) => member.key === gainMenu.key) ?? null) : null
   const gainValue = gainMember ? (gainMember.self ? micGain : (gains[gainMember.micClient]?.gain ?? 1)) : 1
 
-  // O cartão abre logo acima do nome clicado. Como ele vive no body, as coordenadas
+  // O cartão abre logo abaixo do nome clicado. Como ele vive no body, as coordenadas
   // são de tela: dentro do dock a rolagem horizontal da lista o cortava (aparecia só
   // uma barra de rolagem no lugar do controle).
   function openGainMenu(element: HTMLElement, key: string) {
     const rect = element.getBoundingClientRect()
-    const left = Math.min(Math.max(8, rect.left), Math.max(8, window.innerWidth - 228))
-    setGainMenu((open) =>
-      open?.key === key ? null : { key, left, bottom: window.innerHeight - rect.top + 10 },
-    )
+    const left = Math.min(Math.max(8, rect.left), Math.max(8, window.innerWidth - 198))
+    setGainMenu((open) => (open?.key === key ? null : { key, left, top: rect.bottom + 10 }))
   }
 
   // O volume muda no botão de mudo e no slider: os dois passam por aqui, que é o
@@ -1495,19 +1493,17 @@ function RoomView({
           createPortal(
             <div
               className="dock-gain"
-              style={{ left: gainMenu.left, bottom: gainMenu.bottom }}
+              style={{ left: gainMenu.left, top: gainMenu.top }}
               role="dialog"
               aria-label={`Volume do microfone de ${gainMember.name}`}
             >
-              <span className="dock-menu-heading">Microfone</span>
               {gainMember.micAvailable ? (
                 <>
-                  {/* Nome e porcentagem na mesma linha: o cartão fica baixo, sem
-                      gastar uma linha só para o número. */}
-                  <div className="dock-gain-head">
-                    <span className="dock-gain-title">{gainMember.name}</span>
-                    <span className="dock-gain-value">{Math.round(gainValue * 100)}%</span>
-                  </div>
+                  {/* Uma linha só: microfone, slider e porcentagem. O nome fica no
+                      rótulo de acessibilidade, que o cartão já mostra no clique. */}
+                  <span className="dock-gain-mic">
+                    <MicIcon />
+                  </span>
                   <input
                     type="range"
                     className="dock-gain-slider"
@@ -1522,14 +1518,12 @@ function RoomView({
                       else changeGain(gainMember.micClient, next)
                     }}
                   />
+                  <span className="dock-gain-value">{Math.round(gainValue * 100)}%</span>
                 </>
               ) : (
-                <>
-                  <span className="dock-gain-title">{gainMember.name}</span>
-                  <span className="dock-menu-empty">
-                    {gainMember.self ? 'Ligue o microfone para ajustar o ganho.' : 'Sem microfone no ar.'}
-                  </span>
-                </>
+                <span className="dock-gain-empty">
+                  {gainMember.self ? 'Ligue o microfone para ajustar o ganho.' : 'Sem microfone no ar.'}
+                </span>
               )}
             </div>,
             document.body,
