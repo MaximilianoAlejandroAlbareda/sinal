@@ -149,6 +149,49 @@
   .room-people-who i { width: 6px; height: 6px; border-radius: 50%; background: var(--green); }
   .room-people-who.is-muted i { background: var(--muted); }
   .room-people-who em { font-style: normal; color: var(--muted); }
+  .room-people-who.is-clickable { cursor: pointer; border-radius: 6px; padding: 3px 5px; margin: -3px -5px; }
+  .room-people-who.is-clickable:hover { background: rgba(255, 255, 255, 0.05); }
+
+  /* Volume do microfone do nome clicado na faixa "Na sala": pílula de uma linha
+     (mic, slider e %), presa à tela e abrindo para baixo do nome. */
+  .gain-pill {
+    position: fixed;
+    z-index: 60;
+    max-width: calc(100vw - 16px);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 190px;
+    padding: 7px 11px;
+    border-radius: 999px;
+    border: 1px solid var(--line-strong);
+    background: rgba(16, 18, 19, 0.97);
+    box-shadow: 0 18px 44px rgba(0, 0, 0, 0.55);
+    backdrop-filter: blur(14px);
+    animation: gain-down 0.14s ease-out;
+  }
+  .gain-pill[hidden] { display: none; }
+  .gain-mic[hidden], .gain-slider[hidden], .gain-value[hidden], .gain-empty[hidden] { display: none; }
+  @keyframes gain-down {
+    from { opacity: 0; transform: translateY(-4px); }
+    to { opacity: 1; transform: none; }
+  }
+  .gain-mic { flex: none; display: flex; color: var(--soft); }
+  .gain-mic svg { width: 14px; height: 14px; }
+  .gain-slider {
+    flex: 1;
+    min-width: 0;
+    width: 100%;
+    height: 18px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    accent-color: var(--soft);
+    cursor: pointer;
+  }
+  .gain-value { flex: none; font-size: 10px; font-variant-numeric: tabular-nums; color: var(--muted); }
+  .gain-empty { font-size: 11px; color: var(--muted); }
 
   /* ---------- palco ---------- */
   .stage { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; padding: var(--stage-pad); }
@@ -627,6 +670,18 @@
       <span class="room-people-who is-muted">Carla <i></i></span>
     </div>
 
+    <div class="gain-pill" id="gain-pill" role="dialog" aria-label="Volume do microfone" hidden>
+      <span class="gain-mic" id="gain-mic">
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+          <rect x="9" y="3" width="6" height="11" rx="3"></rect>
+          <path d="M5 11a7 7 0 0 0 14 0M12 18v3"></path>
+        </svg>
+      </span>
+      <input class="gain-slider" id="gain-slider" type="range" min="0" max="1" step="0.05" value="1" aria-label="Volume do microfone" />
+      <span class="gain-value" id="gain-value">100%</span>
+      <span class="gain-empty" id="gain-empty" hidden>Sem microfone no ar.</span>
+    </div>
+
     <main class="stage">
       <div class="stage-grid multi" id="grid">
         <!-- 1: eu, com a tela no ar e a câmera em PiP -->
@@ -992,6 +1047,57 @@
     bindMenu($('btn-devices'), $('menu-devices'))
     bindMenu($('btn-share-more'), $('menu-share'))
 
+    // ---- volume do microfone de quem está na faixa "Na sala" ----
+    // A pílula abre abaixo do nome clicado, presa à tela para a faixa não cortar.
+    const gainPill = $('gain-pill')
+    const gainMic = $('gain-mic')
+    const gainSlider = $('gain-slider')
+    const gainValue = $('gain-value')
+    const gainEmpty = $('gain-empty')
+    let gainWho = null
+
+    function closeGain() {
+      gainPill.hidden = true
+      gainWho = null
+    }
+
+    function paintGain() {
+      gainValue.textContent = `${Math.round(Number(gainSlider.value) * 100)}%`
+    }
+
+    function openGain(who) {
+      gainWho = who
+      const name = who.textContent.replace('(você)', '').trim()
+      const muted = who.classList.contains('is-muted')
+      gainPill.hidden = false
+      gainPill.setAttribute('aria-label', `Volume do microfone de ${name}`)
+      gainMic.hidden = muted
+      gainSlider.hidden = muted
+      gainValue.hidden = muted
+      gainEmpty.hidden = !muted
+      if (!muted) paintGain()
+      const rect = who.getBoundingClientRect()
+      const left = Math.min(rect.left, window.innerWidth - gainPill.offsetWidth - 8)
+      gainPill.style.left = `${Math.max(8, left)}px`
+      gainPill.style.top = `${rect.bottom + 6}px`
+    }
+
+    strip.querySelectorAll('.room-people-who').forEach((who) => {
+      who.classList.add('is-clickable')
+      who.setAttribute('role', 'button')
+      who.setAttribute('tabindex', '0')
+      who.addEventListener('click', (event) => {
+        event.stopPropagation()
+        if (gainWho === who) closeGain()
+        else openGain(who)
+      })
+    })
+
+    gainSlider.addEventListener('input', paintGain)
+    gainPill.addEventListener('click', (event) => event.stopPropagation())
+    document.addEventListener('click', closeGain)
+    window.addEventListener('resize', closeGain)
+
     document.addEventListener('mousedown', (event) => {
       if (event.target instanceof Element && event.target.closest('.dock-menu-wrap')) return
       closeMenus()
@@ -1098,6 +1204,7 @@
     window.addEventListener('keydown', (event) => {
       if (event.key === 'Escape') {
         closeMenus()
+        closeGain()
         setImmersive(false)
         return
       }

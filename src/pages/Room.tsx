@@ -13,7 +13,6 @@ import {
   micConstraints,
 } from '../lib/captureConfig'
 import { debugLog, describeError, incrementMetric, infoLog, recordMetric, warnLog } from '../lib/diagnostics'
-import { initials } from '../lib/format'
 import {
   GAIN_MAX,
   readGain,
@@ -32,14 +31,12 @@ import DebugPanel from '../components/room/DebugPanel'
 import RemoteAudio from '../components/room/RemoteAudio'
 import {
   CameraIcon,
-  ChevronDownIcon,
   CollapseIcon,
   ExpandIcon,
   EyeIcon,
   EyeOffIcon,
   MicIcon,
   ScreenIcon,
-  StopIcon,
 } from '../components/room/icons'
 import { Logo } from './Home'
 import type { FriendsState } from '../lib/presence'
@@ -297,7 +294,7 @@ function RoomView({
   // Menu de volume do microfone no dock: a pessoa clicada com o botão direito.
   // Guarda também onde ancorar o cartão (coordenadas da tela): ele é desenhado fora
   // do dock, porque a lista de pessoas rola na horizontal e cortaria o cartão.
-  const [gainMenu, setGainMenu] = useState<{ key: string; left: number; bottom: number } | null>(null)
+  const [gainMenu, setGainMenu] = useState<{ key: string; left: number; top: number } | null>(null)
   const [lan, setLan] = useState<{ host: string; port: number } | null>(null)
   const [audioApps, setAudioApps] = useState<AudioProcess[]>([])
   const [audioChoice, setAudioChoice] = useState('auto')
@@ -310,14 +307,15 @@ function RoomView({
   const [mics, setMics] = useState<MediaDeviceInfo[]>([])
   const [micId, setMicId] = useState(() => localStorage.getItem('sinal:mic') ?? '')
   const [micError, setMicError] = useState('')
-  // Menus do dock (câmera e microfone): abrem para cima, com a lista de dispositivos.
-  const [cameraMenu, setCameraMenu] = useState(false)
-  const [micMenu, setMicMenu] = useState(false)
+  // Um só menu do dock abre as listas de câmera e microfone, para cima.
+  const [devicesMenu, setDevicesMenu] = useState(false)
   const [debugOpen, setDebugOpen] = useState(() => new URLSearchParams(location.search).has('debug'))
   const toastTimer = useRef(0)
   const shareMenuRef = useRef<HTMLDivElement>(null)
-  const cameraMenuRef = useRef<HTMLDivElement>(null)
-  const micMenuRef = useRef<HTMLDivElement>(null)
+  const devicesMenuRef = useRef<HTMLDivElement>(null)
+  // Medição da folga dos controles do tile sobre o dock (ver o efeito do --lift).
+  const stageRef = useRef<HTMLElement>(null)
+  const dockRef = useRef<HTMLElement>(null)
   // Tela cheia da janela pedida e ainda não confirmada. Enquanto a janela não avisa,
   // o clique seguinte parte do pedido — e não do estado antigo —, senão dois cliques
   // seguidos pediriam a mesma coisa e a janela ficaria do lado errado.
@@ -382,6 +380,9 @@ function RoomView({
   const hideOwn = hideSelf && tiles.some((tile) => tile.self)
   const stagedTiles = focusMode ? tiles.filter((tile) => tile.id === focused) : tiles
   const visibleTiles = hideOwn ? stagedTiles.filter((tile) => !tile.self) : stagedTiles
+  // Um PiP aparece quando chega a câmera de algum tile: o --lift é medido também
+  // nessa hora, porque o PiP pode nascer sob o dock.
+  const hasPip = tiles.some((tile) => Boolean(tile.camera))
 
   // O layout já cai para a grade sozinho, mas o estado precisa ser limpo: sem isso o
   // foco voltaria sozinho se aquele mesmo tile reaparecesse na sala.
@@ -651,49 +652,40 @@ function RoomView({
     peerMics.set(peer.id, { stream: remote.mic, client: peer.client ?? peer.name })
   }
 
-  // Lista do dock: você e todo mundo na sala. O nome é a única etiqueta — o que
-  // cada um está fazendo já aparece no palco, então texto aqui só repetia.
+  // Faixa "Na sala": você e todo mundo na sala, com o estado do microfone. O nome é
+  // também o controle do volume da voz de cada pessoa.
   const members = [
     {
       key: 'self',
       name,
-      tileId: localStream || localCameraStream ? 'self' : null,
-      live: sharing || audio.micOn,
       self: true,
       micClient: 'self',
       // O ganho do próprio mic vale mesmo desligado: é uma preferência salva e passa a
       // valer quando ele abrir.
       micAvailable: true,
+      micOn: audio.micOn,
     },
-    ...peers.map((peer) => {
-      // Quem só está no microfone está ao vivo sem tile no palco: o cartão do dock
-      // continua marcando a pessoa como no ar.
-      const tile = tiles.find((entry) => entry.id === peer.id)
-      return {
-        key: peer.id,
-        name: peer.name,
-        tileId: tile ? peer.id : null,
-        live: peer.live,
-        self: false,
-        micClient: peer.client ?? peer.name,
-        micAvailable: peerMics.has(peer.id),
-      }
-    }),
+    ...peers.map((peer) => ({
+      key: peer.id,
+      name: peer.name,
+      self: false,
+      micClient: peer.client ?? peer.name,
+      micAvailable: peerMics.has(peer.id),
+      micOn: peerMics.has(peer.id),
+    })),
   ]
 
   // Quem está com o cartão de ganho aberto (só existe um, fora da lista do dock).
   const gainMember = gainMenu ? (members.find((member) => member.key === gainMenu.key) ?? null) : null
   const gainValue = gainMember ? (gainMember.self ? micGain : (gains[gainMember.micClient]?.gain ?? 1)) : 1
 
-  // O cartão abre logo acima do nome clicado. Como ele vive no body, as coordenadas
+  // O cartão abre logo abaixo do nome clicado. Como ele vive no body, as coordenadas
   // são de tela: dentro do dock a rolagem horizontal da lista o cortava (aparecia só
   // uma barra de rolagem no lugar do controle).
   function openGainMenu(element: HTMLElement, key: string) {
     const rect = element.getBoundingClientRect()
-    const left = Math.min(Math.max(8, rect.left), Math.max(8, window.innerWidth - 228))
-    setGainMenu((open) =>
-      open?.key === key ? null : { key, left, bottom: window.innerHeight - rect.top + 10 },
-    )
+    const left = Math.min(Math.max(8, rect.left), Math.max(8, window.innerWidth - 198))
+    setGainMenu((open) => (open?.key === key ? null : { key, left, top: rect.bottom + 10 }))
   }
 
   // O volume muda no botão de mudo e no slider: os dois passam por aqui, que é o
@@ -813,6 +805,35 @@ function RoomView({
     }
   }
 
+  // Os controles do tile e o PiP ficam a 10px do canto. Quando o dock cobre essa
+  // área, eles sobem só o necessário (`--lift`), com 8px de folga. A medida roda
+  // ao abrir/fechar o dock, ao ocultá-lo, ao mudar o que está no palco e depois da
+  // animação de entrada do tile (700ms).
+  useEffect(() => {
+    const stage = stageRef.current
+    if (!stage) return
+    const measure = () => {
+      const dock = dockRef.current
+      const dockRect = dock && !dockHidden ? dock.getBoundingClientRect() : null
+      stage.querySelectorAll<HTMLElement>('.tile-pip, .stage-tools').forEach((element) => {
+        element.style.setProperty('--lift', '0px')
+        if (!dockRect) return
+        const rect = element.getBoundingClientRect()
+        if (!rect.width || !rect.height) return
+        if (rect.bottom <= dockRect.top - 8) return
+        element.style.setProperty('--lift', `${Math.ceil(rect.bottom - dockRect.top + 8)}px`)
+      })
+    }
+    measure()
+    const timer = window.setTimeout(measure, 700)
+    window.addEventListener('resize', measure)
+    return () => {
+      window.clearTimeout(timer)
+      window.removeEventListener('resize', measure)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dockHidden, visibleTiles.length, focusMode, immersive, hasPip])
+
   // O atalho de F lê o toggle do render atual (o estado `immersive` muda a cada
   // render e a janela avisa por evento).
   useEffect(() => {
@@ -889,9 +910,9 @@ function RoomView({
 
   // Abrir um dos menus é a hora de atualizar a lista de dispositivos.
   useEffect(() => {
-    if (shareMenu || cameraMenu || micMenu) void refreshDevices()
+    if (shareMenu || devicesMenu) void refreshDevices()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [shareMenu, cameraMenu, micMenu])
+  }, [shareMenu, devicesMenu])
 
   // O microfone é uma captura própria: entra na mistura e pode ir ao ar sem tela nem
   // câmera, então ligar e desligar não passa pelo menu de transmissão.
@@ -1193,30 +1214,27 @@ function RoomView({
     [],
   )
 
-  // Fecha os menus da topbar e do dock ao clicar fora ou apertar Esc. O clique é
-  // capturado no mousedown para o menu sumir antes de qualquer ação da página.
+  // Fecha os menus do dock ao clicar fora ou apertar Esc. O clique é capturado no
+  // mousedown para o menu sumir antes de qualquer ação da página.
   useEffect(() => {
-    if (!shareMenu && !cameraMenu && !micMenu && !gainMenu) return
+    if (!shareMenu && !devicesMenu && !gainMenu) return
     const onPointer = (event: MouseEvent) => {
       const target = event.target
       if (!(target instanceof Node)) return
       if (shareMenu && shareMenuRef.current?.contains(target)) return
-      if (cameraMenu && cameraMenuRef.current?.contains(target)) return
-      if (micMenu && micMenuRef.current?.contains(target)) return
+      if (devicesMenu && devicesMenuRef.current?.contains(target)) return
       if (gainMenu && target instanceof Element && target.closest('.dock-gain')) return
-      // Clique numa pessoa: quem decide é o contexto/menu dela. Sem isso, o mousedown
-      // fecharia o cartão antes do clique direito poder alterná-lo.
-      if (gainMenu && target instanceof Element && target.closest('.dock-people')) return
+      // Clique num nome da faixa: quem decide é o clique dele. Sem isso, o mousedown
+      // fecharia o cartão antes do clique poder alterná-lo.
+      if (gainMenu && target instanceof Element && target.closest('.room-people')) return
       setShareMenu(false)
-      setCameraMenu(false)
-      setMicMenu(false)
+      setDevicesMenu(false)
       setGainMenu(null)
     }
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return
       setShareMenu(false)
-      setCameraMenu(false)
-      setMicMenu(false)
+      setDevicesMenu(false)
       setGainMenu(null)
     }
     window.addEventListener('mousedown', onPointer)
@@ -1225,7 +1243,7 @@ function RoomView({
       window.removeEventListener('mousedown', onPointer)
       window.removeEventListener('keydown', onKey)
     }
-  }, [shareMenu, cameraMenu, micMenu, gainMenu])
+  }, [shareMenu, devicesMenu, gainMenu])
 
   // Métricas de saída: alimentam o painel e deixam o relatório com números reais.
   useEffect(() => {
@@ -1256,48 +1274,33 @@ function RoomView({
               title="Copiar o link da sala"
               aria-label={`Copiar o link da sala ${code}`}
             >
-              <span className="room-pill-label">SALA</span>
               <span className="room-pill-code">{code}</span>
+              <span className="room-pill-copy" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="13" height="13">
+                  <rect
+                    x="9"
+                    y="9"
+                    width="11"
+                    height="11"
+                    rx="2.2"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.8"
+                  />
+                  <path
+                    d="M15 6.5V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h.5"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.8"
+                    strokeLinecap="round"
+                  />
+                </svg>
+              </span>
             </button>
           </div>
 
           <div className="topbar-right">
             {friends && onInvite && <InviteFriendsMenu friends={friends} onInvite={onInvite} />}
-            {localStream ? (
-              <div className="share-menu" ref={shareMenuRef}>
-                <button
-                  type="button"
-                  className="button primary small"
-                  onClick={() => setShareMenu((open) => !open)}
-                  aria-haspopup="menu"
-                  aria-expanded={shareMenu}
-                >
-                  <ScreenIcon />
-                  Transmitindo
-                  <ChevronDownIcon />
-                </button>
-                {shareMenu && (
-                  <div className="share-menu-list" role="menu">
-                    <button type="button" role="menuitem" onClick={() => void openSourcePickerForChange()}>
-                      <ScreenIcon />
-                      Alterar janela
-                    </button>
-                    <button type="button" role="menuitem" className="danger" onClick={stopSharing}>
-                      <StopIcon />
-                      {localStream && cameraOn ? 'Encerrar a tela' : 'Encerrar transmissão'}
-                    </button>
-                  </div>
-                )}
-              </div>
-            ) : (
-              <button className="button primary small" onClick={startSharing}>
-                <ScreenIcon />
-                Transmitir minha tela
-              </button>
-            )}
-            <button className="button ghost small" onClick={leaveRoom}>
-              Sair
-            </button>
 
             {window.sinal?.isDesktop && (
               <div className="window-controls">
@@ -1363,10 +1366,40 @@ function RoomView({
         </div>
       )}
 
-      <main className="stage">
+      {/* A faixa diz quem está na sala e quem tem microfone aberto; o dock fica só
+          com as ações. No modo imersivo ela sai, como a topbar. */}
+      {!immersive && (
+        <div className="room-people" aria-label="Pessoas na sala">
+          <span className="room-people-label">Na sala</span>
+          {members.map((member) => (
+            <button
+              key={member.key}
+              type="button"
+              className={`room-people-who${member.micOn ? '' : ' is-muted'}`}
+              onClick={(event) => openGainMenu(event.currentTarget, member.key)}
+              onContextMenu={(event) => {
+                event.preventDefault()
+                openGainMenu(event.currentTarget, member.key)
+              }}
+              title={`Volume do microfone de ${member.name}`}
+              aria-label={`Volume do microfone de ${member.name}${member.micOn ? '' : ' (sem áudio)'}`}
+            >
+              {member.name}
+              {member.self && <em>(você)</em>}
+              <i aria-hidden="true" />
+            </button>
+          ))}
+        </div>
+      )}
+
+      <main className="stage" ref={stageRef}>
         {/* A grade conta só o que aparece: com o preview próprio oculto, um tile não
             pode ficar ocupando meia tela. */}
-        <div className={`stage-grid${visibleTiles.length > 1 ? ' multi' : ''}${focusMode ? ' focused' : ''}`}>
+        <div
+          className={`stage-grid${visibleTiles.length > 1 ? ' multi' : ''}${focusMode ? ' focused' : ''}${
+            hideOwn && visibleTiles.length > 1 ? ' no-self' : ''
+          }`}
+        >
           {visibleTiles.map((tile) => {
             const isFocused = tile.id === focused
             const saved = volumes[tile.client]
@@ -1379,7 +1412,7 @@ function RoomView({
                 cameraOnly={tile.cameraOnly}
                 name={tile.name}
                 self={tile.self}
-                voice={!tile.self && peerMics.has(tile.id)}
+                voice={tile.self ? audio.micOn : peerMics.has(tile.id)}
                 volume={saved?.volume ?? VOLUME_START}
                 lastVolume={saved?.last ?? 1}
                 onVolumeChange={(volume, last) => changeVolume(tile.client, volume, last)}
@@ -1451,72 +1484,26 @@ function RoomView({
         )}
       </main>
 
-      <footer className={`dock${dockHidden ? ' is-hidden' : ''}`}>
-        <ul className="dock-people">
-          {members.map((member) => {
-            const active = member.tileId !== null && member.tileId === focused
-            return (
-              <li key={member.key} className="dock-slot">
-                <button
-                  type="button"
-                  className={`dock-person${member.live ? ' is-live' : ''}${active ? ' is-focused' : ''}`}
-                  onClick={(event) => {
-                    // Sem transmissão não há o que focar: o clique abre o volume do
-                    // microfone (no próprio nome, antes não acontecia nada).
-                    if (!member.tileId) {
-                      openGainMenu(event.currentTarget, member.key)
-                      return
-                    }
-                    setFocusedId(active ? null : member.tileId)
-                  }}
-                  // O volume do microfone também mora no clique direito. O botão não
-                  // pode ser `disabled`: controle desabilitado não recebe o clique direito.
-                  onContextMenu={(event) => {
-                    event.preventDefault()
-                    openGainMenu(event.currentTarget, member.key)
-                  }}
-                  aria-disabled={!member.tileId}
-                  aria-pressed={active}
-                  title={
-                    member.tileId
-                      ? `${active ? 'Voltar à grade' : `Focar a transmissão de ${member.name}`} — clique direito para o volume do microfone`
-                      : `${member.name} não está transmitindo`
-                  }
-                >
-                  <span className="dock-avatar" aria-hidden="true">
-                    {initials(member.name)}
-                  </span>
-                  <span className="dock-text">
-                    <span className="dock-name">{member.name}</span>
-                  </span>
-                </button>
-
-              </li>
-            )
-          })}
-        </ul>
-
-        {/* Volume do microfone de quem foi clicado no dock (inclusive o próprio):
-            muda o ganho da voz sem tocar no som da transmissão. Desenhado no body,
-            preso à tela, para a rolagem da lista de pessoas não cortar o cartão. */}
+      <footer className={`dock${dockHidden ? ' is-hidden' : ''}`} ref={dockRef}>
+        {/* Volume do microfone do nome clicado na faixa "Na sala" (inclusive o
+            próprio): muda o ganho da voz sem tocar no som da transmissão. Desenhado
+            no body e preso à tela para a faixa não cortar o cartão. */}
         {gainMenu &&
           gainMember &&
           createPortal(
             <div
               className="dock-gain"
-              style={{ left: gainMenu.left, bottom: gainMenu.bottom }}
+              style={{ left: gainMenu.left, top: gainMenu.top }}
               role="dialog"
               aria-label={`Volume do microfone de ${gainMember.name}`}
             >
-              <span className="dock-menu-heading">Microfone</span>
               {gainMember.micAvailable ? (
                 <>
-                  {/* Nome e porcentagem na mesma linha: o cartão fica baixo, sem
-                      gastar uma linha só para o número. */}
-                  <div className="dock-gain-head">
-                    <span className="dock-gain-title">{gainMember.name}</span>
-                    <span className="dock-gain-value">{Math.round(gainValue * 100)}%</span>
-                  </div>
+                  {/* Uma linha só: microfone, slider e porcentagem. O nome fica no
+                      rótulo de acessibilidade, que o cartão já mostra no clique. */}
+                  <span className="dock-gain-mic">
+                    <MicIcon />
+                  </span>
                   <input
                     type="range"
                     className="dock-gain-slider"
@@ -1531,14 +1518,12 @@ function RoomView({
                       else changeGain(gainMember.micClient, next)
                     }}
                   />
+                  <span className="dock-gain-value">{Math.round(gainValue * 100)}%</span>
                 </>
               ) : (
-                <>
-                  <span className="dock-gain-title">{gainMember.name}</span>
-                  <span className="dock-menu-empty">
-                    {gainMember.self ? 'Ligue o microfone para ajustar o ganho.' : 'Sem microfone no ar.'}
-                  </span>
-                </>
+                <span className="dock-gain-empty">
+                  {gainMember.self ? 'Ligue o microfone para ajustar o ganho.' : 'Sem microfone no ar.'}
+                </span>
               )}
             </div>,
             document.body,
@@ -1554,31 +1539,41 @@ function RoomView({
           >
             <EyeIcon />
           </button>
-          {/* Câmera: o ícone liga/desliga e o chevron ao lado abre a escolha do
-              dispositivo, para cima, por cima do vídeo. */}
-          <div className={`dock-device${cameraOn ? ' is-on' : ''}`} ref={cameraMenuRef}>
+          {/* Câmera e microfone: cada ícone liga/desliga. O chevron único ao lado
+              abre as duas listas de dispositivos, para cima, por cima do vídeo. */}
+          <button
+            type="button"
+            className={`dock-icon${cameraOn ? ' is-on' : ''}`}
+            onClick={() => (cameraOn ? stopMyCamera() : void startMyCamera())}
+            title={cameraOn ? 'Desligar câmera' : 'Ligar câmera'}
+            aria-label={cameraOn ? 'Desligar câmera' : 'Ligar câmera'}
+            aria-pressed={cameraOn}
+          >
+            <CameraIcon />
+          </button>
+          <button
+            type="button"
+            className={`dock-icon${audio.micOn ? ' is-on' : ''}`}
+            onClick={() => (audio.micOn ? stopMyMic() : void startMyMic())}
+            title={audio.micOn ? 'Desligar microfone' : 'Ligar microfone'}
+            aria-label={audio.micOn ? 'Desligar microfone' : 'Ligar microfone'}
+            aria-pressed={audio.micOn}
+          >
+            <MicIcon />
+          </button>
+          <div className="dock-menu-wrap" ref={devicesMenuRef}>
             <button
               type="button"
-              className="dock-device-main"
-              onClick={() => (cameraOn ? stopMyCamera() : void startMyCamera())}
-              title={cameraOn ? 'Desligar câmera' : 'Ligar câmera'}
-              aria-label={cameraOn ? 'Desligar câmera' : 'Ligar câmera'}
-              aria-pressed={cameraOn}
-            >
-              <CameraIcon />
-            </button>
-            <button
-              type="button"
-              className="dock-device-more"
-              onClick={() => setCameraMenu((open) => !open)}
-              title="Escolher a câmera"
-              aria-label="Escolher a câmera"
+              className="dock-more"
+              onClick={() => setDevicesMenu((open) => !open)}
+              title="Câmera e microfone"
+              aria-label="Escolher câmera e microfone"
               aria-haspopup="menu"
-              aria-expanded={cameraMenu}
+              aria-expanded={devicesMenu}
             >
               <svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true">
                 <path
-                  d="M6 14.5l6-6 6 6"
+                  d="M7 9.5l5 5 5-5"
                   fill="none"
                   stroke="currentColor"
                   strokeWidth="2.2"
@@ -1587,8 +1582,8 @@ function RoomView({
                 />
               </svg>
             </button>
-            {cameraMenu && (
-              <div className="dock-menu" role="menu" aria-label="Câmera">
+            {devicesMenu && (
+              <div className="dock-menu" role="menu" aria-label="Câmera e microfone">
                 <span className="dock-menu-heading">Câmera</span>
                 {cameras.length === 0 ? (
                   <span className="dock-menu-empty">Nenhuma câmera encontrada</span>
@@ -1617,43 +1612,6 @@ function RoomView({
                     ))}
                   </>
                 )}
-              </div>
-            )}
-          </div>
-          {/* Microfone: o ícone abre e fecha o mic; o chevron escolhe o dispositivo. */}
-          <div className={`dock-device${audio.micOn ? ' is-on' : ''}`} ref={micMenuRef}>
-            <button
-              type="button"
-              className="dock-device-main"
-              onClick={() => (audio.micOn ? stopMyMic() : void startMyMic())}
-              title={audio.micOn ? 'Desligar microfone' : 'Ligar microfone'}
-              aria-label={audio.micOn ? 'Desligar microfone' : 'Ligar microfone'}
-              aria-pressed={audio.micOn}
-            >
-              <MicIcon />
-            </button>
-            <button
-              type="button"
-              className="dock-device-more"
-              onClick={() => setMicMenu((open) => !open)}
-              title="Escolher o microfone"
-              aria-label="Escolher o microfone"
-              aria-haspopup="menu"
-              aria-expanded={micMenu}
-            >
-              <svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true">
-                <path
-                  d="M6 14.5l6-6 6 6"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2.2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              </svg>
-            </button>
-            {micMenu && (
-              <div className="dock-menu" role="menu" aria-label="Microfone">
                 <span className="dock-menu-heading">Microfone</span>
                 {mics.length === 0 ? (
                   <span className="dock-menu-empty">Nenhum microfone encontrado</span>
@@ -1685,6 +1643,63 @@ function RoomView({
               </div>
             )}
           </div>
+
+          <div className="dock-sep" />
+
+          {/* Transmitir mora no dock: o botão inicia e encerra a tela; o chevron
+              abre "Alterar janela" sem interromper a transmissão. */}
+          <div className="dock-menu-wrap" ref={shareMenuRef}>
+            <button
+              type="button"
+              className={`dock-icon${localStream ? ' share' : ''}`}
+              onClick={() => (localStream ? stopSharing() : void startSharing())}
+              title={localStream ? 'Parar de transmitir a tela' : 'Transmitir minha tela'}
+              aria-label={localStream ? 'Parar de transmitir a tela' : 'Transmitir minha tela'}
+              aria-pressed={Boolean(localStream)}
+            >
+              <ScreenIcon />
+            </button>
+            {localStream && (
+              <button
+                type="button"
+                className="dock-more is-share"
+                onClick={() => setShareMenu((open) => !open)}
+                title="Trocar a tela transmitida"
+                aria-label="Trocar a tela transmitida"
+                aria-haspopup="menu"
+                aria-expanded={shareMenu}
+              >
+                <svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true">
+                  <path
+                    d="M7 9.5l5 5 5-5"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2.2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+              </button>
+            )}
+            {shareMenu && (
+              <div className="dock-menu" role="menu" aria-label="Transmissão">
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="dock-menu-item"
+                  onClick={() => {
+                    setShareMenu(false)
+                    void openSourcePickerForChange()
+                  }}
+                >
+                  <span className="dock-menu-label">Alterar janela</span>
+                </button>
+              </div>
+            )}
+          </div>
+
+          <div className="dock-sep" />
+
           <button
             type="button"
             className="dock-icon"
@@ -1693,6 +1708,21 @@ function RoomView({
             aria-label={immersive ? 'Sair da tela cheia (atalho F)' : 'Tela cheia (atalho F)'}
           >
             {immersive ? <CollapseIcon /> : <ExpandIcon />}
+          </button>
+
+          <div className="dock-sep" />
+
+          <button type="button" className="dock-icon danger" onClick={leaveRoom} title="Sair da sala" aria-label="Sair da sala">
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+              <path
+                d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 8l-4 4 4 4M6 12h9"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
           </button>
         </div>
       </footer>

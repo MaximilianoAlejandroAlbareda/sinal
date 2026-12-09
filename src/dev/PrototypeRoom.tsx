@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import StageTile from '../components/room/StageTile'
 import { CameraIcon, CollapseIcon, ExpandIcon, EyeIcon, MicIcon, ScreenIcon } from '../components/room/icons'
 import { Logo } from '../pages/Home'
@@ -175,8 +175,8 @@ export default function PrototypeRoom() {
   const [immersive, setImmersive] = useState(false)
   const [focused, setFocused] = useState<string | null>(null)
   const [toast, setToast] = useState<string | null>(null)
-  const [cameraMenu, setCameraMenu] = useState(false)
-  const [micMenu, setMicMenu] = useState(false)
+  const [devicesMenu, setDevicesMenu] = useState(false)
+  const [shareMenu, setShareMenu] = useState(false)
   const [cameraName, setCameraName] = useState('Padrão do sistema')
   const [micName, setMicName] = useState('Padrão do sistema')
   const [volumes, setVolumes] = useState<Record<string, { volume: number; last: number }>>({
@@ -190,12 +190,18 @@ export default function PrototypeRoom() {
     return () => window.clearTimeout(timer)
   }, [toast])
 
+  // O menu mora no chevron, que só existe com a tela no ar: encerrar a transmissão
+  // fecha o menu junto, senão ele fica aberto sem âncora.
+  useEffect(() => {
+    if (!sharing) setShareMenu(false)
+  }, [sharing])
+
   // Esc e F fazem o que fazem no app: sair da tela cheia, fechar menu.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
-        setCameraMenu(false)
-        setMicMenu(false)
+        setDevicesMenu(false)
+        setShareMenu(false)
         setImmersive(false)
       }
       if (event.key === 'f' || event.key === 'F') setImmersive((on) => !on)
@@ -221,13 +227,40 @@ export default function PrototypeRoom() {
   if (carlaScreen) tiles.push({ id: 'carla', name: 'Carla', self: false, stream: carlaScreen })
 
   const visible = focused ? tiles.filter((tile) => tile.id === focused) : tiles
-  const selfLive = sharing || cameraOn
+  // Mesma medição do RoomView: os controles e o PiP sobem só quando o dock cobre
+  // a área. Assim o protótipo mostra a folga real ao conferir a nota.
+  const stageRef = useRef<HTMLElement>(null)
+  const dockRef = useRef<HTMLElement>(null)
+
+  useEffect(() => {
+    const stage = stageRef.current
+    if (!stage) return
+    const measure = () => {
+      const dock = dockRef.current
+      const dockRect = dock && !dockHidden ? dock.getBoundingClientRect() : null
+      stage.querySelectorAll<HTMLElement>('.tile-pip, .stage-tools').forEach((element) => {
+        element.style.setProperty('--lift', '0px')
+        if (!dockRect) return
+        const rect = element.getBoundingClientRect()
+        if (!rect.width || !rect.height) return
+        if (rect.bottom <= dockRect.top - 8) return
+        element.style.setProperty('--lift', `${Math.ceil(rect.bottom - dockRect.top + 8)}px`)
+      })
+    }
+    measure()
+    const timer = window.setTimeout(measure, 700)
+    window.addEventListener('resize', measure)
+    return () => {
+      window.clearTimeout(timer)
+      window.removeEventListener('resize', measure)
+    }
+  }, [dockHidden, visible.length, focused, immersive, cameraOn, sharing])
 
   const members = [
-    { key: 'beto', name: 'Beto', tileId: 'beto' },
-    { key: 'carla', name: 'Carla', tileId: 'carla' },
-    { key: 'ana', name: 'Ana (você)', tileId: selfLive ? 'self' : null },
-    { key: 'duda', name: 'Duda', tileId: null },
+    { key: 'beto', name: 'Beto', self: false, micOn: true },
+    { key: 'carla', name: 'Carla', self: false, micOn: false },
+    { key: 'ana', name: 'Ana', self: true, micOn },
+    { key: 'duda', name: 'Duda', self: false, micOn: false },
   ]
 
   function changeVolume(client: string, volume: number, last: number) {
@@ -256,25 +289,32 @@ export default function PrototypeRoom() {
               title="Copiar o link da sala"
               aria-label="Copiar o link da sala 7K2Q"
             >
-              <span className="room-pill-label">SALA</span>
               <span className="room-pill-code">7K2Q</span>
+              <span className="room-pill-copy" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="13" height="13">
+                  <rect
+                    x="9"
+                    y="9"
+                    width="11"
+                    height="11"
+                    rx="2.2"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.8"
+                  />
+                  <path
+                    d="M15 6.5V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h.5"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.8"
+                    strokeLinecap="round"
+                  />
+                </svg>
+              </span>
             </button>
           </div>
 
           <div className="topbar-right">
-            <button
-              type="button"
-              className="button primary small"
-              onClick={() => (sharing ? setSharing(false) : setSharing(true))}
-              aria-pressed={sharing}
-            >
-              <ScreenIcon />
-              {sharing ? 'Transmitindo' : 'Transmitir minha tela'}
-            </button>
-            <button className="button ghost small" onClick={() => (location.hash = '')}>
-              Sair
-            </button>
-
             {window.sinal?.isDesktop && (
               <div className="window-controls">
                 <button type="button" onClick={() => void window.sinal?.minimizeWindow()} aria-label="Minimizar">
@@ -303,7 +343,20 @@ export default function PrototypeRoom() {
         </header>
       )}
 
-      <main className="stage">
+      {!immersive && (
+        <div className="room-people" aria-label="Pessoas na sala">
+          <span className="room-people-label">Na sala</span>
+          {members.map((member) => (
+            <span key={member.key} className={`room-people-who${member.micOn ? '' : ' is-muted'}`}>
+              {member.name}
+              {member.self && <em>(você)</em>}
+              <i aria-hidden="true" />
+            </span>
+          ))}
+        </div>
+      )}
+
+      <main className="stage" ref={stageRef}>
         <div className={`stage-grid${tiles.length > 1 ? ' multi' : ''}${focused ? ' focused' : ''}`}>
           {visible.map((tile) => (
             <StageTile
@@ -333,35 +386,7 @@ export default function PrototypeRoom() {
         </div>
       </main>
 
-      <footer className={`dock${dockHidden ? ' is-hidden' : ''}`}>
-        <ul className="dock-people">
-          {members.map((member) => {
-            const active = member.tileId !== null && member.tileId === focused
-            return (
-              <li key={member.key} className="dock-slot">
-                <button
-                  type="button"
-                  className={`dock-person${member.tileId ? ' is-live' : ''}${active ? ' is-focused' : ''}`}
-                  onClick={() => {
-                    if (!member.tileId) return
-                    setFocused(active ? null : member.tileId)
-                  }}
-                  aria-disabled={!member.tileId}
-                  aria-pressed={active}
-                  title={member.tileId ? `Focar a transmissão de ${member.name}` : `${member.name} não está transmitindo`}
-                >
-                  <span className="dock-avatar" aria-hidden="true">
-                    {initials(member.name)}
-                  </span>
-                  <span className="dock-text">
-                    <span className="dock-name">{member.name}</span>
-                  </span>
-                </button>
-              </li>
-            )
-          })}
-        </ul>
-
+      <footer className={`dock${dockHidden ? ' is-hidden' : ''}`} ref={dockRef}>
         <div className="dock-actions">
           <button
             type="button"
@@ -373,29 +398,41 @@ export default function PrototypeRoom() {
             <EyeIcon />
           </button>
 
-          <div className={`dock-device${cameraOn ? ' is-on' : ''}`}>
+          <button
+            type="button"
+            className={`dock-icon${cameraOn ? ' is-on' : ''}`}
+            onClick={() => setCameraOn((on) => !on)}
+            title={cameraOn ? 'Desligar câmera' : 'Ligar câmera'}
+            aria-label={cameraOn ? 'Desligar câmera' : 'Ligar câmera'}
+            aria-pressed={cameraOn}
+          >
+            <CameraIcon />
+          </button>
+
+          <button
+            type="button"
+            className={`dock-icon${micOn ? ' is-on' : ''}`}
+            onClick={() => setMicOn((on) => !on)}
+            title={micOn ? 'Desligar microfone' : 'Ligar microfone'}
+            aria-label={micOn ? 'Desligar microfone' : 'Ligar microfone'}
+            aria-pressed={micOn}
+          >
+            <MicIcon />
+          </button>
+
+          <div className="dock-menu-wrap">
             <button
               type="button"
-              className="dock-device-main"
-              onClick={() => setCameraOn((on) => !on)}
-              title={cameraOn ? 'Desligar câmera' : 'Ligar câmera'}
-              aria-label={cameraOn ? 'Desligar câmera' : 'Ligar câmera'}
-              aria-pressed={cameraOn}
-            >
-              <CameraIcon />
-            </button>
-            <button
-              type="button"
-              className="dock-device-more"
-              onClick={() => setCameraMenu((open) => !open)}
-              title="Escolher a câmera"
-              aria-label="Escolher a câmera"
+              className="dock-more"
+              onClick={() => setDevicesMenu((open) => !open)}
+              title="Câmera e microfone"
+              aria-label="Escolher câmera e microfone"
               aria-haspopup="menu"
-              aria-expanded={cameraMenu}
+              aria-expanded={devicesMenu}
             >
               <svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true">
                 <path
-                  d="M6 14.5l6-6 6 6"
+                  d="M7 9.5l5 5 5-5"
                   fill="none"
                   stroke="currentColor"
                   strokeWidth="2.2"
@@ -404,8 +441,8 @@ export default function PrototypeRoom() {
                 />
               </svg>
             </button>
-            {cameraMenu && (
-              <div className="dock-menu" role="menu" aria-label="Câmera">
+            {devicesMenu && (
+              <div className="dock-menu" role="menu" aria-label="Câmera e microfone">
                 <span className="dock-menu-heading">Câmera</span>
                 {['Padrão do sistema', 'Webcam HD', 'Câmera 2'].map((device) => (
                   <button
@@ -416,49 +453,12 @@ export default function PrototypeRoom() {
                     aria-checked={cameraName === device}
                     onClick={() => {
                       setCameraName(device)
-                      setCameraMenu(false)
+                      setDevicesMenu(false)
                     }}
                   >
                     <span className="dock-menu-label">{device}</span>
                   </button>
                 ))}
-              </div>
-            )}
-          </div>
-
-          <div className={`dock-device${micOn ? ' is-on' : ''}`}>
-            <button
-              type="button"
-              className="dock-device-main"
-              onClick={() => setMicOn((on) => !on)}
-              title={micOn ? 'Desligar microfone' : 'Ligar microfone'}
-              aria-label={micOn ? 'Desligar microfone' : 'Ligar microfone'}
-              aria-pressed={micOn}
-            >
-              <MicIcon />
-            </button>
-            <button
-              type="button"
-              className="dock-device-more"
-              onClick={() => setMicMenu((open) => !open)}
-              title="Escolher o microfone"
-              aria-label="Escolher o microfone"
-              aria-haspopup="menu"
-              aria-expanded={micMenu}
-            >
-              <svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true">
-                <path
-                  d="M6 14.5l6-6 6 6"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2.2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              </svg>
-            </button>
-            {micMenu && (
-              <div className="dock-menu" role="menu" aria-label="Microfone">
                 <span className="dock-menu-heading">Microfone</span>
                 {['Padrão do sistema', 'Microfone USB'].map((device) => (
                   <button
@@ -469,7 +469,7 @@ export default function PrototypeRoom() {
                     aria-checked={micName === device}
                     onClick={() => {
                       setMicName(device)
-                      setMicMenu(false)
+                      setDevicesMenu(false)
                     }}
                   >
                     <span className="dock-menu-label">{device}</span>
@@ -479,6 +479,60 @@ export default function PrototypeRoom() {
             )}
           </div>
 
+          <div className="dock-sep" />
+
+          <div className="dock-menu-wrap">
+            <button
+              type="button"
+              className={`dock-icon${sharing ? ' share' : ''}`}
+              onClick={() => setSharing((on) => !on)}
+              title={sharing ? 'Parar de transmitir a tela' : 'Transmitir minha tela'}
+              aria-label={sharing ? 'Parar de transmitir a tela' : 'Transmitir minha tela'}
+              aria-pressed={sharing}
+            >
+              <ScreenIcon />
+            </button>
+            {sharing && (
+              <button
+                type="button"
+                className="dock-more is-share"
+                onClick={() => setShareMenu((open) => !open)}
+                title="Trocar a tela transmitida"
+                aria-label="Trocar a tela transmitida"
+                aria-haspopup="menu"
+                aria-expanded={shareMenu}
+              >
+                <svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true">
+                  <path
+                    d="M7 9.5l5 5 5-5"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2.2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+              </button>
+            )}
+            {shareMenu && (
+              <div className="dock-menu" role="menu" aria-label="Transmissão">
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="dock-menu-item"
+                  onClick={() => {
+                    setShareMenu(false)
+                    setToast('No app, este botão abre o seletor de janelas.')
+                  }}
+                >
+                  <span className="dock-menu-label">Alterar janela</span>
+                </button>
+              </div>
+            )}
+          </div>
+
+          <div className="dock-sep" />
+
           <button
             type="button"
             className="dock-icon"
@@ -487,6 +541,27 @@ export default function PrototypeRoom() {
             aria-label={immersive ? 'Sair da tela cheia (atalho F)' : 'Tela cheia (atalho F)'}
           >
             {immersive ? <CollapseIcon /> : <ExpandIcon />}
+          </button>
+
+          <div className="dock-sep" />
+
+          <button
+            type="button"
+            className="dock-icon danger"
+            onClick={() => (location.hash = '')}
+            title="Sair da sala"
+            aria-label="Sair da sala"
+          >
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+              <path
+                d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 8l-4 4 4 4M6 12h9"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
           </button>
         </div>
       </footer>

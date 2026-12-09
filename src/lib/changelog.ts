@@ -41,6 +41,9 @@ export const RELEASES: Release[] = [
         kind: 'melhoria',
         items: [
           'O palco ganhou movimento: cada transmissão entra com um fade curto em vez de aparecer de uma vez, e os botões do dock afundam de leve no toque. O botão de transmitir dá um pulso de luz quando a captura começa, e câmera e microfone desligados ficam um tom abaixo dos acesos.',
+          'A sala ganhou um desenho novo: os botões de transmitir e de sair desceram do topo para a barra de baixo, que agora tem só ícones redondos, com a seta de "Alterar janela" ao lado de transmitir. A pílula da sala mostra só o código, com o ícone de copiar, e os botões de minimizar, maximizar e fechar aparecem quando o ponteiro passa pela barra do topo.',
+          'A faixa "Na sala", abaixo do topo, mostra quem está na sala e o microfone de cada um: ponto verde com áudio, cinza sem áudio. Ela continua à vista com a barra de baixo escondida, e o nome virou o controle da voz — clicar abre logo abaixo uma pílula com o volume daquela pessoa, e quem está sem microfone vê o aviso no lugar do controle.',
+          'No palco, cada transmissão ganhou a plaquinha com as iniciais e o nome no canto inferior esquerdo e o ponto de áudio, e o olho de ocultar o próprio preview foi para a plaquinha. Com o preview oculto, as duas transmissões que sobram dividem as colunas. Câmera e microfone escolhem o dispositivo num menu só, e os controles do canto do vídeo sobem quando a barra de baixo cobre essa área.',
         ],
       },
     ],
