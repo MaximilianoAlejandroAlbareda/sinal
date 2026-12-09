@@ -28,13 +28,19 @@ export const KIND_LABEL: Record<ChangeKind, string> = {
 export const RELEASES: Release[] = [
   {
     version: 'Não lançado',
-    date: '2026-12-08',
+    date: '2026-12-09',
     groups: [
       {
         kind: 'novidade',
         items: [
           'O próprio preview pode sair do palco: quem está transmitindo esconde a própria imagem da grade pelo botão no tile, sem interromper o que os outros veem, e a escolha fica salva. Com outras transmissões no palco, "Mostrar meu preview" no canto da imagem traz a sua de volta; se era a única, o palco mostra o aviso com o mesmo botão.',
           'A tecla F coloca a janela em tela cheia e sai dela, o mesmo que o botão do dock — agora também pelo teclado, sem precisar achar o controle no meio da transmissão.',
+        ],
+      },
+      {
+        kind: 'melhoria',
+        items: [
+          'O palco ganhou movimento: cada transmissão entra com um fade curto em vez de aparecer de uma vez, e os botões do dock afundam de leve no toque. O botão de transmitir dá um pulso de luz quando a captura começa, e câmera e microfone desligados ficam um tom abaixo dos acesos.',
         ],
       },
     ],

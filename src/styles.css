@@ -892,6 +892,32 @@ input:focus {
   grid-template-columns: minmax(0, 1fr);
 }
 
+/* O tile entra com fade, subida curta e desfoque: dá tempo de o olho achar a
+   transmissão nova no meio da grade. A animação toca quando o elemento monta, sem
+   estado no React, e por isso cobre também a troca de grade para foco. */
+.stage-grid > .video-frame {
+  /* `backwards` e não `both`: depois do fim a propriedade volta ao normal, e o tile não
+     fica com um `filter: blur(0)` pendurado criando camada em cima do vídeo. */
+  animation: tile-in 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+
+/* Com três tiles chegando juntos, a ordem escalonada deixa a chegada legível. */
+.stage-grid > .video-frame:nth-child(2) {
+  animation-delay: 0.07s;
+}
+
+.stage-grid > .video-frame:nth-child(3) {
+  animation-delay: 0.14s;
+}
+
+@keyframes tile-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+    filter: blur(7px);
+  }
+}
+
 /* Tela de espera: sem transmissão, o palco mostra a mensagem e o dock segue embaixo. */
 .waiting {
   grid-column: 1 / -1;
@@ -951,6 +977,21 @@ input:focus {
   flex-direction: column;
   gap: 8px;
   pointer-events: none;
+}
+
+/* Quem transita do "Transmitir" para o "Transmitindo" ganha um pulso de luz: o topo
+   da tela muda de botão no mesmo instante, e o brilho marca que a captura começou. */
+.share-menu > .button.primary {
+  animation: share-flash 0.55s ease-out;
+}
+
+@keyframes share-flash {
+  from {
+    box-shadow: 0 0 0 0 rgba(196, 181, 253, 0.55);
+  }
+  to {
+    box-shadow: 0 0 0 16px rgba(196, 181, 253, 0);
+  }
 }
 
 .stage-alert {
@@ -1301,12 +1342,18 @@ input:focus {
   color: var(--text);
   cursor: pointer;
   text-align: left;
-  transition: background 0.15s ease, border-color 0.15s ease;
+  transition: background 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
 }
 
 .dock-person:hover:not([aria-disabled='true']) {
   background: rgba(255, 255, 255, 0.05);
   border-color: rgba(255, 255, 255, 0.12);
+}
+
+/* Resposta ao toque: o cartão afunda um pouco e volta. Aperto de mouse e de
+teclado passam pelo mesmo caminho. */
+.dock-person:active {
+  transform: scale(0.97);
 }
 
 .dock-person[aria-disabled='true'] {
@@ -1374,13 +1421,17 @@ input:focus {
   background: rgba(255, 255, 255, 0.02);
   color: #cfcfd6;
   cursor: pointer;
-  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.12s ease;
 }
 
 .dock-icon:hover {
   background: rgba(255, 255, 255, 0.05);
   border-color: rgba(255, 255, 255, 0.12);
   color: #fff;
+}
+
+.dock-icon:active {
+  transform: scale(0.94);
 }
 
 /* Câmera e microfone no dock: cada um é um botão que liga/desliga, com o chevron ao
@@ -1394,12 +1445,17 @@ input:focus {
   border: 1px solid rgba(255, 255, 255, 0.07);
   border-radius: 18px;
   background: rgba(255, 255, 255, 0.02);
-  transition: background 0.15s ease, border-color 0.15s ease;
+  transition: background 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
 }
 
 .dock-device:hover {
   background: rgba(255, 255, 255, 0.05);
   border-color: rgba(255, 255, 255, 0.12);
+}
+
+/* A cápsula inteira afunda, não só o ícone: o chevron ao lado faz parte do botão. */
+.dock-device:active {
+  transform: scale(0.96);
 }
 
 /* Câmera no ar: o mesmo anel lavanda que marca quem está transmitindo. */
@@ -1416,7 +1472,9 @@ input:focus {
   border: 0;
   border-radius: 18px 0 0 18px;
   background: none;
-  color: #cfcfd6;
+  /* Desligado fica um tom abaixo: o ícone aceso é o que diz que a câmera ou o
+     microfone estão no ar. */
+  color: #8c8c96;
   cursor: pointer;
   transition: color 0.15s ease;
 }
@@ -2163,4 +2221,21 @@ input:focus {
   gap: 8px;
   padding-top: 4px;
   border-top: 1px solid var(--line);
+}
+
+/* ---------- movimento reduzido ---------- */
+
+/* Quem pediu menos animação no sistema continua com as transições curtas de cor,
+   mas sem a entrada do tile, o pulso do botão e o afundar do toque. */
+@media (prefers-reduced-motion: reduce) {
+  .stage-grid > .video-frame,
+  .share-menu > .button.primary {
+    animation: none;
+  }
+
+  .dock-person:active,
+  .dock-icon:active,
+  .dock-device:active {
+    transform: none;
+  }
 }
