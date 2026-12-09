@@ -41,6 +41,8 @@ export const RELEASES: Release[] = [
         kind: 'melhoria',
         items: [
           'O palco ganhou movimento: cada transmissão entra com um fade curto em vez de aparecer de uma vez, e os botões do dock afundam de leve no toque. O botão de transmitir dá um pulso de luz quando a captura começa, e câmera e microfone desligados ficam um tom abaixo dos acesos.',
+          'A faixa "Na sala", no topo, mostra quem está na sala e quem está com o microfone aberto. O nome virou o controle da voz: clicar nele abre logo abaixo uma pílula com o volume daquela pessoa, e quem está sem microfone vê o aviso no lugar do controle — antes o ajuste ficava escondido no menu do dock.',
+          'Câmera e microfone agora escolhem o dispositivo num menu só, e os controles do canto do vídeo sobem quando o dock cobre essa área, em vez de ficarem escondidos atrás dele.',
         ],
       },
     ],
