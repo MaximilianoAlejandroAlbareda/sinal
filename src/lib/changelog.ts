@@ -41,8 +41,9 @@ export const RELEASES: Release[] = [
         kind: 'melhoria',
         items: [
           'O palco ganhou movimento: cada transmissão entra com um fade curto em vez de aparecer de uma vez, e os botões do dock afundam de leve no toque. O botão de transmitir dá um pulso de luz quando a captura começa, e câmera e microfone desligados ficam um tom abaixo dos acesos.',
-          'A faixa "Na sala", no topo, mostra quem está na sala e quem está com o microfone aberto. O nome virou o controle da voz: clicar nele abre logo abaixo uma pílula com o volume daquela pessoa, e quem está sem microfone vê o aviso no lugar do controle — antes o ajuste ficava escondido no menu do dock.',
-          'Câmera e microfone agora escolhem o dispositivo num menu só, e os controles do canto do vídeo sobem quando o dock cobre essa área, em vez de ficarem escondidos atrás dele.',
+          'A sala seguiu o desenho do mockup: a topbar perdeu o menu de transmissão e o botão "Sair", e o dock virou só botões redondos — transmitir com o chevron de "Alterar janela", separadores entre os grupos e o "Sair" vermelho no fim. A pill da sala mostra só o código com o ícone de copiar, e os controles da janela aparecem quando o ponteiro entra na topbar.',
+          'A faixa "Na sala", abaixo da topbar, mostra quem está na sala e o microfone de cada um: ponto verde com áudio, cinza sem áudio. Ela continua à vista com o dock oculto, e o nome virou o controle da voz — clicar abre logo abaixo uma pílula com o volume daquela pessoa, e quem está sem microfone vê o aviso no lugar do controle.',
+          'No palco, cada transmissão ganhou a plaquinha com as iniciais e o nome no canto inferior esquerdo e o ponto de áudio, e o olho de ocultar o próprio preview foi para a plaquinha. Com o preview oculto, as duas transmissões que sobram dividem as colunas. Câmera e microfone escolhem o dispositivo num menu só, e os controles do canto do vídeo sobem quando o dock cobre essa área.',
         ],
       },
     ],
