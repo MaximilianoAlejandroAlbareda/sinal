@@ -51,6 +51,8 @@ type HomeProps = {
   /** Convite de sala: aceitar entra na sala do convite, recusar tira da fila. */
   onAcceptInvite?: (id: string) => Promise<string>
   onDeclineInvite?: (id: string) => Promise<string>
+  /** Só a rota de desenvolvimento passa isto: mostra o destino sem abrir a sala. */
+  onEnterRoom?: (code: string) => void
 }
 
 export default function Home({
@@ -68,6 +70,7 @@ export default function Home({
   onUnblockFriend,
   onAcceptInvite,
   onDeclineInvite,
+  onEnterRoom,
 }: HomeProps) {
   const [name, setName] = useState(() => localStorage.getItem('sinal:nome') ?? '')
   const [code, setCode] = useState('')
@@ -109,7 +112,12 @@ export default function Home({
 
   function createRoom() {
     if (!remember(name)) return
-    location.hash = `#/sala/${randomCode()}?host=1`
+    const created = randomCode()
+    if (onEnterRoom) {
+      onEnterRoom(created)
+      return
+    }
+    location.hash = `#/sala/${created}?host=1`
   }
 
   function joinRoom() {
@@ -117,6 +125,11 @@ export default function Home({
     const parsed = extractCode(code)
     if (parsed.length < 4) {
       setError('Informe o código da sala ou cole o link recebido.')
+      return
+    }
+    if (onEnterRoom) {
+      setError('')
+      onEnterRoom(parsed)
       return
     }
     location.hash = `#/sala/${parsed}`
