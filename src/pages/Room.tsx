@@ -19,6 +19,7 @@ import {
   readGain,
   readGains,
   readVolumes,
+  VOLUME_START,
   writeGains,
   writeVolumes,
   type Gains,
@@ -1379,7 +1380,7 @@ function RoomView({
                 name={tile.name}
                 self={tile.self}
                 voice={!tile.self && peerMics.has(tile.id)}
-                volume={saved?.volume ?? 1}
+                volume={saved?.volume ?? VOLUME_START}
                 lastVolume={saved?.last ?? 1}
                 onVolumeChange={(volume, last) => changeVolume(tile.client, volume, last)}
                 onToggleFocus={() => setFocusedId(isFocused ? null : tile.id)}
