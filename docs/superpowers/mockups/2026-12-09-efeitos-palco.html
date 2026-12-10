@@ -1,0 +1,377 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Sinal — efeitos do palco</title>
+<style>
+  :root {
+    --line: rgba(255,255,255,.06);
+    --line-2: rgba(255,255,255,.12);
+    --text: #f5f5f7;
+    --muted: #8a8a93;
+    --accent: #8b5cf6;
+    --soft: #c4b5fd;
+    --green: #4ade80;
+    --danger: #f87171;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 26px 24px 60px;
+    background: #050506; color: var(--text);
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 1000px; margin: 0 auto; }
+
+  header { display: flex; align-items: center; gap: 12px; margin-bottom: 6px; }
+  .bars { display: flex; align-items: flex-end; gap: 3px; height: 22px; }
+  .bars i { width: 4px; border-radius: 2px; background: var(--text); display: block; }
+  .bars i:nth-child(1) { height: 9px; }
+  .bars i:nth-child(2) { height: 18px; }
+  .bars i:nth-child(3) { height: 13px; }
+  .bars i:nth-child(4) { height: 22px; }
+  .brand { font-weight: 700; letter-spacing: .24em; font-size: 12px; }
+  h1 { font-size: 20px; font-weight: 600; margin: 0 0 6px; }
+  .sub { color: var(--muted); font-size: 13px; line-height: 1.6; margin: 0 0 18px; max-width: 62ch; }
+
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+  .chip {
+    display: inline-flex; align-items: center; gap: 8px;
+    height: 32px; padding: 0 13px; border-radius: 999px;
+    border: 1px solid var(--line-2); background: transparent;
+    color: #cfcfd6; font-size: 12.5px; font-weight: 600; cursor: pointer;
+    transition: background .15s ease, border-color .15s ease, color .15s ease;
+  }
+  .chip:hover { background: rgba(255,255,255,.05); }
+  .chip .led { width: 7px; height: 7px; border-radius: 50%; background: #3a3a42; transition: background .15s ease, box-shadow .15s ease; }
+  .chip.on { color: var(--text); border-color: rgba(196,181,253,.45); background: rgba(139,92,246,.12); }
+  .chip.on .led { background: var(--soft); box-shadow: 0 0 8px rgba(196,181,253,.8); }
+  .chip.plain { border-style: dashed; }
+
+  /* ---------- palco ---------- */
+  .stage-shell { position: relative; }
+  .stage {
+    position: relative;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: 1fr 1fr;
+    gap: 12px;
+    padding: 14px 14px 96px;
+    border-radius: 28px;
+    border: 1px solid var(--line);
+    background: #000;
+    aspect-ratio: 16 / 9;
+  }
+  .tile { position: relative; min-height: 0; }
+  .tile:nth-child(3) { grid-column: 1 / -1; }
+
+  .glow {
+    position: absolute; inset: -4%; z-index: 0;
+    border-radius: 28px; overflow: hidden; pointer-events: none;
+    filter: blur(38px) saturate(1.35);
+    opacity: .2;
+    transform: scale(1.01);
+    transition: opacity .3s ease;
+  }
+  .glow .fake { position: absolute; inset: 0; }
+  .no-glow .glow { opacity: 0; }
+
+  .screen {
+    position: absolute; inset: 0; z-index: 1;
+    border-radius: 16px; overflow: hidden;
+    border: 1px solid rgba(255,255,255,.07);
+    background: #08090a;
+  }
+  .tile.live .screen { border-color: rgba(255,255,255,.1); }
+  .stage .tile[data-focusable] .screen { cursor: pointer; }
+
+  .no-enter .tile { animation: none !important; }
+  .stage.animate .tile { animation: tile-in .45s cubic-bezier(.2,.8,.2,1) both; }
+  .stage.animate .tile:nth-child(2) { animation-delay: .07s; }
+  .stage.animate .tile:nth-child(3) { animation-delay: .14s; }
+  @keyframes tile-in {
+    from { opacity: 0; transform: translateY(6px) scale(.985); filter: blur(7px); }
+    to { opacity: 1; transform: none; filter: blur(0); }
+  }
+
+  /* foco: um tile ocupa o palco, o resto some */
+  .stage.focus .tile { display: none; }
+  .stage.focus .tile.is-focus { display: block; grid-column: 1 / -1; grid-row: 1 / -1; animation: focus-in .3s ease both; }
+  @keyframes focus-in { from { opacity: .4; transform: scale(.97); } to { opacity: 1; transform: none; } }
+
+  .no-ring .voice-ring { display: none; }
+  .voice-ring {
+    position: absolute; inset: -1px; z-index: 2; border-radius: 17px;
+    pointer-events: none;
+    box-shadow: 0 0 0 1px rgba(196,181,253,.32), 0 0 14px rgba(139,92,246,.18), inset 0 0 12px rgba(139,92,246,.06);
+    animation: speak 2.1s ease-in-out infinite;
+  }
+  @keyframes speak {
+    0%, 100% { opacity: .3; }
+    35% { opacity: .85; }
+    60% { opacity: .55; }
+  }
+
+  .plate {
+    position: absolute; left: 10px; bottom: 10px; z-index: 3;
+    display: flex; align-items: center; gap: 7px;
+    height: 26px; padding: 0 10px 0 4px; border-radius: 999px;
+    background: rgba(6,6,8,.66); border: 1px solid rgba(255,255,255,.1);
+    backdrop-filter: blur(12px); font-size: 11.5px; font-weight: 600;
+  }
+  .plate b {
+    width: 19px; height: 19px; border-radius: 50%;
+    display: grid; place-items: center; font-size: 9.5px; font-weight: 700;
+    background: #2a2136; color: var(--soft);
+  }
+  .plate .warn { color: var(--danger); font-size: 11px; }
+
+  /* ---------- conteúdo falso das transmissões ---------- */
+  .fake { position: absolute; inset: 0; overflow: hidden; }
+  .fake-code { display: flex; background: #0b0d11; }
+  .code-side { width: 26%; background: #0a0c10; border-right: 1px solid rgba(255,255,255,.05); padding: 12px 10px; }
+  .dot-row { display: flex; gap: 4px; margin-bottom: 12px; }
+  .dot-row i { width: 6px; height: 6px; border-radius: 50%; background: #2a2f38; }
+  .bar { height: 5px; border-radius: 3px; background: #222833; margin: 7px 0; }
+  .bar.hi { background: #3d4a5e; }
+  .code-main { flex: 1; padding: 12px 14px; }
+  .code-tabs { display: flex; gap: 6px; margin-bottom: 14px; }
+  .code-tabs span { height: 6px; width: 42px; border-radius: 3px; background: #1d232c; }
+  .code-tabs span:first-child { background: #3b2f63; }
+  .lines span { display: block; height: 6px; border-radius: 3px; margin: 9px 0; background: #262d38; }
+  .lines span.v { background: #4a3d78; }
+  .lines span.g { background: #2f4a3d; }
+  .lines span.o { background: #4a3f2f; }
+
+  .fake-game {
+    background: radial-gradient(circle at 50% 42%, #f5a05a 0%, #b85a34 32%, #3a1c22 68%, #140c12 100%);
+    display: grid; place-items: center;
+  }
+  .sun { width: 42%; aspect-ratio: 1; border-radius: 50%; background: radial-gradient(circle at 40% 35%, #ffd9a8, #ff9b52 55%, #c25a2c 100%); box-shadow: 0 0 70px rgba(255,150,80,.55); }
+  .ground { position: absolute; left: 0; right: 0; bottom: 0; height: 34%; background: linear-gradient(180deg, rgba(30,16,20,.2), #150d12); }
+
+  .fake-cam {
+    background: radial-gradient(circle at 50% 35%, #3a2a55 0%, #221a30 45%, #0d0b12 100%);
+    display: grid; place-items: center;
+  }
+  .head { width: 26%; aspect-ratio: 1; border-radius: 50%; background: linear-gradient(160deg, #6d5aa0, #3b2f55); box-shadow: 0 0 50px rgba(139,92,246,.35); }
+  .torso { position: absolute; bottom: -8%; width: 56%; height: 38%; border-radius: 50% 50% 0 0; background: linear-gradient(180deg, #4a3b6e, #241d33); }
+
+  /* ---------- dock ---------- */
+  .dock {
+    position: absolute; left: 50%; bottom: 22px; transform: translateX(-50%);
+    z-index: 5; display: flex; align-items: center; gap: 6px;
+    padding: 8px; border-radius: 999px;
+    background: rgba(16,18,19,.94); border: 1px solid var(--line-2);
+    box-shadow: 0 18px 44px rgba(0,0,0,.6); backdrop-filter: blur(14px);
+  }
+  .dbtn {
+    display: grid; place-items: center;
+    width: 42px; height: 42px; border-radius: 50%;
+    border: 1px solid transparent; background: #16181a; color: #f5f5f7; cursor: pointer;
+    transition: transform .12s ease, background .15s ease, color .15s ease;
+  }
+  .dbtn:hover { background: #1f2225; }
+  .dbtn:active { transform: scale(.9); }
+  .dbtn.off { color: #8a8a93; background: #101213; }
+  .dbtn.danger { background: #1e1214; color: var(--danger); }
+  .dbtn.share { background: var(--soft); color: #1b1526; width: 44px; }
+  .dbtn.share.flash { animation: flash .5s ease; }
+  @keyframes flash { 0% { box-shadow: 0 0 0 0 rgba(196,181,253,.7); } 100% { box-shadow: 0 0 0 16px rgba(196,181,253,0); } }
+  .dsep { width: 1px; height: 26px; background: rgba(255,255,255,.1); margin: 0 4px; }
+  .icon { width: 18px; height: 18px; display: block; }
+  .no-micro .dbtn { transition: none; }
+  .no-micro .dbtn:active { transform: none; }
+
+  .hint { color: #5f5f68; font-size: 12px; margin: 10px 0 0; }
+
+  /* ---------- notas ---------- */
+  .notes { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-top: 26px; }
+  .note { border: 1px solid var(--line); border-radius: 14px; padding: 13px 15px; background: #08090a; }
+  .note h3 { margin: 0 0 4px; font-size: 13px; font-weight: 600; }
+  .note p { margin: 0; color: var(--muted); font-size: 12.5px; line-height: 1.55; }
+  .note .tag { font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--soft); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="bars"><i></i><i></i><i></i><i></i></div>
+    <span class="brand">SINAL</span>
+  </header>
+  <h1>Efeitos do palco</h1>
+  <p class="sub">
+    Comparação ao vivo. Ligue e desligue cada efeito para ver a diferença.
+    Clique num tile para ver a troca de grade para foco. Os botões do dock mostram o toque de resposta.
+  </p>
+
+  <div class="chips">
+    <button class="chip on" data-effect="glow"><span class="led"></span>Luz de fundo</button>
+    <button class="chip on" data-effect="ring"><span class="led"></span>Anel de voz</button>
+    <button class="chip on" data-effect="enter"><span class="led"></span>Entrada dos tiles</button>
+    <button class="chip on" data-effect="micro"><span class="led"></span>Micro-interações</button>
+    <button class="chip plain" id="replay">Repetir entrada</button>
+  </div>
+
+  <div class="stage-shell">
+    <div class="stage animate" id="stage">
+      <div class="tile live" data-focusable>
+        <div class="glow"></div>
+        <div class="screen">
+          <div class="fake fake-code">
+            <div class="code-side">
+              <div class="dot-row"><i></i><i></i><i></i></div>
+              <div class="bar hi" style="width:78%"></div>
+              <div class="bar" style="width:56%"></div>
+              <div class="bar" style="width:66%"></div>
+              <div class="bar" style="width:44%"></div>
+              <div class="bar hi" style="width:60%"></div>
+              <div class="bar" style="width:50%"></div>
+            </div>
+            <div class="code-main">
+              <div class="code-tabs"><span></span><span></span><span></span></div>
+              <div class="lines">
+                <span style="width:62%"></span>
+                <span class="v" style="width:80%"></span>
+                <span style="width:48%"></span>
+                <span class="g" style="width:71%"></span>
+                <span style="width:55%"></span>
+                <span class="o" style="width:64%"></span>
+                <span style="width:38%"></span>
+                <span class="v" style="width:58%"></span>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="plate"><b>A</b>Ana</div>
+      </div>
+
+      <div class="tile live" data-focusable>
+        <div class="glow"></div>
+        <div class="screen">
+          <div class="fake fake-game">
+            <div class="sun"></div>
+            <div class="ground"></div>
+          </div>
+        </div>
+        <div class="plate"><b>B</b>Bruno</div>
+      </div>
+
+      <div class="tile live" data-focusable>
+        <div class="glow"></div>
+        <div class="screen">
+          <div class="fake fake-cam">
+            <div class="head"></div>
+            <div class="torso"></div>
+          </div>
+        </div>
+        <div class="voice-ring"></div>
+        <div class="plate"><b>C</b>Carla</div>
+      </div>
+    </div>
+
+    <div class="dock">
+      <button class="dbtn" id="mic" title="Microfone">
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+          <rect x="9" y="3" width="6" height="11" rx="3"></rect>
+          <path d="M5 11a7 7 0 0 0 14 0M12 18v3"></path>
+        </svg>
+      </button>
+      <button class="dbtn off" id="cam" title="Câmera">
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+          <rect x="3" y="6" width="12" height="12" rx="3"></rect>
+          <path d="M15 11l5-3v8l-5-3"></path>
+        </svg>
+      </button>
+      <div class="dsep"></div>
+      <button class="dbtn share" id="share" title="Transmitir">
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round">
+          <rect x="3" y="4" width="18" height="12" rx="2"></rect>
+          <path d="M12 16v4M8 20h8"></path>
+        </svg>
+      </button>
+      <div class="dsep"></div>
+      <button class="dbtn danger" title="Sair">
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round">
+          <path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 8l-4 4 4 4M6 12h9"></path>
+        </svg>
+      </button>
+    </div>
+  </div>
+  <p class="hint" id="hint">Clique num tile para focar. Clique de novo para voltar à grade.</p>
+
+  <div class="notes">
+    <div class="note">
+      <span class="tag">Luz de fundo</span>
+      <h3>O vídeo ilumina o palco</h3>
+      <p>Uma cópia bem borrada e fraca da transmissão atrás do tile. Só tira o preto chapado do letterbox. Quase só CSS.</p>
+    </div>
+    <div class="note">
+      <span class="tag">Entrada</span>
+      <h3>Tile que chega com calma</h3>
+      <p>Fade, leve subida e desfoque de 7px em 450&nbsp;ms. Hoje o tile aparece de uma vez.</p>
+    </div>
+    <div class="note">
+      <span class="tag">Anel de voz</span>
+      <h3>Quem fala, brilha</h3>
+      <p>Borda lavanda fina que respira com o nível do microfone. Usa o áudio que o app já mede.</p>
+    </div>
+    <div class="note">
+      <span class="tag">Micro-interações</span>
+      <h3>Os botões respondem</h3>
+      <p>Toque encolhe o botão, mudo troca de cor, transmitir dá um pulso de luz curto.</p>
+    </div>
+  </div>
+</div>
+
+<script>
+  // Clona o conteúdo de cada transmissão para a camada de luz.
+  document.querySelectorAll('.tile').forEach(tile => {
+    const src = tile.querySelector('.screen .fake')
+    if (src) tile.querySelector('.glow').appendChild(src.cloneNode(true))
+  })
+
+  const body = document.body
+  document.querySelectorAll('.chip[data-effect]').forEach(chip => {
+    chip.addEventListener('click', () => {
+      chip.classList.toggle('on')
+      body.classList.toggle('no-' + chip.dataset.effect, !chip.classList.contains('on'))
+    })
+  })
+
+  const stage = document.getElementById('stage')
+  const hint = document.getElementById('hint')
+  const replay = document.getElementById('replay')
+  replay.addEventListener('click', () => {
+    stage.classList.remove('animate')
+    void stage.offsetWidth
+    stage.classList.add('animate')
+  })
+
+  stage.addEventListener('click', e => {
+    const tile = e.target.closest('.tile')
+    if (!tile) return
+    if (stage.classList.contains('focus')) {
+      stage.classList.remove('focus')
+      stage.querySelectorAll('.tile').forEach(t => t.classList.remove('is-focus'))
+      hint.textContent = 'Clique num tile para focar. Clique de novo para voltar à grade.'
+      return
+    }
+    tile.classList.add('is-focus')
+    stage.classList.add('focus')
+    hint.textContent = 'Modo foco. Clique para voltar à grade.'
+  })
+
+  const mic = document.getElementById('mic')
+  mic.addEventListener('click', () => mic.classList.toggle('off'))
+  const cam = document.getElementById('cam')
+  cam.addEventListener('click', () => cam.classList.toggle('off'))
+  const share = document.getElementById('share')
+  share.addEventListener('click', () => {
+    share.classList.remove('flash')
+    void share.offsetWidth
+    share.classList.add('flash')
+  })
+</script>
+</body>
+</html>

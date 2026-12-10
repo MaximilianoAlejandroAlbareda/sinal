@@ -789,11 +789,14 @@ input:focus {
   border-color: rgba(196, 181, 253, 0.4);
 }
 
-.room-pill-label {
-  font-size: 10.5px;
-  font-weight: 700;
-  letter-spacing: 0.18em;
+.room-pill-copy {
+  display: grid;
+  place-items: center;
   color: var(--muted);
+}
+
+.room-pill:hover .room-pill-copy {
+  color: var(--accent-soft);
 }
 
 .room-pill-code {
@@ -808,6 +811,18 @@ input:focus {
   align-items: center;
   gap: 2px;
   margin-left: 4px;
+}
+
+/* Na sala os controles da janela só aparecem no hover (ou com foco no teclado).
+   A tela inicial usa .home-controls e continua com eles sempre visíveis. */
+.topbar .window-controls {
+  opacity: 0;
+  transition: opacity 0.18s ease;
+}
+
+.topbar:hover .window-controls,
+.topbar .window-controls:focus-within {
+  opacity: 1;
 }
 
 .window-controls button {
@@ -883,6 +898,15 @@ input:focus {
   grid-column: span 2;
 }
 
+/* Sem o próprio preview, as transmissões que sobram dividem as colunas. */
+.stage-grid.no-self {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.stage-grid.multi.no-self > :nth-child(3):last-child {
+  grid-column: auto;
+}
+
 .stage-grid.multi .video-frame {
   cursor: pointer;
 }
@@ -890,6 +914,32 @@ input:focus {
 /* No foco só existe um tile na árvore: ele ocupa o palco inteiro. */
 .stage-grid.focused {
   grid-template-columns: minmax(0, 1fr);
+}
+
+/* O tile entra com fade, subida curta e desfoque: dá tempo de o olho achar a
+   transmissão nova no meio da grade. A animação toca quando o elemento monta, sem
+   estado no React, e por isso cobre também a troca de grade para foco. */
+.stage-grid > .video-frame {
+  /* `backwards` e não `both`: depois do fim a propriedade volta ao normal, e o tile não
+     fica com um `filter: blur(0)` pendurado criando camada em cima do vídeo. */
+  animation: tile-in 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+
+/* Com três tiles chegando juntos, a ordem escalonada deixa a chegada legível. */
+.stage-grid > .video-frame:nth-child(2) {
+  animation-delay: 0.07s;
+}
+
+.stage-grid > .video-frame:nth-child(3) {
+  animation-delay: 0.14s;
+}
+
+@keyframes tile-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+    filter: blur(7px);
+  }
 }
 
 /* Tela de espera: sem transmissão, o palco mostra a mensagem e o dock segue embaixo. */
@@ -953,6 +1003,15 @@ input:focus {
   pointer-events: none;
 }
 
+@keyframes share-flash {
+  from {
+    box-shadow: 0 0 0 0 rgba(196, 181, 253, 0.55);
+  }
+  to {
+    box-shadow: 0 0 0 16px rgba(196, 181, 253, 0);
+  }
+}
+
 .stage-alert {
   margin: 0;
   padding: 10px 12px;
@@ -1002,12 +1061,12 @@ input:focus {
   transform: scaleX(-1);
 }
 
-/* Câmera de quem transmite como PiP no canto da tela do mesmo tile. Fica acima do
-   dock e dos controles, que ocupam o mesmo canto. */
+/* Câmera de quem transmite como PiP no canto da tela do mesmo tile. Colado no
+   canto; --lift sobe só quando o dock cobre a área. */
 .video-frame video.tile-pip {
-  inset: auto 12px auto auto;
-  bottom: calc(var(--dock-height) + var(--dock-gap) - var(--stage-pad) + 52px);
-  right: 12px;
+  inset: auto 10px auto auto;
+  bottom: calc(10px + var(--lift, 0px));
+  right: 10px;
   width: clamp(104px, 22%, 300px);
   height: auto;
   aspect-ratio: 16 / 9;
@@ -1031,37 +1090,87 @@ input:focus {
   opacity: 0;
 }
 
-.tile-name {
+/* Plaquinha do canto inferior: iniciais e nome. O olho de quem transmite esconde o
+   próprio preview sem ocupar o canto do tile. */
+.tile-plate {
   position: absolute;
-  top: 14px;
-  left: 14px;
-  max-width: calc(100% - 28px);
+  left: 10px;
+  bottom: 10px;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  max-width: calc(100% - 20px);
+  height: 26px;
+  padding: 0 10px 0 4px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(6, 6, 8, 0.66);
+  backdrop-filter: blur(12px);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.tile-plate b {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 19px;
+  height: 19px;
+  border-radius: 50%;
+  background: #2a2136;
+  color: var(--accent-soft);
+  font-size: 9.5px;
+  font-weight: 700;
+}
+
+.tile-plate-name {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  display: inline-flex;
-  align-items: center;
-  height: 26px;
-  padding: 0 11px;
-  border-radius: 999px;
-  border: 1px solid var(--line);
-  /* Sem backdrop-filter: este rótulo fica em cima do vídeo que está tocando, e o
-     desfoque precisaria ser recalculado a cada quadro — caro e sentido como engasgo.
-     O fundo já é 78% opaco, então a diferença visual é praticamente nula. */
-  background: rgba(10, 12, 14, 0.78);
-  font-size: 11.5px;
-  color: #d3d3da;
 }
 
-.tile-name.live {
-  color: #e7e2ff;
-  border-color: rgba(196, 181, 253, 0.35);
+.tile-plate-eye {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+  transition: color 0.15s ease;
 }
 
-/* O nome do tile em foco abre espaço para o botão de voltar. */
-.video-frame.is-focused .tile-name {
-  left: 52px;
-  max-width: calc(100% - 76px);
+.tile-plate-eye:hover,
+.tile-plate-eye:focus-visible {
+  color: #fff;
+}
+
+.tile-plate-eye svg {
+  width: 15px;
+  height: 15px;
+}
+
+/* Ponto de áudio parado: verde com som, vermelho sem som. */
+.tile-dot {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 3;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--green);
+}
+
+.tile-dot.is-muted {
+  background: var(--danger);
+  box-shadow: 0 0 8px rgba(248, 113, 113, 0.45);
 }
 
 /* Sair do foco: botão no topo-esquerdo, no mesmo estilo dos controles do hover. */
@@ -1091,14 +1200,12 @@ input:focus {
   opacity: 1;
 }
 
-/* Controles do tile embaixo à direita, logo acima do dock: o topo do vídeo fica
-   livre para o nome de quem transmite.
-   A conta sobe a altura do dock, desce a margem do palco (que some no modo imersivo)
-   e deixa 12px de respiro — assim a folga é a mesma nas duas telas. */
+/* Controles do tile embaixo à direita. Ficam a 10px do canto; --lift sobe só o
+   necessário quando o dock cobre a área. */
 .stage-tools {
   position: absolute;
-  right: 12px;
-  bottom: calc(var(--dock-height) + var(--dock-gap) - var(--stage-pad) + 12px);
+  right: 10px;
+  bottom: calc(10px + var(--lift, 0px));
   z-index: 3;
   display: flex;
   gap: 8px;
@@ -1110,9 +1217,22 @@ input:focus {
   opacity: 1;
 }
 
-/* Dock escondido: só sobra a alça no rodapé, então os controles ocupam o canto. */
-.room.dock-hidden .stage-tools {
-  bottom: 16px;
+/* Preview próprio oculto: o botão de voltar fica no canto do palco, sem depender do
+   hover — o tile que o mostraria saiu da grade. Fundo próprio porque ele fica sobre
+   o vídeo de outra pessoa. */
+.button.stage-preview-toggle {
+  position: absolute;
+  top: 22px;
+  right: 26px;
+  z-index: 4;
+  background: rgba(10, 12, 14, 0.78);
+  backdrop-filter: blur(8px);
+}
+
+.button.stage-preview-toggle:hover {
+  background: rgba(24, 26, 28, 0.92);
+  border-color: var(--line-strong);
+  color: #fff;
 }
 
 .stage-tools .button {
@@ -1233,9 +1353,63 @@ input:focus {
 
 /* ---------- dock ---------- */
 
-/* Dock flutuante sobre o vídeo, no formato do mockup: cada pessoa é um cartão com
-   moldura própria dentro de uma barra arredondada, e as ações ficam em botões
-   quadrados separados à direita. */
+/* Faixa "Na sala": os nomes em texto logo abaixo da topbar, com um ponto por
+   pessoa. Verde = microfone aberto; cinza = sem áudio. O dock fica só com as ações. */
+.room-people {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  height: 30px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--line);
+  background: rgba(10, 12, 14, 0.6);
+  flex: none;
+  font-size: 12px;
+  color: #c9c9d1;
+}
+
+.room-people-label {
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+/* O nome é o controle do volume do microfone; por isso é botão, não texto. */
+.room-people-who {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  transition: color 0.15s ease;
+}
+
+.room-people-who:hover {
+  color: #fff;
+}
+
+.room-people-who i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--green);
+}
+
+.room-people-who.is-muted i {
+  background: var(--muted);
+}
+
+.room-people-who em {
+  font-style: normal;
+  color: var(--muted);
+}
+
+/* Dock flutuante sobre o vídeo: uma pill de botões redondos de 42px. */
 .dock {
   position: absolute;
   left: 50%;
@@ -1244,13 +1418,11 @@ input:focus {
   transform: translateX(-50%);
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   max-width: calc(100% - 36px);
   padding: 8px;
-  border-radius: 26px;
+  border-radius: 999px;
   border: 1px solid var(--line);
-  /* Mesmo motivo do nome do tile: o dock flutua sobre o vídeo ao vivo e já é 94%
-     opaco, então o desfoque custava quadro sem aparecer no resultado. */
   background: rgba(10, 12, 14, 0.94);
   box-shadow: 0 22px 55px rgba(0, 0, 0, 0.6);
 }
@@ -1259,177 +1431,112 @@ input:focus {
   display: none;
 }
 
-.dock-people {
-  list-style: none;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0;
-  padding: 0;
-  min-width: 0;
-  overflow-x: auto;
-  scrollbar-width: thin;
-}
-
-.dock-person {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  height: 58px;
-  padding: 0 16px 0 6px;
-  border: 1px solid rgba(255, 255, 255, 0.07);
-  border-radius: 18px;
-  background: rgba(255, 255, 255, 0.02);
-  color: var(--text);
-  cursor: pointer;
-  text-align: left;
-  transition: background 0.15s ease, border-color 0.15s ease;
-}
-
-.dock-person:hover:not([aria-disabled='true']) {
-  background: rgba(255, 255, 255, 0.05);
-  border-color: rgba(255, 255, 255, 0.12);
-}
-
-.dock-person[aria-disabled='true'] {
-  cursor: default;
-  opacity: 0.7;
-}
-
-.dock-person.is-focused {
-  background: rgba(196, 181, 253, 0.1);
-  border-color: rgba(196, 181, 253, 0.45);
-}
-
-/* Avatar de iniciais com anel violeta, como no mockup. */
-.dock-avatar {
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  flex: none;
-  border-radius: 50%;
-  border: 1.5px solid rgba(196, 181, 253, 0.6);
-  background: #141318;
-  font-size: 13px;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-  color: #f2eefe;
-}
-
-.dock-person.is-focused .dock-avatar {
-  border-color: var(--accent-soft);
-  box-shadow: 0 0 0 3px rgba(139, 92, 246, 0.18);
-}
-
-.dock-text {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  min-width: 0;
-}
-
-.dock-name {
-  max-width: 132px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 13px;
-  font-weight: 500;
-  letter-spacing: -0.01em;
-}
-
 .dock-actions {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
+}
+
+.dock-sep {
+  width: 1px;
+  height: 26px;
+  margin: 0 4px;
+  background: rgba(255, 255, 255, 0.1);
 }
 
 .dock-icon {
   display: grid;
   place-items: center;
-  width: 56px;
-  height: 56px;
+  width: 42px;
+  height: 42px;
   padding: 0;
   border: 1px solid rgba(255, 255, 255, 0.07);
-  border-radius: 18px;
-  background: rgba(255, 255, 255, 0.02);
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.03);
   color: #cfcfd6;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.12s ease;
+}
+
+.dock-icon:hover {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.14);
+  color: #fff;
+}
+
+.dock-icon:active {
+  transform: scale(0.94);
+}
+
+/* Câmera ou microfone no ar: o mesmo anel lavanda de quem transmite. */
+.dock-icon.is-on {
+  border-color: rgba(196, 181, 253, 0.4);
+  background: rgba(196, 181, 253, 0.1);
+  color: var(--accent-soft);
+}
+
+/* Transmitir mora no dock: o pulso de luz marca o começo da captura. */
+.dock-icon.share {
+  background: rgba(196, 181, 253, 0.16);
+  border-color: rgba(196, 181, 253, 0.5);
+  color: var(--accent-soft);
+  animation: share-flash 0.55s ease-out;
+}
+
+.dock-icon.share:hover {
+  background: rgba(196, 181, 253, 0.26);
+  color: #fff;
+}
+
+.dock-icon.danger {
+  background: #1e1214;
+  border-color: rgba(248, 113, 113, 0.25);
+  color: var(--danger);
+}
+
+.dock-icon.danger:hover {
+  background: #2a1418;
+  border-color: rgba(248, 113, 113, 0.5);
+  color: var(--danger);
+}
+
+/* Um só chevron escolhe câmera e microfone; o de transmitir troca a janela. */
+.dock-menu-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.dock-more {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 42px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.03);
+  color: #8c8c96;
   cursor: pointer;
   transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 }
 
-.dock-icon:hover {
-  background: rgba(255, 255, 255, 0.05);
-  border-color: rgba(255, 255, 255, 0.12);
+.dock-more:hover {
   color: #fff;
+  border-color: rgba(255, 255, 255, 0.14);
 }
 
-/* Câmera e microfone no dock: cada um é um botão que liga/desliga, com o chevron ao
-   lado para escolher o dispositivo. As duas partes formam um botão só, no tamanho
-   dos demais. */
-.dock-device {
-  position: relative;
-  display: flex;
-  align-items: stretch;
-  height: 56px;
-  border: 1px solid rgba(255, 255, 255, 0.07);
-  border-radius: 18px;
-  background: rgba(255, 255, 255, 0.02);
-  transition: background 0.15s ease, border-color 0.15s ease;
-}
-
-.dock-device:hover {
-  background: rgba(255, 255, 255, 0.05);
-  border-color: rgba(255, 255, 255, 0.12);
-}
-
-/* Câmera no ar: o mesmo anel lavanda que marca quem está transmitindo. */
-.dock-device.is-on {
-  border-color: rgba(196, 181, 253, 0.4);
+.dock-more.is-share {
   background: rgba(196, 181, 253, 0.08);
+  border-color: rgba(196, 181, 253, 0.35);
+  color: var(--accent-soft);
 }
 
-.dock-device-main {
-  display: grid;
-  place-items: center;
-  width: 42px;
-  padding: 0;
-  border: 0;
-  border-radius: 18px 0 0 18px;
-  background: none;
-  color: #cfcfd6;
-  cursor: pointer;
-  transition: color 0.15s ease;
-}
-
-.dock-device-main svg {
-  width: 18px;
-  height: 18px;
-}
-
-.dock-device-main:hover,
-.dock-device.is-on .dock-device-main {
+.dock-more.is-share:hover {
   color: #fff;
 }
 
-.dock-device-more {
-  display: grid;
-  place-items: center;
-  width: 22px;
-  padding: 0;
-  border: 0;
-  border-left: 1px solid rgba(255, 255, 255, 0.09);
-  border-radius: 0 18px 18px 0;
-  background: none;
-  color: #9a9aa3;
-  cursor: pointer;
-  transition: color 0.15s ease;
-}
-
-.dock-device-more:hover {
-  color: #fff;
-}
 
 /* Abre para cima: o dock está no rodapé e um menu para baixo sairia da janela. */
 .dock-menu {
@@ -1458,6 +1565,14 @@ input:focus {
   }
 }
 
+/* O cartão de volume desce do nome, então entra pelo lado de cima. */
+@keyframes menu-down-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
 .dock-menu-heading {
   padding: 4px 10px 2px;
   font-size: 10px;
@@ -1465,6 +1580,12 @@ input:focus {
   letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--muted);
+}
+
+/* A segunda lista do menu de dispositivos ganha ar antes do título. */
+.dock-menu-heading + .dock-menu-heading,
+.dock-menu button + .dock-menu-heading {
+  margin-top: 4px;
 }
 
 .dock-menu-empty {
@@ -1520,66 +1641,61 @@ input:focus {
   white-space: nowrap;
 }
 
-/* Volume do microfone (clique direito no nome): o cartão abre acima do nome, preso à
-   tela. Ele fica no body, não dentro do dock: a lista de pessoas rola na horizontal e
-   cortava o cartão, deixando no lugar uma barra de rolagem. */
-.dock-slot {
-  position: relative;
-}
-
+/* Volume do microfone (clique no nome da faixa "Na sala"): pílula de uma linha
+   abaixo do nome, presa à tela, fora do fluxo da faixa. */
 .dock-gain {
   position: fixed;
   z-index: 60;
   max-width: calc(100vw - 16px);
   display: flex;
-  flex-direction: column;
-  gap: 5px;
-  /* Enxuto de propósito: quatro linhas de conteúdo num cartão de controle rápido,
-     sem competir em tamanho com o dock. */
-  width: 168px;
-  padding: 0 9px 7px;
-  border-radius: 12px;
+  align-items: center;
+  gap: 8px;
+  width: 190px;
+  padding: 7px 11px;
+  border-radius: 999px;
   border: 1px solid var(--line-strong);
   background: rgba(16, 18, 19, 0.97);
-  box-shadow: 0 -18px 44px rgba(0, 0, 0, 0.55);
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.55);
   backdrop-filter: blur(14px);
-  animation: menu-up-in 0.14s ease-out;
+  animation: menu-down-in 0.14s ease-out;
 }
 
-/* O cabeçalho do menu tem padding lateral próprio; aqui o cartão já tem o seu. */
-.dock-gain .dock-menu-heading {
-  padding: 6px 0 0;
-}
-
-.dock-gain-head {
+.dock-gain-mic {
+  flex: none;
   display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 8px;
-  min-width: 0;
+  color: var(--accent-soft);
 }
 
-.dock-gain-title {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--text);
+.dock-gain-mic svg {
+  width: 14px;
+  height: 14px;
 }
 
 .dock-gain-slider {
+  flex: 1;
+  min-width: 0;
   width: 100%;
+  /* O input geral do app é alto (alvo de toque dos campos); aqui o slider é
+     controle compacto e precisa da altura do próprio trilho. */
+  height: 18px;
   margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
   accent-color: var(--accent-soft);
   cursor: pointer;
 }
 
 .dock-gain-value {
   flex: none;
-  font-size: 11px;
+  font-size: 10px;
   font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+
+.dock-gain-empty {
+  font-size: 11px;
   color: var(--muted);
 }
 
@@ -2059,19 +2175,16 @@ input:focus {
     grid-column: auto;
   }
 
+  .stage-grid.no-self {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   /* Em janela pequena o palco não pode ficar mais alto que a tela, senão a parte
      de baixo do vídeo sai do campo de visão e parece que a transmissão está cortada. */
   .video-frame {
     min-height: min(280px, 42dvh);
   }
 
-  .dock-name {
-    max-width: 84px;
-  }
-
-  .room-pill-label {
-    display: none;
-  }
 }
 
 /* ---------- diagnóstico (Ctrl+Shift+D) ---------- */
@@ -2255,4 +2368,20 @@ input:focus {
   gap: 8px;
   padding-top: 4px;
   border-top: 1px solid var(--line);
+}
+
+/* ---------- movimento reduzido ---------- */
+
+/* Quem pediu menos animação no sistema continua com as transições curtas de cor,
+   mas sem a entrada do tile, o pulso do botão e o afundar do toque. */
+@media (prefers-reduced-motion: reduce) {
+  .stage-grid > .video-frame,
+  .dock-icon.share {
+    animation: none;
+  }
+
+  .dock-icon:active,
+  .dock-more:active {
+    transform: none;
+  }
 }

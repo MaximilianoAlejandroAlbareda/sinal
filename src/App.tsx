@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import Home from './pages/Home'
 import Room from './pages/Room'
 import UpdateBanner from './components/UpdateBanner'
@@ -12,6 +12,26 @@ import Settings from './pages/Settings'
 
 // Reexportado porque já era importado daqui; a regra em si vive em lib/roomRoute.
 export { parseHash } from './lib/roomRoute'
+
+/**
+ * Rotas de desenvolvimento: a tela e os dados falsos entram por import dinâmico, e
+ * os nomes ficam aqui. No bundle de produção a condição é falsa, então o Rollup não
+ * inclui `src/dev/*` — e as rotas também não respondem.
+ */
+const PROTOTYPE_START_HASH = '#/proto'
+const PROTOTYPE_ROOM_HASH = '#/proto/palco'
+const PrototypeHome = import.meta.env.DEV ? lazy(() => import('./dev/PrototypeHome')) : null
+const PrototypeRoom = import.meta.env.DEV ? lazy(() => import('./dev/PrototypeRoom')) : null
+
+type Prototype = 'inicio' | 'sala' | null
+
+function prototypeRoute(hash: string): Prototype {
+  if (!PrototypeHome) return null
+  const clean = hash.replace(/\/+$/, '')
+  if (clean === PROTOTYPE_ROOM_HASH) return 'sala'
+  if (clean === PROTOTYPE_START_HASH) return 'inicio'
+  return null
+}
 
 /**
  * Convite ao vivo: som e notificação do sistema, e o clique leva direto para a sala.
@@ -37,13 +57,18 @@ function avisarConvite(invite: RoomInvite) {
 
 export default function App() {
   const [route, setRoute] = useState<Route>(() => parseHash(location.hash))
+  // Rotas de desenvolvimento (#/proto e #/proto/palco): só respondem fora da versão publicada.
+  const [prototype, setPrototype] = useState<Prototype>(() => prototypeRoute(location.hash))
   const [account, setAccount] = useState<Account | null>(null)
   const [friends, setFriends] = useState<FriendsState>(EMPTY_FRIENDS)
   const [friendInvite, setFriendInvite] = useState<string | null>(null)
   const presence = useRef<Presence | null>(null)
 
   useEffect(() => {
-    const onChange = () => setRoute(parseHash(location.hash))
+    const onChange = () => {
+      setRoute(parseHash(location.hash))
+      setPrototype(prototypeRoute(location.hash))
+    }
     window.addEventListener('hashchange', onChange)
     return () => window.removeEventListener('hashchange', onChange)
   }, [])
@@ -130,7 +155,15 @@ export default function App() {
   return (
     <>
       <UpdateBanner />
-      {route.name === 'room' ? (
+      {prototype === 'inicio' && PrototypeHome ? (
+        <Suspense fallback={null}>
+          <PrototypeHome />
+        </Suspense>
+      ) : prototype === 'sala' && PrototypeRoom ? (
+        <Suspense fallback={null}>
+          <PrototypeRoom />
+        </Suspense>
+      ) : route.name === 'room' ? (
         <Room
           key={route.code}
           code={route.code}

@@ -39,6 +39,9 @@ sessão neste repositório.
   correspondente no topo de `RELEASES`, em `src/lib/changelog.ts`.
 - As entradas do changelog são a fonte única das "Novidades" dentro do app: agrupe em
   `novidade` / `melhoria` / `correcao` e descreva o efeito para quem usa, não o diff.
+- Escreva o changelog pensando em quem usa o app: sem termos internos do projeto (como
+  "mockup") nem nomes técnicos que não aparecem na tela. Use palavras comuns, frases
+  curtas e diga o que muda para a pessoa; qualquer um deve entender sem conhecer o código.
 - Nunca reescreva nem remova entradas antigas do changelog.
 - O aviso de "tem novidade" usa a versão da primeira entrada como chave; mudar o
   rótulo dela faz o ponto aparecer uma vez para todo mundo.

@@ -1,0 +1,934 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Sinal — tela inicial</title>
+<style>
+  /* Cópia reduzida do src/styles.css: mesmas cores, medidas e formas da tela inicial de hoje. */
+  :root {
+    --bg: #000000;
+    --surface: #0a0c0e;
+    --surface-2: #0d0d0d;
+    --dock: #101213;
+    --line: rgba(255, 255, 255, 0.06);
+    --line-strong: rgba(255, 255, 255, 0.12);
+    --text: #f5f5f7;
+    --muted: #8a8a93;
+    --primary: #f0ecfb;
+    --primary-text: #1b1526;
+    --accent: #8b5cf6;
+    --accent-soft: #c4b5fd;
+    --green: #4ade80;
+    --danger: #f87171;
+    --radius-sm: 12px;
+    --radius: 16px;
+    --radius-lg: 28px;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 26px 24px 60px;
+    background: #050506;
+    color: var(--text);
+    font-family: 'Inter', -apple-system, 'Segoe UI', Roboto, system-ui, sans-serif;
+    font-size: 14px;
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 1228px; margin: 0 auto; }
+  h1 { font-size: 20px; font-weight: 600; margin: 0 0 6px; }
+  .sub { color: var(--muted); font-size: 13px; line-height: 1.6; margin: 0 0 18px; max-width: 70ch; }
+  [hidden] { display: none !important; }
+
+  /* ---------- janela do app ---------- */
+  .app {
+    position: relative;
+    height: 720px;
+    display: flex;
+    flex-direction: column;
+    border-radius: 14px;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    background: var(--bg);
+    overflow: hidden;
+    box-shadow: 0 30px 80px rgba(0, 0, 0, 0.7);
+  }
+
+  /* ---------- estados do protótipo ---------- */
+  .states {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 18px;
+    align-items: center;
+    margin: 0 0 14px;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .states-label { font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; }
+  .segmented { display: inline-flex; padding: 3px; gap: 2px; border-radius: 10px; border: 1px solid var(--line); background: #0b0c0d; }
+  .segmented button {
+    height: 26px;
+    padding: 0 11px;
+    border: 0;
+    border-radius: 7px;
+    background: none;
+    color: var(--muted);
+    font: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .segmented button.is-on { background: rgba(196, 181, 253, 0.14); color: var(--accent-soft); }
+
+  /* ---------- base ---------- */
+  .logo { display: inline-flex; align-items: center; gap: 10px; }
+  .logo-mark { width: 26px; height: 26px; flex: none; color: var(--text); }
+  .logo-text { font-weight: 700; letter-spacing: 0.24em; font-size: 13px; }
+
+  .button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    height: 38px;
+    padding: 0 16px;
+    border-radius: 10px;
+    border: 1px solid var(--line-strong);
+    background: var(--surface-2);
+    color: var(--text);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
+  }
+  .button:hover { background: #16181a; border-color: rgba(255, 255, 255, 0.2); }
+  .button:active { transform: translateY(1px); }
+  .button:disabled { opacity: 0.45; cursor: not-allowed; }
+  .button.primary { background: var(--primary); border-color: transparent; color: var(--primary-text); }
+  .button.primary:hover { background: #ffffff; }
+  .button.ghost { background: transparent; border-color: var(--line); color: #cfcfd6; }
+  .button.ghost:hover { background: rgba(255, 255, 255, 0.05); border-color: var(--line-strong); }
+  .button.large { height: 46px; font-size: 15px; width: 100%; }
+  .button.small { height: 32px; padding: 0 12px; font-size: 12.5px; border-radius: 9px; }
+
+  input {
+    width: 100%;
+    height: 44px;
+    padding: 0 14px;
+    border-radius: 11px;
+    border: 1px solid var(--line);
+    background: var(--surface);
+    color: var(--text);
+    font: inherit;
+    outline: none;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  }
+  input::placeholder { color: #55555c; }
+  input:focus { border-color: rgba(196, 181, 253, 0.55); box-shadow: 0 0 0 3px rgba(139, 92, 246, 0.14); }
+
+  .field-error { color: var(--danger); font-size: 12.5px; margin: 0; }
+
+  .card {
+    background: var(--surface-2);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 24px;
+    box-shadow: 0 28px 70px rgba(0, 0, 0, 0.6);
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  /* ---------- home ---------- */
+  .home { position: absolute; inset: 0; display: flex; overflow: hidden; }
+
+  .home-drag { position: absolute; top: 0; left: 0; right: 0; height: 40px; z-index: 5; }
+
+  .home-bg {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 0;
+    background:
+      radial-gradient(46% 42% at 22% 8%, rgba(139, 92, 246, 0.18), transparent 70%),
+      radial-gradient(34% 34% at 84% 22%, rgba(196, 181, 253, 0.08), transparent 72%),
+      radial-gradient(80% 60% at 50% 120%, rgba(139, 92, 246, 0.08), transparent 70%),
+      #000000;
+  }
+  .home-bg::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(70% 50% at 50% 45%, transparent 40%, rgba(0, 0, 0, 0.72) 100%);
+  }
+
+  .home-stage {
+    position: relative;
+    z-index: 1;
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .home-top { display: flex; align-items: center; gap: 16px; padding: 52px 28px 0; }
+  .home-top .logo { flex: none; }
+  .home-top-actions { margin-left: auto; display: flex; align-items: center; gap: 14px; }
+
+  .account-chip { display: flex; align-items: center; gap: 10px; }
+  .account-name {
+    max-width: 22ch;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--text);
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  .home-main { flex: 1; min-height: 0; display: flex; padding: 28px 28px 36px; overflow: auto; }
+  .home-copy { width: min(640px, 100%); margin: auto; display: flex; flex-direction: column; gap: 20px; }
+
+  .home-title {
+    margin: 14px 0 0;
+    font-size: clamp(32px, 3.6vw, 52px);
+    line-height: 1.08;
+    letter-spacing: -0.03em;
+    font-weight: 700;
+  }
+  .home-title span {
+    background: linear-gradient(92deg, #ffffff 10%, var(--accent-soft) 60%, #9b8bff 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+  .home-subtitle { margin: 0; max-width: 46ch; color: var(--muted); line-height: 1.6; font-size: 13.5px; }
+
+  .field { display: flex; flex-direction: column; gap: 8px; }
+  .field > span {
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+
+  .divider {
+    position: relative;
+    display: grid;
+    place-items: center;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.14em;
+    color: #5b5b63;
+  }
+  .divider::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: 1px;
+    background: var(--line);
+  }
+  .divider span { position: relative; background: var(--surface-2); padding: 0 10px; }
+
+  .join-row { display: flex; gap: 10px; }
+  .code-input { text-transform: uppercase; letter-spacing: 0.2em; font-weight: 600; }
+
+  .features {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 18px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    color: var(--muted);
+    font-size: 12.5px;
+  }
+  .features li::before { content: '·'; margin-right: 8px; color: var(--accent-soft); }
+  .features strong { color: var(--text); font-weight: 600; }
+
+  .home-hint { margin: 0; max-width: 46ch; color: var(--muted); font-size: 12.5px; line-height: 1.5; }
+
+  /* ---------- barra de amigos ---------- */
+  .friends {
+    position: relative;
+    z-index: 1;
+    flex: none;
+    width: 340px;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 52px 18px 20px;
+    background: var(--surface);
+    border-left: 1px solid var(--line);
+    overflow: auto;
+  }
+  .friends-head { display: flex; align-items: center; gap: 10px; }
+  .friends-title {
+    flex: 1;
+    min-width: 0;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  .friend-note { min-width: 0; margin: 0; color: var(--muted); font-size: 12.5px; line-height: 1.5; }
+
+  .friend-code {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 12px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: rgba(255, 255, 255, 0.02);
+  }
+  .friend-code-value {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: var(--text);
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: 0.18em;
+  }
+
+  .friends-empty {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 6px;
+    padding: 16px 2px;
+    color: var(--muted);
+    font-size: 12.5px;
+    line-height: 1.5;
+  }
+  .friends-empty p { margin: 0; }
+  .friends-empty-title { color: var(--text); font-weight: 600; }
+
+  .friend-list { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
+  .friend-list li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 8px;
+    font-size: 12.5px;
+    min-width: 0;
+  }
+  .friend-who { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+  .friend-name {
+    color: var(--text);
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .friend-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: #4a4a52; }
+  .friend-dot.online { background: #46d39a; box-shadow: 0 0 8px rgba(70, 211, 154, 0.6); }
+
+  /* ---------- novidades ---------- */
+  .changelog-button {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--muted);
+    font: inherit;
+    font-size: 12.5px;
+    cursor: pointer;
+  }
+  .changelog-button:hover { color: var(--text); }
+  .changelog-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 0 3px rgba(139, 92, 246, 0.18);
+  }
+
+  .overlay {
+    position: absolute;
+    inset: 0;
+    z-index: 20;
+    display: grid;
+    place-items: center;
+    background: rgba(0, 0, 0, 0.78);
+    backdrop-filter: blur(6px);
+  }
+  .changelog {
+    width: min(560px, 100%);
+    max-height: min(78vh, 640px);
+    display: flex;
+    flex-direction: column;
+    border-radius: var(--radius);
+    border: 1px solid var(--line-strong);
+    background: var(--surface-2);
+    box-shadow: 0 30px 80px rgba(0, 0, 0, 0.6);
+    overflow: hidden;
+  }
+  .changelog-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 18px 20px 14px;
+    border-bottom: 1px solid var(--line);
+  }
+  .changelog-head h2 { margin: 0; font-size: 15px; letter-spacing: -0.01em; }
+  .changelog-head p { margin: 3px 0 0; color: var(--muted); font-size: 12px; }
+  .changelog-list { padding: 4px 20px 18px; overflow-y: auto; }
+  .release { padding: 16px 0 12px; }
+  .release + .release { border-top: 1px solid var(--line); }
+  .release-head { display: flex; align-items: baseline; gap: 10px; }
+  .release-version {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--accent-soft);
+  }
+  .release-date { color: #5b5b63; font-size: 11.5px; }
+  .release-group { margin-top: 12px; }
+  .release-kind {
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  .release-kind.kind-novidade { color: var(--accent-soft); }
+  .release-kind.kind-correcao { color: var(--green); }
+  .release ul { margin: 6px 0 0; padding-left: 16px; font-size: 13px; line-height: 1.6; }
+  .release li::marker { color: var(--accent); }
+
+  /* ---------- controles da janela ---------- */
+  .window-controls { display: flex; align-items: center; gap: 2px; }
+  .window-controls button {
+    display: grid;
+    place-items: center;
+    width: 34px;
+    height: 30px;
+    padding: 0;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: #b6b6bd;
+    cursor: pointer;
+    transition: background 0.14s ease, color 0.14s ease;
+  }
+  .window-controls button:hover { background: rgba(255, 255, 255, 0.07); color: var(--text); }
+  .window-controls .window-close:hover { background: #e5484d; color: #fff; }
+  .window-controls svg { width: 12px; height: 12px; }
+  .home-controls { position: absolute; top: 5px; right: 8px; z-index: 6; }
+
+  /* ---------- aviso ---------- */
+  .toast {
+    position: absolute;
+    top: 76px;
+    left: 50%;
+    z-index: 30;
+    transform: translateX(-50%);
+    max-width: min(560px, calc(100% - 32px));
+    padding: 10px 16px;
+    border-radius: 999px;
+    border: 1px solid var(--line-strong);
+    background: rgba(16, 18, 19, 0.95);
+    color: var(--text);
+    font-size: 12.5px;
+    font-weight: 600;
+    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5);
+    backdrop-filter: blur(14px);
+    pointer-events: none;
+    animation: menu-in 0.14s ease-out;
+  }
+  @keyframes menu-in { from { opacity: 0; transform: translate(-50%, -4px); } }
+
+  .notes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 18px; }
+  .note { border: 1px solid var(--line); border-radius: 14px; padding: 13px 15px; background: #08090a; }
+  .note h3 { margin: 0 0 4px; font-size: 13px; font-weight: 600; }
+  .note p { margin: 0; color: var(--muted); font-size: 12.5px; line-height: 1.55; }
+  .note .tag { font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent-soft); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Tela inicial como está hoje</h1>
+  <p class="sub">
+    Protótipo clicável da tela que abre antes da sala: marca, "Novidades", conta, o cartão de criar/entrar
+    na sala e a barra de amigos. Os estados acima trocam sem recarregar a página; dentro da janela, os botões
+    reagem como no app (erros do cartão, copiar o código, painel de novidades, confirmação de remover e bloquear).
+    Mesmas cores, medidas e raios do <code>src/styles.css</code>.
+  </p>
+
+  <div class="states">
+    <span class="states-label">Conta</span>
+    <div class="segmented" id="seg-account">
+      <button type="button" data-value="off">Sem conta</button>
+      <button type="button" data-value="on" class="is-on">Com conta</button>
+    </div>
+    <span class="states-label">Amigos</span>
+    <div class="segmented" id="seg-friends">
+      <button type="button" data-value="off">Ninguém ainda</button>
+      <button type="button" data-value="on" class="is-on">Com lista</button>
+    </div>
+  </div>
+
+  <div class="app">
+    <div class="home">
+      <div class="home-bg" aria-hidden="true"></div>
+      <div class="home-drag" aria-hidden="true"></div>
+      <div class="window-controls home-controls">
+        <button type="button" aria-label="Minimizar">
+          <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 6h6" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" /></svg>
+        </button>
+        <button type="button" aria-label="Maximizar">
+          <svg viewBox="0 0 12 12" aria-hidden="true"><rect x="3" y="3" width="6" height="6" fill="none" stroke="currentColor" stroke-width="1.1" /></svg>
+        </button>
+        <button type="button" class="window-close" aria-label="Fechar">
+          <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3.4 3.4l5.2 5.2M8.6 3.4L3.4 8.6" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" /></svg>
+        </button>
+      </div>
+
+      <div class="home-stage">
+        <header class="home-top">
+          <span class="logo">
+            <svg class="logo-mark" viewBox="0 0 28 28" aria-hidden="true">
+              <rect x="1" y="8" width="2" height="12" rx="1" fill="currentColor" />
+              <rect x="5" y="5.5" width="2" height="17" rx="1" fill="currentColor" />
+              <rect x="9" y="8" width="2" height="12" rx="1" fill="currentColor" />
+              <rect x="13" y="11.5" width="2" height="5" rx="1" fill="currentColor" />
+              <rect x="17" y="10.5" width="2" height="7" rx="1" fill="currentColor" />
+              <rect x="21" y="7" width="2" height="14" rx="1" fill="currentColor" />
+              <rect x="25" y="4" width="2" height="20" rx="1" fill="currentColor" />
+            </svg>
+            <span class="logo-text">SINAL</span>
+          </span>
+
+          <div class="home-top-actions" id="top-actions"></div>
+        </header>
+
+        <main class="home-main">
+          <div class="home-copy">
+            <h1 class="home-title">
+              Compartilhe sua tela.
+              <br />
+              <span>Jogue junto.</span>
+            </h1>
+            <p class="home-subtitle">
+              Abra uma sala, mande o link e transmita seu jogo ou sua tela. Conexão direta entre vocês,
+              som do aplicativo e várias transmissões ao mesmo tempo.
+            </p>
+
+            <div class="card">
+              <label class="field">
+                <span>Seu nome</span>
+                <input id="name" value="Ana" placeholder="como os outros vão te ver" maxlength="24" />
+              </label>
+
+              <button class="button primary large" id="btn-create">Criar uma sala</button>
+
+              <div class="divider"><span>ou entre em uma sala</span></div>
+
+              <div class="join-row">
+                <input id="code" placeholder="Código ou link da sala" class="code-input" />
+                <button class="button" id="btn-join">Entrar</button>
+              </div>
+
+              <p class="field-error" id="form-error" hidden></p>
+            </div>
+
+            <p class="home-hint" id="home-hint">
+              Entre com o Google para ter amigos e ver quem está online. Sem conta, criar e entrar na
+              sala continuam iguais.
+            </p>
+
+            <ul class="features">
+              <li><strong>P2P</strong> direto entre vocês</li>
+              <li><strong>Som do aplicativo</strong> no app desktop</li>
+              <li><strong>Sem conta</strong>, só o código da sala</li>
+            </ul>
+          </div>
+        </main>
+      </div>
+
+      <aside class="friends" id="friends" aria-label="Amigos"></aside>
+    </div>
+
+    <div class="overlay" id="overlay" hidden>
+      <div class="changelog" role="dialog" aria-modal="true" aria-label="Novidades do Sinal">
+        <div class="changelog-head">
+          <div>
+            <h2>O que mudou</h2>
+            <p>Novidades, melhorias e correções de cada versão.</p>
+          </div>
+          <button type="button" class="button ghost small" id="btn-close-news">Fechar</button>
+        </div>
+        <div class="changelog-list">
+          <section class="release">
+            <div class="release-head">
+              <span class="release-version">Não lançado</span>
+              <span class="release-date">09/12/2026</span>
+            </div>
+            <div class="release-group">
+              <span class="release-kind kind-novidade">Novidades</span>
+              <ul>
+                <li>O próprio preview pode sair do palco pelo botão no tile, sem interromper o que os outros veem, e a escolha fica salva.</li>
+                <li>A tecla F coloca a janela em tela cheia e sai dela, o mesmo que o botão do dock.</li>
+              </ul>
+            </div>
+            <div class="release-group">
+              <span class="release-kind">Melhorias</span>
+              <ul>
+                <li>O palco ganhou movimento: cada transmissão entra com um fade curto em vez de aparecer de uma vez.</li>
+              </ul>
+            </div>
+          </section>
+          <section class="release">
+            <div class="release-head">
+              <span class="release-version">0.7.0</span>
+              <span class="release-date">07/12/2026</span>
+            </div>
+            <div class="release-group">
+              <span class="release-kind kind-novidade">Novidades</span>
+              <ul>
+                <li>Conta Google opcional: entrar pelo navegador mostra seu nome na tela inicial.</li>
+                <li>Amigos na tela inicial, com código de 8 caracteres para copiar e mandar num chat.</li>
+              </ul>
+            </div>
+          </section>
+        </div>
+      </div>
+    </div>
+
+    <div class="toast" id="toast" role="status" hidden></div>
+  </div>
+
+  <div class="notes">
+    <div class="note">
+      <span class="tag">Topo</span>
+      <h3>Marca, novidades e conta</h3>
+      <p>Faixa de 52px no alto, que também arrasta a janela. À direita ficam "Novidades", com o ponto de novidade não vista, e a conta: o nome com "Sair" ou "Entrar com Google". Sem conta, o chip some.</p>
+    </div>
+    <div class="note">
+      <span class="tag">Cartão</span>
+      <h3>Criar ou entrar</h3>
+      <p>Campo do nome, botão claro de criar a sala, o divisor e o código com "Entrar". O erro aparece dentro do cartão, em vermelho, e some no próximo acerto.</p>
+    </div>
+    <div class="note">
+      <span class="tag">Amigos</span>
+      <h3>Barra de 340px</h3>
+      <p>Altura inteira à direita: código para copiar, campo do código do amigo, convites de sala, pedidos, a lista com o ponto verde e os bloqueados. Sem ninguém, a frase ocupa o meio da sobra.</p>
+    </div>
+    <div class="note">
+      <span class="tag">Novidades</span>
+      <h3>Painel central</h3>
+      <p>O painel abre por cima com a versão mais nova no topo, agrupada em novidades, melhorias e correções. Esc, o botão "Fechar" ou o clique fora fecham.</p>
+    </div>
+  </div>
+</div>
+<script>
+  // Reações do mockup: os mesmos gestos da tela inicial, sem rede e sem sair da página.
+  (() => {
+    const $ = (id) => document.getElementById(id)
+    const state = { account: true, friends: true, confirmBlock: null, confirmRemove: null }
+    const data = {
+      code: 'A7QF2M4K',
+      invites: [{ id: 'i1', fromName: 'Beto', room: 'U9FH' }],
+      incoming: [{ id: 'r1', name: 'Duda' }],
+      friends: [
+        { id: 'f1', name: 'Beto', online: true },
+        { id: 'f2', name: 'Carla', online: false },
+      ],
+      outgoing: [{ id: 'o1', name: 'Elias' }],
+      blocked: [{ id: 'b1', name: 'Fábio' }],
+    }
+    let toastTimer = 0
+
+    function toast(text) {
+      const el = $('toast')
+      el.textContent = text
+      el.hidden = false
+      window.clearTimeout(toastTimer)
+      toastTimer = window.setTimeout(() => { el.hidden = true }, 2400)
+    }
+
+    // ---- topo ----
+    function renderTop() {
+      const actions = $('top-actions')
+      actions.innerHTML = state.account
+        ? `<div class="account-chip">
+             <span class="account-name">Ana</span>
+             <button type="button" class="button ghost small" id="btn-sign-out">Sair</button>
+           </div>`
+        : `<button type="button" class="button ghost small" id="btn-sign-in">Entrar com Google</button>`
+      const news = document.createElement('button')
+      news.type = 'button'
+      news.className = 'changelog-button'
+      news.innerHTML = 'Novidades<span class="changelog-dot" aria-label="novidades não vistas"></span>'
+      news.addEventListener('click', () => {
+        $('overlay').hidden = false
+        news.querySelector('.changelog-dot')?.remove()
+      })
+      actions.prepend(news)
+      $('home-hint').hidden = state.account
+      $('btn-sign-in')?.addEventListener('click', () => {
+        state.account = true
+        render()
+        toast('Entrar com Google abre o navegador no app.')
+      })
+      $('btn-sign-out')?.addEventListener('click', () => {
+        state.account = false
+        render()
+        toast('Você saiu da conta.')
+      })
+    }
+
+    // ---- barra de amigos ----
+    function friendRow(person) {
+      const confirming = state.confirmBlock === person.id
+      const removing = state.confirmRemove === person.id
+      const note = confirming
+        ? 'Bloquear apaga a amizade. Confirmar?'
+        : removing
+          ? 'Remover desfaz a amizade. Confirmar?'
+          : person.online ? 'online' : 'offline'
+      const buttons = confirming
+        ? `<button type="button" class="button small" data-action="block-yes" data-id="${person.id}">Bloquear mesmo</button>
+           <button type="button" class="button ghost small" data-action="cancel">Cancelar</button>`
+        : removing
+          ? `<button type="button" class="button small" data-action="remove-yes" data-id="${person.id}">Remover mesmo</button>
+             <button type="button" class="button ghost small" data-action="cancel">Cancelar</button>`
+          : `<button type="button" class="button ghost small" data-action="remove" data-id="${person.id}">Remover</button>
+             <button type="button" class="button ghost small" data-action="block" data-id="${person.id}">Bloquear</button>`
+      return `<li>
+        <span class="friend-dot${person.online ? ' online' : ''}" aria-hidden="true"></span>
+        <span class="friend-who">
+          <span class="friend-name">${person.name}</span>
+          <span class="friend-note">${note}</span>
+        </span>
+        ${buttons}
+      </li>`
+    }
+
+    function renderFriends() {
+      const bar = $('friends')
+      bar.hidden = !state.account
+      if (!state.account) return
+      const empty = !data.invites.length && !data.incoming.length && !data.friends.length &&
+        !data.outgoing.length && !data.blocked.length
+      const onlineCount = data.friends.filter((p) => p.online).length
+      bar.innerHTML = `
+        <div class="friends-head">
+          <span class="friends-title">Amigos</span>
+          <span class="friend-note">${onlineCount} online</span>
+        </div>
+        <div class="friend-code">
+          <span class="friend-code-value">${data.code}</span>
+          <button type="button" class="button ghost small" data-action="copy-code">Copiar</button>
+        </div>
+        <div class="join-row">
+          <input id="friend-code-input" placeholder="Código do amigo" aria-label="Código do amigo" class="code-input" maxlength="8" />
+          <button type="button" class="button" data-action="add-friend" disabled>Adicionar</button>
+        </div>
+        ${empty ? `<div class="friends-empty">
+          <p class="friends-empty-title">Ninguém por aqui ainda.</p>
+          <p>Passe seu código para alguém e adicione o código da pessoa. Quem aceitar aparece aqui, com o ponto verde de online.</p>
+        </div>` : ''}
+        ${data.invites.length ? `<ul class="friend-list">${data.invites.map((invite) => `
+          <li>
+            <span class="friend-who">
+              <span class="friend-name">${invite.fromName}</span>
+              <span class="friend-note">chamou você para a sala ${invite.room}</span>
+            </span>
+            <button type="button" class="button small" data-action="enter-invite" data-id="${invite.id}">Entrar</button>
+            <button type="button" class="button ghost small" data-action="decline-invite" data-id="${invite.id}">Recusar</button>
+          </li>`).join('')}</ul>` : ''}
+        ${data.incoming.length ? `<ul class="friend-list">${data.incoming.map((req) => `
+          <li>
+            <span class="friend-who">
+              <span class="friend-name">${req.name}</span>
+              <span class="friend-note">quer ser seu amigo</span>
+            </span>
+            <button type="button" class="button small" data-action="accept-friend" data-id="${req.id}">Aceitar</button>
+            <button type="button" class="button ghost small" data-action="decline-friend" data-id="${req.id}">Recusar</button>
+          </li>`).join('')}</ul>` : ''}
+        ${data.friends.length ? `<ul class="friend-list">${data.friends.map(friendRow).join('')}</ul>` : ''}
+        ${data.outgoing.length ? `<ul class="friend-list">${data.outgoing.map((req) => `
+          <li>
+            <span class="friend-who">
+              <span class="friend-name">${req.name}</span>
+              <span class="friend-note">convite enviado — esperando até amanhã</span>
+            </span>
+          </li>`).join('')}</ul>` : ''}
+        ${data.blocked.length ? `<ul class="friend-list">${data.blocked.map((person) => `
+          <li>
+            <span class="friend-who">
+              <span class="friend-name">${person.name}</span>
+              <span class="friend-note">bloqueado</span>
+            </span>
+            <button type="button" class="button ghost small" data-action="unblock" data-id="${person.id}">Desbloquear</button>
+          </li>`).join('')}</ul>` : ''}
+      `
+    }
+
+    // ---- estado geral ----
+    function render() {
+      renderTop()
+      renderFriends()
+      $('seg-account').querySelectorAll('button').forEach((button) => {
+        button.classList.toggle('is-on', (button.dataset.value === 'on') === state.account)
+      })
+      $('seg-friends').querySelectorAll('button').forEach((button) => {
+        button.classList.toggle('is-on', (button.dataset.value === 'on') === state.friends)
+      })
+    }
+
+    $('seg-account').addEventListener('click', (event) => {
+      const button = event.target.closest('button')
+      if (!button) return
+      state.account = button.dataset.value === 'on'
+      render()
+    })
+    $('seg-friends').addEventListener('click', (event) => {
+      const button = event.target.closest('button')
+      if (!button) return
+      state.friends = button.dataset.value === 'on'
+      if (!state.friends) {
+        data.invites = []
+        data.incoming = []
+        data.friends = []
+        data.outgoing = []
+        data.blocked = []
+      } else {
+        data.invites = [{ id: 'i1', fromName: 'Beto', room: 'U9FH' }]
+        data.incoming = [{ id: 'r1', name: 'Duda' }]
+        data.friends = [{ id: 'f1', name: 'Beto', online: true }, { id: 'f2', name: 'Carla', online: false }]
+        data.outgoing = [{ id: 'o1', name: 'Elias' }]
+        data.blocked = [{ id: 'b1', name: 'Fábio' }]
+      }
+      state.confirmBlock = null
+      state.confirmRemove = null
+      render()
+    })
+
+    // ---- cartão ----
+    function showError(text) {
+      const el = $('form-error')
+      el.textContent = text
+      el.hidden = false
+    }
+
+    $('btn-create').addEventListener('click', () => {
+      if (!$('name').value.trim()) {
+        showError('Digite seu nome para começar.')
+        return
+      }
+      $('form-error').hidden = true
+      toast('Sala criada: no app, isso abriria a sala 4K2M.')
+    })
+
+    $('btn-join').addEventListener('click', () => {
+      if (!$('name').value.trim()) {
+        showError('Digite seu nome para começar.')
+        return
+      }
+      const code = $('code').value.trim()
+      if (code.length < 4) {
+        showError('Informe o código da sala ou cole o link recebido.')
+        return
+      }
+      $('form-error').hidden = true
+      toast(`Entrando na sala ${code.slice(0, 4).toUpperCase()}…`)
+    })
+    $('code').addEventListener('keydown', (event) => {
+      if (event.key === 'Enter') $('btn-join').click()
+    })
+
+    // ---- ações da barra ----
+    $('friends').addEventListener('click', (event) => {
+      const button = event.target.closest('[data-action]')
+      if (!button) return
+      const id = button.dataset.id
+      const action = button.dataset.action
+      if (action === 'copy-code') {
+        navigator.clipboard?.writeText(data.code).catch(() => {})
+        toast('Código copiado!')
+      } else if (action === 'add-friend') {
+        toast('Pedido enviado. A pessoa aceita no app dela.')
+      } else if (action === 'enter-invite') {
+        const invite = data.invites.find((item) => item.id === id)
+        data.invites = data.invites.filter((item) => item.id !== id)
+        render()
+        toast(`Entrando na sala ${invite?.room ?? ''}…`)
+      } else if (action === 'decline-invite') {
+        data.invites = data.invites.filter((item) => item.id !== id)
+        render()
+      } else if (action === 'accept-friend' || action === 'decline-friend') {
+        const req = data.incoming.find((item) => item.id === id)
+        data.incoming = data.incoming.filter((item) => item.id !== id)
+        if (action === 'accept-friend' && req) data.friends.push({ id: `f-${id}`, name: req.name, online: true })
+        render()
+      } else if (action === 'remove') {
+        state.confirmBlock = null
+        state.confirmRemove = id
+        render()
+      } else if (action === 'block') {
+        state.confirmRemove = null
+        state.confirmBlock = id
+        render()
+      } else if (action === 'cancel') {
+        state.confirmBlock = null
+        state.confirmRemove = null
+        render()
+      } else if (action === 'remove-yes' || action === 'block-yes') {
+        const person = data.friends.find((item) => item.id === id)
+        data.friends = data.friends.filter((item) => item.id !== id)
+        if (action === 'block-yes') data.blocked.push({ id: `b-${id}`, name: person?.name ?? '' })
+        state.confirmBlock = null
+        state.confirmRemove = null
+        render()
+      } else if (action === 'unblock') {
+        data.blocked = data.blocked.filter((item) => item.id !== id)
+        render()
+      }
+    })
+
+    // O campo do amigo libera "Adicionar" só com 8 caracteres, como no app.
+    $('friends').addEventListener('input', (event) => {
+      if (event.target.id !== 'friend-code-input') return
+      const value = event.target.value.toUpperCase()
+      event.target.value = value
+      const add = $('friends').querySelector('[data-action="add-friend"]')
+      if (add) add.disabled = value.trim().length !== 8
+    })
+
+    // ---- novidades ----
+    function closeNews() {
+      $('overlay').hidden = true
+    }
+    $('btn-close-news').addEventListener('click', closeNews)
+    $('overlay').addEventListener('click', (event) => {
+      if (event.target === $('overlay')) closeNews()
+    })
+    window.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape') closeNews()
+    })
+
+    document.querySelectorAll('.window-controls button').forEach((button) => {
+      const label = button.getAttribute('aria-label')
+      button.addEventListener('click', () => toast(`No app, este botão ${label.toLowerCase()} a janela.`))
+    })
+
+    render()
+  })()
+</script>
+</body>
+</html>

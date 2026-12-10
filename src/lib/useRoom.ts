@@ -732,10 +732,8 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
       localStreamRef.current = stream
       setLocalStream(stream)
       if (video) {
-        // A dica sai do perfil escolhido (ver qualityProfile): "detail" acompanha o
-        // maintain-resolution e "motion" acompanha o maintain-framerate. Dica e
-        // política precisam puxar para o mesmo lado, senão o encoder trata a tela
-        // como câmera e baixa a resolução que a política quer proteger.
+        // A dica segue o perfil selecionado: Automático e Nitidez protegem detalhes;
+        // Fluidez prioriza movimento, de acordo com a preferência escolhida.
         video.contentHint = qualityProfile(quality).contentHint
         // A tela sozinha encerra; com a câmera no ar, só a tela sai.
         video.addEventListener('ended', () => endScreenRef.current())
