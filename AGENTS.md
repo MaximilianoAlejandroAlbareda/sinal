@@ -21,6 +21,9 @@ sessão neste repositório.
 - Nada entra na `main` por commit direto, nem com `git push origin <branch>:main`: a
   `main` só recebe mudança por pull request, e o merge do PR só acontece depois da minha
   aprovação explícita. O trabalho vai numa branch e vira PR.
+- Antes de criar uma branch a partir da `main`, faça `git fetch` e atualize a `main`
+  local (fetch/pull) para o worktree sair atualizado. Nunca crie a branch de uma `main`
+  local desatualizada.
 
 ## Verificação
 
