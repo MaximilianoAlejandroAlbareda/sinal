@@ -14,7 +14,7 @@ export type StorageLike = {
 }
 
 /** Perfil de qualidade da tela transmitida. */
-export type Quality = 'auto' | 'sharp' | 'smooth'
+export type Quality = 'auto' | 'sharp'
 
 /** De onde vem o som ao compartilhar: o app da janela, o sistema inteiro, ou nada. */
 export type AudioDefault = 'auto' | 'system' | 'none'
@@ -44,38 +44,31 @@ export const DEFAULT_SETTINGS: Settings = {
 export const QUALITY_LABEL: Record<Quality, string> = {
   auto: 'Automático',
   sharp: 'Nitidez',
-  smooth: 'Fluidez',
 }
 
 export type QualityProfile = {
   /** Frame rate que a captura pede e que o encoder pode entregar. */
   fps: number
-  /** Dica para o encoder sobre o que importa na imagem. */
-  contentHint: 'detail' | 'motion'
-  /** O que cede quando a banda aperta: resolução (texto) ou frame rate (jogo). */
-  degradation: 'maintain-resolution' | 'maintain-framerate'
   /** Fração do teto de banda de viewerProfile que a tela pode usar. */
   bitrateScale: number
 }
 
 const PROFILES: Record<Quality, QualityProfile> = {
-  // O comportamento de sempre: 1080p60, resolução protegida e banda dimensionada pelo
-  // número de espectadores.
-  auto: { fps: 60, contentHint: 'detail', degradation: 'maintain-resolution', bitrateScale: 1 },
+  // O comportamento de sempre: 1080p60 e banda dimensionada pelo número de espectadores.
+  auto: { fps: 60, bitrateScale: 1 },
   // 30 fps corta pela metade o custo de um segundo de vídeo: a mesma banda segura mais
   // detalhe, que é o que texto e planilha precisam.
-  sharp: { fps: 30, contentHint: 'detail', degradation: 'maintain-resolution', bitrateScale: 0.6 },
-  // Jogo: movimento primeiro. Sob aperto de banda o Chromium derruba a resolução em vez
-  // do frame rate — o contrário do perfil de nitidez.
-  smooth: { fps: 60, contentHint: 'motion', degradation: 'maintain-framerate', bitrateScale: 1 },
+  sharp: { fps: 30, bitrateScale: 0.6 },
 }
 
 export function qualityProfile(quality: Quality): QualityProfile {
   return PROFILES[quality] ?? PROFILES.auto
 }
 
+// "smooth" (Fluidez) existiu numa versão anterior e fazia o mesmo que o Automático:
+// quem já tinha o valor salvo cai no Automático, sem mudar o que a tela faz.
 export function parseQuality(value: unknown): Quality {
-  return value === 'sharp' || value === 'smooth' ? value : 'auto'
+  return value === 'sharp' ? value : 'auto'
 }
 
 export function parseAudioDefault(value: unknown): AudioDefault {

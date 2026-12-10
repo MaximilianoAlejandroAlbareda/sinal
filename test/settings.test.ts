@@ -32,10 +32,11 @@ function fakeStorage(initial: Record<string, string> = {}): StorageLike & { data
 describe('parseQuality / parseAudioDefault', () => {
   it('aceita só os valores conhecidos e cai no padrão no resto', () => {
     expect(parseQuality('sharp')).toBe('sharp')
-    expect(parseQuality('smooth')).toBe('smooth')
     expect(parseQuality('auto')).toBe('auto')
     expect(parseQuality('4k')).toBe('auto')
     expect(parseQuality(undefined)).toBe('auto')
+    // "smooth" (Fluidez) foi removido: valor antigo salvo cai no Automático.
+    expect(parseQuality('smooth')).toBe('auto')
 
     expect(parseAudioDefault('system')).toBe('system')
     expect(parseAudioDefault('none')).toBe('none')
@@ -132,28 +133,13 @@ describe('resetSettings', () => {
 
 describe('qualityProfile', () => {
   it('Automático é o comportamento de sempre', () => {
-    expect(qualityProfile('auto')).toEqual({
-      fps: 60,
-      contentHint: 'detail',
-      degradation: 'maintain-resolution',
-      bitrateScale: 1,
-    })
+    expect(qualityProfile('auto')).toEqual({ fps: 60, bitrateScale: 1 })
   })
 
   it('Nitidez gasta menos banda e pede menos quadros', () => {
     const sharp = qualityProfile('sharp')
     expect(sharp.fps).toBe(30)
-    expect(sharp.contentHint).toBe('detail')
-    expect(sharp.degradation).toBe('maintain-resolution')
     expect(sharp.bitrateScale).toBeLessThan(1)
-  })
-
-  // A diferença que importa: em Fluidez quem cede é a resolução, não o frame rate.
-  it('Fluidez protege o movimento em vez do detalhe', () => {
-    const smooth = qualityProfile('smooth')
-    expect(smooth.fps).toBe(60)
-    expect(smooth.contentHint).toBe('motion')
-    expect(smooth.degradation).toBe('maintain-framerate')
   })
 
   it('valor desconhecido cai no Automático', () => {

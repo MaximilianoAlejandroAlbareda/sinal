@@ -170,9 +170,10 @@ export async function tuneVideoSender(
     params.encodings[0].scaleResolutionDownBy = camera
       ? 1
       : Math.max(1, Math.min(4, Math.round(scale * 100) / 100))
-    // Mantém a preferência do perfil escolhido. O padrão continua protegendo a
-    // resolução, enquanto Fluidez pode priorizar o frame rate quando foi selecionada.
-    params.degradationPreference = camera ? 'maintain-framerate' : chosen.degradation
+    // A tela sempre protege a resolução e só a câmera cede frame rate: com
+    // maintain-framerate na tela o Chromium cortava a imagem e não voltava mais,
+    // então nenhum perfil de qualidade pode trocar essa política.
+    params.degradationPreference = camera ? 'maintain-framerate' : 'maintain-resolution'
     await sender.setParameters(params)
     const applied = appliedMaxBitrate(sender, maxBitrate)
     recordMetric('rtc.maxBitrateKbps', Math.round(applied / 1000))

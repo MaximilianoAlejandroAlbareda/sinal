@@ -8,7 +8,7 @@ import {
   type ServerMessage,
 } from './signaling'
 import { playJoin, playLeave } from './sounds'
-import { qualityProfile, readSettings, type Quality } from './settings'
+import { readSettings, type Quality } from './settings'
 import { debugLog, infoLog, incrementMetric, recordMetric, warnLog } from './diagnostics'
 import type { DeliveredRoles } from './stage'
 import {
@@ -732,9 +732,11 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
       localStreamRef.current = stream
       setLocalStream(stream)
       if (video) {
-        // A dica segue o perfil selecionado: Automático e Nitidez protegem detalhes;
-        // Fluidez prioriza movimento, de acordo com a preferência escolhida.
-        video.contentHint = qualityProfile(quality).contentHint
+        // "detail" acompanha o maintain-resolution da tela (ver tuneVideoSender):
+        // a dica e a política puxam para o mesmo lado — detalhe primeiro, frame
+        // rate depois. Com "motion" o encoder tratava a tela como câmera e baixava
+        // a resolução justamente o que a política protege.
+        video.contentHint = 'detail'
         // A tela sozinha encerra; com a câmera no ar, só a tela sai.
         video.addEventListener('ended', () => endScreenRef.current())
       }
@@ -809,7 +811,7 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
       if (video) {
         // A recaptura é tela como a publicação: mesma dica, senão a track trocada
         // voltava para o caminho de câmera e perdia resolução de novo.
-        video.contentHint = qualityProfile(quality).contentHint
+        video.contentHint = 'detail'
         video.addEventListener('ended', () => endScreenRef.current())
       }
 

@@ -24,7 +24,6 @@ const MIC_GAIN_KEY = 'sinal:mic-gain'
 const QUALITY_HINT: Record<Quality, string> = {
   auto: 'O de sempre: 1080p a 60 fps, com o detalhe protegido e a banda ajustada ao número de espectadores.',
   sharp: '30 fps com a imagem protegida: texto, planilha e código ficam nítidos gastando menos banda.',
-  smooth: '60 fps com o movimento protegido: se a rede apertar, a resolução cai antes do frame rate.',
 }
 
 const AUDIO_LABEL: Record<AudioDefault, string> = {

@@ -117,15 +117,6 @@ describe('tuneVideoSender com perfil de qualidade', () => {
     expect(calls[0].degradationPreference).toBe('maintain-resolution')
   })
 
-  // A diferença que a pessoa sente no jogo: sob aperto, quem cede é a resolução.
-  it('Fluidez deixa a resolução ceder antes do frame rate', async () => {
-    const { sender, calls } = fakeSender()
-    await tuneVideoSender(sender, 1, 1080, 'screen', 'smooth')
-    expect(calls[0].encodings[0].maxFramerate).toBe(60)
-    expect(calls[0].encodings[0].maxBitrate).toBe(12_000_000)
-    expect(calls[0].degradationPreference).toBe('maintain-framerate')
-  })
-
   it('a câmera não muda com o perfil da tela', async () => {
     const { sender, calls } = fakeSender()
     await tuneVideoSender(sender, 1, 720, 'camera', 'sharp')
