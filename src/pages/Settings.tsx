@@ -230,7 +230,7 @@ export default function Settings({ account = null, onSignIn, onSignOut }: Props)
   }
 
   // Restaura só o que esta tela controla: nome, sessão e contas ficam de fora.
-  function restoreDefaults() {
+  async function restoreDefaults() {
     stopMicTest()
     setSettings({ ...DEFAULT_SETTINGS })
     resetSettings()
@@ -241,6 +241,26 @@ export default function Settings({ account = null, onSignIn, onSignOut }: Props)
     setCameraId('')
     setMicGain(1)
     setMessage('Preferências desta tela voltaram ao padrão.')
+    setAutoStartError('')
+
+    if (!window.sinal?.setAutoStart) {
+      setMessage('Preferências restauradas. O início com o Windows não foi alterado neste app.')
+      return
+    }
+
+    try {
+      // O Windows pode recusar a mudança; mostrar o valor real e avisar sem desfazer
+      // as outras preferências já restauradas.
+      const enabled = await window.sinal.setAutoStart(false)
+      setAutoStart(Boolean(enabled))
+      if (enabled) {
+        setAutoStartError('O Windows não aceitou desligar o início com o sistema.')
+        setMessage('Preferências restauradas. O início com o Windows pode continuar ligado.')
+      }
+    } catch {
+      setAutoStartError('Não foi possível desligar o início com o sistema.')
+      setMessage('Preferências restauradas. O início com o Windows pode continuar ligado.')
+    }
   }
 
   return (
