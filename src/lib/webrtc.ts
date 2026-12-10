@@ -117,6 +117,12 @@ export function tuneAudioSender(sender: RTCRtpSender) {
  * encoding. A versão anterior gravava em params.encodings[0] e o Chrome ignorava —
  * a política de qualidade nunca era aplicada, o que explicava a troca entre 0.5.1 e
  * 0.5.2 não mudar nada na prática.
+ *
+ * A tela fica em `maintain-resolution` e a câmera em `maintain-framerate`. Com a tela
+ * em `maintain-framerate`, o Chromium pagava qualquer aperto de banda baixando a
+ * imagem para 960×540 (metade de 1080p) e não subia mais: a transmissão ficava com
+ * 55 fps estáveis e borrada para sempre, mesmo depois de o estimador voltar a 8 Mb/s.
+ * Cada papel prioriza o que o conteúdo pede — detalhe na tela, movimento na câmera.
  */
 /**
  * Teto que o navegador aceitou de fato, lido de volta depois do setParameters.
@@ -157,7 +163,7 @@ export async function tuneVideoSender(
     params.encodings[0].scaleResolutionDownBy = camera
       ? 1
       : Math.max(1, Math.min(4, Math.round(scale * 100) / 100))
-    params.degradationPreference = 'maintain-framerate'
+    params.degradationPreference = camera ? 'maintain-framerate' : 'maintain-resolution'
     await sender.setParameters(params)
     const applied = appliedMaxBitrate(sender, profile.maxBitrate)
     recordMetric('rtc.maxBitrateKbps', Math.round(applied / 1000))
