@@ -15,6 +15,9 @@ contextBridge.exposeInMainWorld('sinal', {
   selectSource: (id, audio, name) => ipcRenderer.invoke('capture:select', { id, audio, name }),
   clearSource: () => ipcRenderer.invoke('capture:clear'),
   lanInfo: () => ipcRenderer.invoke('app:lan'),
+  /** Início com o sistema: o mesmo ajuste do menu da bandeja. */
+  getAutoStart: () => ipcRenderer.invoke('app:autostart'),
+  setAutoStart: (on) => ipcRenderer.invoke('app:set-autostart', on),
   /** Sala de um link sinal:// que chegou antes de a página carregar (uma vez só). */
   takePendingRoom: () => ipcRenderer.invoke('app:take-room'),
   onOpenRoom: (callback) => {

@@ -239,6 +239,15 @@ export default function Home({
         <header className="home-top">
           <Logo />
           <div className="home-top-actions">
+            <button
+              type="button"
+              className="changelog-button"
+              onClick={() => {
+                location.hash = '#/config'
+              }}
+            >
+              Configurações
+            </button>
             <Changelog />
             {account ? (
               <div className="account-chip">

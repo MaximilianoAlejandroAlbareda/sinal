@@ -2,6 +2,7 @@
 // espectadores, configuração de ICE e ajuste dos senders.
 
 import { debugLog, describeError, recordMetric } from './diagnostics'
+import { qualityProfile, type Quality } from './settings'
 
 // Cada espectador custa um upload completo do anfitrião (mesh P2P): com mais gente
 // na sala a qualidade por pessoa precisa cair, senão a banda estoura e todos travam.
@@ -134,37 +135,43 @@ function appliedMaxBitrate(sender: RTCRtpSender, requested: number): number {
   }
 }
 
+/** O perfil escolhido nas configurações vale para a tela; a câmera mantém o dela. */
 export async function tuneVideoSender(
   sender: RTCRtpSender,
   viewers: number,
   sourceHeight: number,
   role: VideoRole = 'screen',
+  quality: Quality = 'auto',
 ) {
   // A câmera não acompanha o número de espectadores: 720p30 a 1,2 Mb/s basta para um
   // PiP e assim ela não consome a banda que a tela precisa.
   const camera = role === 'camera'
+  const chosen = qualityProfile(quality)
   const profile = camera
     ? { maxBitrate: cameraProfile().maxBitrate, maxHeight: 0 }
     : viewerProfile(viewers)
+  // Em Nitidez o teto de banda cai junto com o frame rate: o quadro custa menos, então
+  // a mesma imagem cabe em menos bits. Nos outros perfis a banda é a de sempre.
+  const maxBitrate = camera ? profile.maxBitrate : Math.round(profile.maxBitrate * chosen.bitrateScale)
   const height = Number(sourceHeight) || 0
   const scale = profile.maxHeight && height > profile.maxHeight ? height / profile.maxHeight : 1
   try {
     const params = sender.getParameters()
     params.encodings = params.encodings?.length ? params.encodings : [{}]
-    params.encodings[0].maxBitrate = profile.maxBitrate
-    params.encodings[0].maxFramerate = camera ? cameraProfile().maxFramerate : 60
+    params.encodings[0].maxBitrate = maxBitrate
+    params.encodings[0].maxFramerate = camera ? cameraProfile().maxFramerate : chosen.fps
     // A fonte da câmera já é 720p: reduzir mais só borra o rosto.
     params.encodings[0].scaleResolutionDownBy = camera
       ? 1
       : Math.max(1, Math.min(4, Math.round(scale * 100) / 100))
-    params.degradationPreference = 'maintain-framerate'
+    params.degradationPreference = camera ? 'maintain-framerate' : chosen.degradation
     await sender.setParameters(params)
-    const applied = appliedMaxBitrate(sender, profile.maxBitrate)
+    const applied = appliedMaxBitrate(sender, maxBitrate)
     recordMetric('rtc.maxBitrateKbps', Math.round(applied / 1000))
     debugLog('rtc', 'sender de vídeo ajustado', {
       role,
       viewers,
-      maxBitrate: profile.maxBitrate,
+      maxBitrate,
       appliedMaxBitrate: applied,
       scale: params.encodings[0].scaleResolutionDownBy,
       sourceHeight: height,

@@ -2,19 +2,32 @@
 // retrato da track de vídeo para logs/diagnóstico.
 
 import type { AudioProcess } from '../env'
+import { qualityProfile, type Quality } from './settings'
 
-// resizeMode: 'none' pede para o navegador não encaixar a fonte num tamanho fixo.
-// Sem isso, quando a janela capturada muda de formato (ex.: vídeo em tela cheia) o
-// Chromium recorta a imagem para caber no enquadramento antigo — some a parte de baixo.
-export const CAPTURE_VIDEO = {
+const SCREEN_BASE = {
   // Limitar a resolução capturada evita sobrecarregar o encoder (e a banda) quando
   // a fonte é 4K: o Chromium ainda entrega frames estáveis em 1080p e o tuning
   // (scaleResolutionDownBy) não precisa compensar sozinho.
   width: { ideal: 1920, max: 1920 },
   height: { ideal: 1080, max: 1080 },
-  frameRate: { ideal: 60, max: 60 },
+  // resizeMode: 'none' pede para o navegador não encaixar a fonte num tamanho fixo.
+  // Sem isso, quando a janela capturada muda de formato (ex.: vídeo em tela cheia) o
+  // Chromium recorta a imagem para caber no enquadramento antigo — some a parte de baixo.
   resizeMode: 'none',
-} as unknown as MediaTrackConstraints
+}
+
+/**
+ * Restrições da captura de tela para o perfil escolhido. O frame rate é a parte que
+ * muda aqui: em "Nitidez" 30 fps é o que deixa a banda ir para o detalhe, e a política
+ * de degradação do encoder acompanha (ver qualityProfile).
+ */
+export function captureVideoFor(quality: Quality = 'auto'): MediaTrackConstraints {
+  const { fps } = qualityProfile(quality)
+  return { ...SCREEN_BASE, frameRate: { ideal: fps, max: fps } } as unknown as MediaTrackConstraints
+}
+
+/** Captura do perfil Automático, para quem só precisa do caso de sempre. */
+export const CAPTURE_VIDEO = captureVideoFor('auto')
 
 // Áudio do sistema não é voz: os filtros de voz do Chromium (cancela eco, corta
 // ruído, ajusta ganho) abafam música e som de jogo. Pedimos a captura crua.

@@ -6,6 +6,12 @@ describe('parseHash', () => {
     expect(parseHash('#/sala/abcd')).toEqual({ name: 'room', code: 'ABCD', host: false })
   })
 
+  it('abre as configurações em #/config', () => {
+    expect(parseHash('#/config')).toEqual({ name: 'settings' })
+    expect(parseHash('#/config/')).toEqual({ name: 'settings' })
+    expect(parseHash('#/configuracao')).toEqual({ name: 'home' })
+  })
+
   it('reconhece o criador apenas com host=1', () => {
     expect(parseHash('#/sala/ABCD?host=1')).toEqual({ name: 'room', code: 'ABCD', host: true })
     expect(parseHash('#/sala/ABCD?host=0')).toEqual({ name: 'room', code: 'ABCD', host: false })

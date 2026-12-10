@@ -26,6 +26,10 @@ declare global {
       selectSource: (id: string, audio: boolean, name?: string) => Promise<void>
       clearSource: () => Promise<void>
       lanInfo: () => Promise<{ port: number; addresses: string[] }>
+      /** Início com o sistema (mesmo ajuste do menu da bandeja). */
+      getAutoStart: () => Promise<boolean>
+      /** Devolve o valor que passou a valer: o Windows pode recusar o pedido. */
+      setAutoStart: (on: boolean) => Promise<boolean>
       /** Sala de um link sinal://sala/CODE que chegou antes de a página carregar. */
       takePendingRoom: () => Promise<string | null>
       /** Link sinal://sala/CODE aberto com o app já em execução (inclusive na bandeja). */

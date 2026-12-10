@@ -3,12 +3,13 @@ import { boostAudio, type AudioChain } from '../lib/audio'
 import { startProcessAudio, type ProcessAudio } from '../lib/processAudio'
 import {
   CAPTURE_AUDIO,
-  CAPTURE_VIDEO,
+  captureVideoFor,
   describeAudioTracks,
   describeVideoTrack,
   resolveAudioMode,
   type AudioMode,
 } from '../lib/captureConfig'
+import type { Quality } from '../lib/settings'
 import { debugLog, describeError, infoLog, warnLog } from '../lib/diagnostics'
 import { createMixer, type Mixer } from '../lib/mixer'
 import type { AudioProcess } from '../env'
@@ -17,6 +18,8 @@ type Options = {
   includeAudio: boolean
   audioChoice: string
   audioApps: AudioProcess[]
+  /** Perfil de qualidade da tela (configurações); 'auto' é o de sempre. */
+  quality: Quality
 }
 
 export type AudioCapture = {
@@ -235,7 +238,7 @@ export function useAudioCapture(options: Options): AudioCapture {
       let captured: MediaStream
       try {
         captured = await navigator.mediaDevices.getDisplayMedia({
-          video: CAPTURE_VIDEO,
+          video: captureVideoFor(optionsRef.current.quality),
           audio: audio ? CAPTURE_AUDIO : false,
         })
       } catch (error) {
@@ -293,7 +296,10 @@ export function useAudioCapture(options: Options): AudioCapture {
         await window.sinal?.selectSource(sourceId, false, sourceName)
         let video: MediaStream
         try {
-          video = await navigator.mediaDevices.getDisplayMedia({ video: CAPTURE_VIDEO, audio: false })
+          video = await navigator.mediaDevices.getDisplayMedia({
+            video: captureVideoFor(optionsRef.current.quality),
+            audio: false,
+          })
         } catch (error) {
           try {
             await window.sinal?.clearSource?.()

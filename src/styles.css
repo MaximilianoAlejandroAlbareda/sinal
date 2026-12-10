@@ -1660,6 +1660,116 @@ input:focus {
   }
 }
 
+/* ---------- configurações ---------- */
+
+/* Página de configurações: uma coluna de cartões, mais larga que a home porque cada
+   cartão tem rótulo, controle e explicação na mesma linha. */
+.settings {
+  width: min(720px, 100%);
+  gap: 18px;
+}
+
+.settings-title {
+  margin: 0;
+  font-size: clamp(24px, 2.6vw, 34px);
+  letter-spacing: -0.03em;
+}
+
+.settings-section {
+  gap: 12px;
+  padding: 20px;
+}
+
+.settings-section > h2 {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.settings-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.settings-row > .button {
+  margin-left: auto;
+}
+
+.settings-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+
+.settings-value {
+  flex: none;
+  min-width: 44px;
+  text-align: right;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Medidor do teste de microfone: só indica nível, não é controle. */
+.settings-meter {
+  position: relative;
+  flex: 1;
+  min-width: 110px;
+  height: 8px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  overflow: hidden;
+}
+
+.settings-meter > span {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--accent), var(--accent-soft));
+  transition: width 0.1s linear;
+}
+
+.settings .audio-pick {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.settings .audio-pick > span:first-child {
+  flex: none;
+  width: 150px;
+}
+
+.settings .audio-pick input[type='range'] {
+  flex: 1;
+  min-width: 0;
+  height: 4px;
+  padding: 0;
+  border: 0;
+  background: var(--surface);
+  accent-color: var(--accent);
+}
+
+@media (max-width: 620px) {
+  .settings .audio-pick {
+    flex-wrap: wrap;
+  }
+
+  .settings .audio-pick > span:first-child {
+    width: 100%;
+  }
+}
+
 /* ---------- novidades ---------- */
 
 /* Fica no fluxo da tela inicial, abaixo das características: sem fundo, para não

@@ -3,7 +3,12 @@
  * arquivo de áudio no projeto. A entrada sobe (ré com quinta acima) e a saída desce
  * (a mesma fundamental uma oitava abaixo), para dar para distinguir as duas de
  * costas, sem olhar a tela.
+ *
+ * Cada aviso consulta a preferência salva nas configurações: quem desligou o sino não
+ * precisa ouvir nada nem para descobrir que dá para desligar.
  */
+
+import { readSettings } from './settings'
 
 // Um único contexto para o app inteiro: criar um AudioContext por aviso estoura o
 // limite do navegador e deixa cliques mudos depois de alguns minutos de sala.
@@ -55,10 +60,12 @@ function bell(up: boolean) {
 }
 
 export function playJoin() {
+  if (!readSettings().sounds.join) return
   bell(true)
 }
 
 export function playLeave() {
+  if (!readSettings().sounds.join) return
   bell(false)
 }
 
@@ -67,6 +74,7 @@ export function playLeave() {
  * dá para distinguir "alguém entrou" de "estão me chamando" sem olhar a tela.
  */
 export function playInvite() {
+  if (!readSettings().sounds.invite) return
   const ac = audio()
   if (!ac) return
   tone(ac, 587.33, { dur: 0.32, gain: 0.07 })

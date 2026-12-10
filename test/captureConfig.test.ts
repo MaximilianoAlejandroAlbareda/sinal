@@ -2,7 +2,9 @@ import { describe, expect, it } from 'bun:test'
 import {
   CAPTURE_CAMERA,
   CAPTURE_MIC,
+  CAPTURE_VIDEO,
   cameraConstraints,
+  captureVideoFor,
   matchAudioApp,
   micConstraints,
   resolveAudioMode,
@@ -29,6 +31,19 @@ describe('matchAudioApp', () => {
 
   it('sem correspondência devolve null', () => {
     expect(matchAudioApp('Bloco de Notas', apps)).toBeNull()
+  })
+})
+
+describe('captureVideoFor', () => {
+  it('mantém 1080p e só o frame rate muda por perfil', () => {
+    expect(captureVideoFor()).toMatchObject({ width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 60 } })
+    expect(captureVideoFor('auto')).toMatchObject({ frameRate: { ideal: 60, max: 60 } })
+    expect(captureVideoFor('sharp')).toMatchObject({ frameRate: { ideal: 30, max: 30 } })
+    expect(captureVideoFor('smooth')).toMatchObject({ frameRate: { ideal: 60, max: 60 } })
+  })
+
+  it('o perfil Automático é a captura padrão exportada', () => {
+    expect(CAPTURE_VIDEO).toEqual(captureVideoFor('auto'))
   })
 })
 

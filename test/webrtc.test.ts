@@ -48,7 +48,7 @@ describe('tuneVideoSender', () => {
   it('aplica degradationPreference no topo dos parâmetros', async () => {
     const { sender, calls } = fakeSender()
     await tuneVideoSender(sender, 1, 1440)
-    expect(calls[0].degradationPreference).toBe('maintain-framerate')
+    expect(calls[0].degradationPreference).toBe('maintain-resolution')
     expect(calls[0].encodings[0].maxBitrate).toBe(12_000_000)
     expect(calls[0].encodings[0].maxFramerate).toBe(60)
     expect(calls[0].encodings[0].scaleResolutionDownBy).toBe(1)
@@ -90,6 +90,34 @@ describe('tuneVideoSender', () => {
       },
     } as unknown as RTCRtpSender
     await expect(tuneVideoSender(sender, 1, 1080)).resolves.toBeUndefined()
+  })
+})
+
+describe('tuneVideoSender com perfil de qualidade', () => {
+  // O perfil escolhido nas configurações chega aqui pelo quinto argumento. Sem ele o
+  // comportamento é o de sempre (Automático), que é o que os testes acima cobrem.
+  it('Nitidez segura 30 fps e reduz o teto de banda da tela', async () => {
+    const { sender, calls } = fakeSender()
+    await tuneVideoSender(sender, 1, 1080, 'screen', 'sharp')
+    expect(calls[0].encodings[0].maxFramerate).toBe(30)
+    expect(calls[0].encodings[0].maxBitrate).toBe(7_200_000)
+    expect(calls[0].degradationPreference).toBe('maintain-resolution')
+  })
+
+  // A diferença que a pessoa sente no jogo: sob aperto, quem cede é a resolução.
+  it('Fluidez deixa a resolução ceder antes do frame rate', async () => {
+    const { sender, calls } = fakeSender()
+    await tuneVideoSender(sender, 1, 1080, 'screen', 'smooth')
+    expect(calls[0].encodings[0].maxFramerate).toBe(60)
+    expect(calls[0].encodings[0].maxBitrate).toBe(12_000_000)
+    expect(calls[0].degradationPreference).toBe('maintain-framerate')
+  })
+
+  it('a câmera não muda com o perfil da tela', async () => {
+    const { sender, calls } = fakeSender()
+    await tuneVideoSender(sender, 1, 720, 'camera', 'sharp')
+    expect(calls[0].encodings[0].maxFramerate).toBe(30)
+    expect(calls[0].encodings[0].maxBitrate).toBe(1_200_000)
   })
 })
 

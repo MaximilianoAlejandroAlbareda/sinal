@@ -8,6 +8,7 @@ import {
   type ServerMessage,
 } from './signaling'
 import { playJoin, playLeave } from './sounds'
+import { qualityProfile, readSettings, type Quality } from './settings'
 import { debugLog, infoLog, incrementMetric, recordMetric, warnLog } from './diagnostics'
 import type { DeliveredRoles } from './stage'
 import {
@@ -164,6 +165,9 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
   // Publicação recusada pelo servidor (cadeado ou teto de vídeo). O Room usa isto
   // para desligar o microfone junto: nada no ar, ícone apagado.
   const [denied, setDenied] = useState<{ id: number; message: string } | null>(null)
+  // Perfil de qualidade lido uma vez, na entrada da sala: a configuração avisa que a
+  // troca vale para a próxima transmissão, e a que está no ar não pode cair no meio.
+  const [quality] = useState<Quality>(() => readSettings().quality)
 
   const sigRef = useRef<Signaling | null>(null)
   const selfIdRef = useRef<string | null>(null)
@@ -275,7 +279,7 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
   const tuneSender = useCallback(async (sender: RTCRtpSender, viewers: number, role: VideoRole) => {
     const track = role === 'camera' ? publishedRef.current.camera : publishedRef.current.screen
     const settings = track?.getSettings()
-    await tuneVideoSender(sender, viewers, Number(settings?.height ?? 0), role)
+    await tuneVideoSender(sender, viewers, Number(settings?.height ?? 0), role, quality)
   }, [])
 
   // Troca a track de um papel em todas as conexões de saída, sem renegociar.
@@ -728,8 +732,11 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
       localStreamRef.current = stream
       setLocalStream(stream)
       if (video) {
-        // "motion" = jogo/vídeo em movimento; o encoder prefere fluidez a detalhe fino.
-        video.contentHint = 'motion'
+        // A dica sai do perfil escolhido (ver qualityProfile): "detail" acompanha o
+        // maintain-resolution e "motion" acompanha o maintain-framerate. Dica e
+        // política precisam puxar para o mesmo lado, senão o encoder trata a tela
+        // como câmera e baixa a resolução que a política quer proteger.
+        video.contentHint = qualityProfile(quality).contentHint
         // A tela sozinha encerra; com a câmera no ar, só a tela sai.
         video.addEventListener('ended', () => endScreenRef.current())
       }
@@ -802,7 +809,9 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
       // aparecer — a track em si já vai pelo replaceTrack, sem renegociar.
       const hadScreen = Boolean(publishedRef.current.screen)
       if (video) {
-        video.contentHint = 'motion'
+        // A recaptura é tela como a publicação: mesma dica, senão a track trocada
+        // voltava para o caminho de câmera e perdia resolução de novo.
+        video.contentHint = qualityProfile(quality).contentHint
         video.addEventListener('ended', () => endScreenRef.current())
       }
 
