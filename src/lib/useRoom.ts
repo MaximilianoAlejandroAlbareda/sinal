@@ -8,6 +8,7 @@ import {
   type ServerMessage,
 } from './signaling'
 import { playJoin, playLeave } from './sounds'
+import { readSettings, type Quality } from './settings'
 import { debugLog, infoLog, incrementMetric, recordMetric, warnLog } from './diagnostics'
 import type { DeliveredRoles } from './stage'
 import {
@@ -164,6 +165,9 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
   // Publicação recusada pelo servidor (cadeado ou teto de vídeo). O Room usa isto
   // para desligar o microfone junto: nada no ar, ícone apagado.
   const [denied, setDenied] = useState<{ id: number; message: string } | null>(null)
+  // Perfil de qualidade lido uma vez, na entrada da sala: a configuração avisa que a
+  // troca vale para a próxima transmissão, e a que está no ar não pode cair no meio.
+  const [quality] = useState<Quality>(() => readSettings().quality)
 
   const sigRef = useRef<Signaling | null>(null)
   const selfIdRef = useRef<string | null>(null)
@@ -275,7 +279,7 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
   const tuneSender = useCallback(async (sender: RTCRtpSender, viewers: number, role: VideoRole) => {
     const track = role === 'camera' ? publishedRef.current.camera : publishedRef.current.screen
     const settings = track?.getSettings()
-    await tuneVideoSender(sender, viewers, Number(settings?.height ?? 0), role)
+    await tuneVideoSender(sender, viewers, Number(settings?.height ?? 0), role, quality)
   }, [])
 
   // Troca a track de um papel em todas as conexões de saída, sem renegociar.
@@ -730,8 +734,8 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
       if (video) {
         // "detail" acompanha o maintain-resolution da tela (ver tuneVideoSender):
         // a dica e a política puxam para o mesmo lado — detalhe primeiro, frame
-        // rate depois. Com "motion" o encoder voltava a tratar a tela como câmera
-        // e baixava a resolução justamente o que a política nova proíbe.
+        // rate depois. Com "motion" o encoder tratava a tela como câmera e baixava
+        // a resolução justamente o que a política protege.
         video.contentHint = 'detail'
         // A tela sozinha encerra; com a câmera no ar, só a tela sai.
         video.addEventListener('ended', () => endScreenRef.current())

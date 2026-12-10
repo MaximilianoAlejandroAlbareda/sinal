@@ -361,6 +361,10 @@ function autoStartEnabled() {
  * Bandeja do sistema: abrir a janela, ligar/desligar o início com o sistema e sair de
  * verdade. O ícone é o mesmo da janela e do instalador.
  */
+// Refeita pelo menu e pela tela de configurações: o checkbox da bandeja não pode
+// mostrar o estado antigo depois de o ajuste mudar por outro caminho.
+let refreshTrayMenu = () => {}
+
 function buildTray() {
   const icon = nativeImage.createFromPath(path.join(__dirname, '..', 'build', 'icon.ico'))
   tray = new Tray(icon)
@@ -388,6 +392,7 @@ function buildTray() {
     )
   }
 
+  refreshTrayMenu = refresh
   refresh()
   tray.on('click', () => showWindow())
   tray.on('double-click', () => showWindow())
@@ -603,6 +608,16 @@ app.whenReady().then(async () => {
   })
 
   ipcMain.handle('app:lan', () => ({ port: activePort, addresses: lanAddresses() }))
+
+  // Início com o sistema: a tela de configurações e o menu da bandeja gravam o mesmo
+  // ajuste do Windows. A resposta é o valor que vale de fato — uma política da máquina
+  // pode recusar o pedido, e aí a tela mostra o estado real em vez do desejado.
+  ipcMain.handle('app:autostart', () => autoStartEnabled())
+  ipcMain.handle('app:set-autostart', (_event, on) => {
+    app.setLoginItemSettings(loginItem(Boolean(on)))
+    refreshTrayMenu()
+    return autoStartEnabled()
+  })
 
   // Entrega uma única vez a sala do link que chegou antes do renderer montar.
   ipcMain.handle('app:take-room', () => {

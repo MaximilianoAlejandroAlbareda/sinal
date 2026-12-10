@@ -7,6 +7,8 @@ import { EMPTY_FRIENDS, Presence, type FriendsState, type PresenceState, type Ro
 import type { Account } from './lib/identity'
 import { localClientId } from './lib/signaling'
 import { playInvite } from './lib/sounds'
+import { readSettings } from './lib/settings'
+import Settings from './pages/Settings'
 
 // Reexportado porque já era importado daqui; a regra em si vive em lib/roomRoute.
 export { parseHash } from './lib/roomRoute'
@@ -37,6 +39,8 @@ function prototypeRoute(hash: string): Prototype {
  */
 function avisarConvite(invite: RoomInvite) {
   playInvite()
+  // O som já respeita a preferência; a notificação do sistema tem a dela.
+  if (!readSettings().notify) return
   try {
     const aviso = new Notification('Convite para a sala', {
       body: `${invite.fromName} chamou você para a sala ${invite.room}.`,
@@ -166,6 +170,12 @@ export default function App() {
           isOwner={route.host}
           friends={friends}
           onInvite={(id) => withPresence((client) => client.inviteFriend(id)).then((result) => result.message)}
+        />
+      ) : route.name === 'settings' ? (
+        <Settings
+          account={account}
+          onSignIn={window.sinal?.isDesktop ? signIn : undefined}
+          onSignOut={signOut}
         />
       ) : (
         <Home

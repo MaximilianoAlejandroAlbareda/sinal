@@ -6,7 +6,7 @@ import { useAudioCapture } from '../hooks/useAudioCapture'
 import type { AudioProcess, CaptureSource } from '../env'
 import {
   CAPTURE_AUDIO,
-  CAPTURE_VIDEO,
+  captureVideoFor,
   cameraConstraints,
   describeAudioTracks,
   describeVideoTrack,
@@ -25,6 +25,7 @@ import {
   type Volumes,
 } from '../lib/volumes'
 import { appInviteLink } from '../lib/invite'
+import { readSettings } from '../lib/settings'
 import { planStageTiles } from '../lib/stage'
 import StageTile from '../components/room/StageTile'
 import DebugPanel from '../components/room/DebugPanel'
@@ -265,7 +266,9 @@ function RoomView({
   const [picker, setPicker] = useState<CaptureSource[] | null>(null)
   // Menu do botão de transmissão: trocar de janela ou encerrar, sem parar o vídeo.
   const [shareMenu, setShareMenu] = useState(false)
-  const [includeAudio, setIncludeAudio] = useState(true)
+  // O padrão vem das configurações; o seletor da sala continua mandando depois disso.
+  const [prefs] = useState(readSettings)
+  const [includeAudio, setIncludeAudio] = useState(prefs.audioDefault !== 'none')
   const [frozen, setFrozen] = useState(false)
   const [shareError, setShareError] = useState('')
   // Qual transmissão ocupa o palco (null = grade). Não persiste: recarregar ou
@@ -297,7 +300,7 @@ function RoomView({
   const [gainMenu, setGainMenu] = useState<{ key: string; left: number; top: number } | null>(null)
   const [lan, setLan] = useState<{ host: string; port: number } | null>(null)
   const [audioApps, setAudioApps] = useState<AudioProcess[]>([])
-  const [audioChoice, setAudioChoice] = useState('auto')
+  const [audioChoice, setAudioChoice] = useState<string>(prefs.audioDefault)
   // Câmera: lista de dispositivos e a preferência salva (o deviceId sobrevive à
   // recarga; se a câmera sumir, o sistema escolhe a padrão).
   const [cameras, setCameras] = useState<MediaDeviceInfo[]>([])
@@ -341,7 +344,7 @@ function RoomView({
   const sentRef = useRef({ frames: -1, changedAt: 0, peers: 0 })
   const refitsRef = useRef<number[]>([])
 
-  const audio = useAudioCapture({ includeAudio, audioChoice, audioApps })
+  const audio = useAudioCapture({ includeAudio, audioChoice, audioApps, quality: prefs.quality })
   const audioWarning = audio.warning
 
   // Cada transmissor na sala vira um tile: o seu preview e o de cada pessoa no ar.
@@ -1004,7 +1007,7 @@ function RoomView({
         return
       }
       const captured = await navigator.mediaDevices.getDisplayMedia({
-        video: CAPTURE_VIDEO,
+        video: captureVideoFor(prefs.quality),
         audio: CAPTURE_AUDIO,
       })
       infoLog('capture', 'captura do navegador pronta', {
@@ -1104,7 +1107,7 @@ function RoomView({
   async function changeSourceOnWeb() {
     try {
       const captured = await navigator.mediaDevices.getDisplayMedia({
-        video: CAPTURE_VIDEO,
+        video: captureVideoFor(prefs.quality),
         audio: CAPTURE_AUDIO,
       })
       if (includeAudio && captured.getAudioTracks().length === 0) {
@@ -1153,7 +1156,7 @@ function RoomView({
         // O nome vai junto: o id de uma janela deixa de existir quando o app recria o
         // próprio HWND (alternar de janela), e sem ele a recaptura perdia a fonte.
         await window.sinal?.selectSource(sourceId, false, sourceNameRef.current)
-        const video = await navigator.mediaDevices.getDisplayMedia({ video: CAPTURE_VIDEO, audio: false })
+        const video = await navigator.mediaDevices.getDisplayMedia({ video: captureVideoFor(prefs.quality), audio: false })
         const videoTrack = video.getVideoTracks()[0]
         if (!videoTrack) return
         replaceCapture(new MediaStream([videoTrack, keepAudio]))

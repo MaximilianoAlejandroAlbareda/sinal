@@ -106,6 +106,25 @@ describe('tuneVideoSender', () => {
   })
 })
 
+describe('tuneVideoSender com perfil de qualidade', () => {
+  // O perfil escolhido nas configurações chega aqui pelo quinto argumento. Sem ele o
+  // comportamento é o de sempre (Automático), que é o que os testes acima cobrem.
+  it('Nitidez segura 30 fps e reduz o teto de banda da tela', async () => {
+    const { sender, calls } = fakeSender()
+    await tuneVideoSender(sender, 1, 1080, 'screen', 'sharp')
+    expect(calls[0].encodings[0].maxFramerate).toBe(30)
+    expect(calls[0].encodings[0].maxBitrate).toBe(7_200_000)
+    expect(calls[0].degradationPreference).toBe('maintain-resolution')
+  })
+
+  it('a câmera não muda com o perfil da tela', async () => {
+    const { sender, calls } = fakeSender()
+    await tuneVideoSender(sender, 1, 720, 'camera', 'sharp')
+    expect(calls[0].encodings[0].maxFramerate).toBe(30)
+    expect(calls[0].encodings[0].maxBitrate).toBe(1_200_000)
+  })
+})
+
 describe('cameraProfile', () => {
   // A câmera tem teto próprio: ela não acompanha o número de espectadores, senão
   // disputaria com a tela a banda que o PiP pequeno não precisa.
