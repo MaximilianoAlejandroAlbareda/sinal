@@ -728,8 +728,11 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
       localStreamRef.current = stream
       setLocalStream(stream)
       if (video) {
-        // "motion" = jogo/vídeo em movimento; o encoder prefere fluidez a detalhe fino.
-        video.contentHint = 'motion'
+        // "detail" acompanha o maintain-resolution da tela (ver tuneVideoSender):
+        // a dica e a política puxam para o mesmo lado — detalhe primeiro, frame
+        // rate depois. Com "motion" o encoder voltava a tratar a tela como câmera
+        // e baixava a resolução justamente o que a política nova proíbe.
+        video.contentHint = 'detail'
         // A tela sozinha encerra; com a câmera no ar, só a tela sai.
         video.addEventListener('ended', () => endScreenRef.current())
       }
@@ -802,7 +805,9 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
       // aparecer — a track em si já vai pelo replaceTrack, sem renegociar.
       const hadScreen = Boolean(publishedRef.current.screen)
       if (video) {
-        video.contentHint = 'motion'
+        // A recaptura é tela como a publicação: mesma dica, senão a track trocada
+        // voltava para o caminho de câmera e perdia resolução de novo.
+        video.contentHint = 'detail'
         video.addEventListener('ended', () => endScreenRef.current())
       }
 
