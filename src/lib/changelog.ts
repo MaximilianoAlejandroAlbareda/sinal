@@ -27,8 +27,31 @@ export const KIND_LABEL: Record<ChangeKind, string> = {
 // A mais recente primeiro: é o que a pessoa vê ao abrir.
 export const RELEASES: Release[] = [
   {
-    version: 'Não lançado',
-    date: '2026-12-09',
+    version: '0.9.0',
+    date: '2026-12-10',
+    groups: [
+      {
+        kind: 'novidade',
+        items: [
+          'A tela de configurações abre pelo botão "Configurações" no topo da tela inicial e junta num lugar só o nome, a conta, o microfone, a câmera, a qualidade da transmissão, o som e os avisos.',
+          'Ali dá para testar o microfone com um medidor de nível: o teste só mede o que o aparelho capta e não transmite nada.',
+          'A qualidade da próxima transmissão tem duas opções: Automático, com 1080p a 60 fps e a banda ajustada a quem assiste, ou Nitidez, com 30 fps e imagem mais firme para texto, planilha e código.',
+          'Ao compartilhar, o som pode vir do aplicativo da janela, de todo o sistema ou de nenhum lugar — a escolha fica salva para as próximas transmissões.',
+        ],
+      },
+      {
+        kind: 'melhoria',
+        items: [
+          'Os avisos ficam ligáveis um por um: som quando alguém entra ou sai da sala, som quando chega um convite e aviso do Windows para o convite. O início com o Windows também passou para essa tela.',
+          'O microfone, a câmera e o ganho escolhidos nas configurações viram o padrão com que a sala começa; o menu da sala continua podendo trocar no meio de uma transmissão.',
+          'Restaurar padrões volta só o que essa tela controla: nome, conta e sessão ficam como estão. A versão do app aparece no rodapé da tela.',
+        ],
+      },
+    ],
+  },
+  {
+    version: '0.8.0',
+    date: '2026-12-10',
     groups: [
       {
         kind: 'novidade',
