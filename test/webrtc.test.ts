@@ -48,10 +48,23 @@ describe('tuneVideoSender', () => {
   it('aplica degradationPreference no topo dos parâmetros', async () => {
     const { sender, calls } = fakeSender()
     await tuneVideoSender(sender, 1, 1440)
-    expect(calls[0].degradationPreference).toBe('maintain-framerate')
+    expect(calls[0].degradationPreference).toBe('maintain-resolution')
     expect(calls[0].encodings[0].maxBitrate).toBe(12_000_000)
     expect(calls[0].encodings[0].maxFramerate).toBe(60)
     expect(calls[0].encodings[0].scaleResolutionDownBy).toBe(1)
+  })
+
+  // Regressão da 0.8.0: a tela também ia com `maintain-framerate`, e o Chromium
+  // cortava a imagem para 960×540 na primeira queda de banda sem voltar depois —
+  // quadro estável e transmissão borrada até o fim. Quem cede frame rate é a câmera.
+  it('a tela protege a resolução e a câmera protege o frame rate', async () => {
+    const screen = fakeSender()
+    await tuneVideoSender(screen.sender, 1, 1080, 'screen')
+    expect(screen.calls[0].degradationPreference).toBe('maintain-resolution')
+
+    const camera = fakeSender()
+    await tuneVideoSender(camera.sender, 1, 720, 'camera')
+    expect(camera.calls[0].degradationPreference).toBe('maintain-framerate')
   })
 
   it('reduz a resolução de uma fonte 1440p para dois espectadores', async () => {
