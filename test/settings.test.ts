@@ -132,14 +132,12 @@ describe('resetSettings', () => {
 })
 
 describe('qualityProfile', () => {
-  it('Automático é o comportamento de sempre', () => {
-    expect(qualityProfile('auto')).toEqual({ fps: 60, bitrateScale: 1 })
+  it('Automático é 1080p60 com detalhe', () => {
+    expect(qualityProfile('auto')).toEqual({ fps: 60, contentHint: 'detail' })
   })
 
-  it('Nitidez gasta menos banda e pede menos quadros', () => {
-    const sharp = qualityProfile('sharp')
-    expect(sharp.fps).toBe(30)
-    expect(sharp.bitrateScale).toBeLessThan(1)
+  it('Nitidez prioriza texto sem cortar fps nem banda', () => {
+    expect(qualityProfile('sharp')).toEqual({ fps: 60, contentHint: 'text' })
   })
 
   it('valor desconhecido cai no Automático', () => {

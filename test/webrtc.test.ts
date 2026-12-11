@@ -1,18 +1,24 @@
 import { describe, expect, it } from 'bun:test'
 import { readMetrics } from '../src/lib/diagnostics'
 import {
+  answerVideoIsH264,
+  answerVideoIsH265,
   audioRoleForMid,
   cameraProfile,
   connKey,
   dirOf,
+  evenScaleFactor,
   peerOf,
   preferHardwareCodecs,
   preferHardwareEncoding,
   rtcConfig,
   sdpDirections,
+  setSenderFramerate,
+  setSenderScale,
   tuneVideoSender,
   videoRoleForMid,
   viewerProfile,
+  withH264StartBitrate,
   type VideoCodecCapability,
 } from '../src/lib/webrtc'
 
@@ -33,12 +39,12 @@ function fakeSender() {
 }
 
 describe('viewerProfile', () => {
-  it('reduz banda e resolução conforme entram espectadores', () => {
-    expect(viewerProfile(0)).toEqual({ maxBitrate: 12_000_000, maxHeight: 0 })
-    expect(viewerProfile(1)).toEqual({ maxBitrate: 12_000_000, maxHeight: 0 })
-    expect(viewerProfile(2)).toEqual({ maxBitrate: 6_000_000, maxHeight: 1080 })
-    expect(viewerProfile(3)).toEqual({ maxBitrate: 4_000_000, maxHeight: 900 })
-    expect(viewerProfile(4)).toEqual({ maxBitrate: 2_500_000, maxHeight: 720 })
+  // O corte fixo por espectador prendia quem tem upload de sobra em 720p/2,5 Mb/s.
+  // Quem regula agora é a estimativa de banda de cada conexão.
+  it('não reduz a qualidade pelo número de espectadores', () => {
+    for (const viewers of [0, 1, 2, 3, 4, 10]) {
+      expect(viewerProfile(viewers)).toEqual({ maxBitrate: 24_000_000, maxHeight: 0 })
+    }
   })
 })
 
@@ -49,7 +55,7 @@ describe('tuneVideoSender', () => {
     const { sender, calls } = fakeSender()
     await tuneVideoSender(sender, 1, 1440)
     expect(calls[0].degradationPreference).toBe('maintain-resolution')
-    expect(calls[0].encodings[0].maxBitrate).toBe(12_000_000)
+    expect(calls[0].encodings[0].maxBitrate).toBe(24_000_000)
     expect(calls[0].encodings[0].maxFramerate).toBe(60)
     expect(calls[0].encodings[0].scaleResolutionDownBy).toBe(1)
   })
@@ -67,11 +73,11 @@ describe('tuneVideoSender', () => {
     expect(camera.calls[0].degradationPreference).toBe('maintain-framerate')
   })
 
-  it('reduz a resolução de uma fonte 1440p para dois espectadores', async () => {
+  it('mantém a resolução com dois espectadores', async () => {
     const { sender, calls } = fakeSender()
     await tuneVideoSender(sender, 2, 1440)
-    expect(calls[0].encodings[0].maxBitrate).toBe(6_000_000)
-    expect(calls[0].encodings[0].scaleResolutionDownBy).toBeCloseTo(1.33, 2)
+    expect(calls[0].encodings[0].maxBitrate).toBe(24_000_000)
+    expect(calls[0].encodings[0].scaleResolutionDownBy).toBe(1)
   })
 
   it('nunca amplia a imagem (scale mínimo 1)', async () => {
@@ -91,8 +97,8 @@ describe('tuneVideoSender', () => {
       },
     } as unknown as RTCRtpSender
     await tuneVideoSender(sender, 1, 1080)
-    expect(applied).toBe(12_000_000)
-    expect(readMetrics()['rtc.maxBitrateKbps']?.value).toBe(12_000)
+    expect(applied).toBe(24_000_000)
+    expect(readMetrics()['rtc.maxBitrateKbps']?.value).toBe(24_000)
   })
 
   it('setParameters recusado não derruba a transmissão', async () => {
@@ -106,14 +112,45 @@ describe('tuneVideoSender', () => {
   })
 })
 
+describe('setSenderFramerate', () => {
+  it('muda só o frame rate, sem tocar no teto', async () => {
+    const { sender, calls } = fakeSender()
+    await setSenderFramerate(sender, 40)
+    expect(calls[0].encodings[0].maxFramerate).toBe(40)
+    expect(calls[0].encodings[0].maxBitrate).toBeUndefined()
+  })
+
+  it('não chama setParameters quando o valor já é o atual', async () => {
+    let calls = 0
+    const sender = {
+      getParameters: () => ({ encodings: [{ maxFramerate: 40 }] }) as unknown as RTCRtpSendParameters,
+      setParameters: async () => {
+        calls += 1
+      },
+    } as unknown as RTCRtpSender
+    await setSenderFramerate(sender, 40)
+    expect(calls).toBe(0)
+  })
+
+  it('recusa não derruba a transmissão', async () => {
+    const sender = {
+      getParameters: () => ({ encodings: [{}] }),
+      setParameters: async () => {
+        throw new Error('recusado')
+      },
+    } as unknown as RTCRtpSender
+    await expect(setSenderFramerate(sender, 40)).resolves.toBeUndefined()
+  })
+})
+
 describe('tuneVideoSender com perfil de qualidade', () => {
   // O perfil escolhido nas configurações chega aqui pelo quinto argumento. Sem ele o
   // comportamento é o de sempre (Automático), que é o que os testes acima cobrem.
-  it('Nitidez segura 30 fps e reduz o teto de banda da tela', async () => {
+  it('Nitidez mantém 60 fps e o teto cheio', async () => {
     const { sender, calls } = fakeSender()
     await tuneVideoSender(sender, 1, 1080, 'screen', 'sharp')
-    expect(calls[0].encodings[0].maxFramerate).toBe(30)
-    expect(calls[0].encodings[0].maxBitrate).toBe(7_200_000)
+    expect(calls[0].encodings[0].maxFramerate).toBe(60)
+    expect(calls[0].encodings[0].maxBitrate).toBe(24_000_000)
     expect(calls[0].degradationPreference).toBe('maintain-resolution')
   })
 
@@ -204,18 +241,119 @@ describe('audioRoleForMid', () => {
   })
 })
 
+describe('answerVideoIsH264', () => {
+  it('reconhece H.264 na resposta e ignora H.265', () => {
+    const h264 =
+      'v=0\r\nm=video 9 UDP/TLS/RTP/SAVPF 102\r\n' +
+      'a=rtpmap:102 H264/90000\r\na=fmtp:102 packetization-mode=1;profile-level-id=42001f'
+    const h265 =
+      'v=0\r\nm=video 9 UDP/TLS/RTP/SAVPF 49\r\n' +
+      'a=rtpmap:49 H265/90000\r\na=fmtp:49 level-id=123;profile-id=1'
+    const h265WithH264Fallback =
+      'v=0\r\nm=video 9 UDP/TLS/RTP/SAVPF 49 102 103\r\n' +
+      'a=rtpmap:49 H265/90000\r\na=rtpmap:102 H264/90000\r\na=fmtp:49 level-id=123;profile-id=1'
+    expect(answerVideoIsH264(h264)).toBe(true)
+    expect(answerVideoIsH264(h265)).toBe(false)
+    expect(answerVideoIsH264(h265WithH264Fallback)).toBe(false)
+    expect(answerVideoIsH264('v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111')).toBe(false)
+    expect(answerVideoIsH265(h265)).toBe(true)
+    expect(answerVideoIsH265(h265WithH264Fallback)).toBe(true)
+    expect(answerVideoIsH265(h264)).toBe(false)
+  })
+})
+
+describe('setSenderScale', () => {
+  it('muda só a escala, sem tocar em teto nem frame rate', async () => {
+    const { sender, calls } = fakeSender()
+    await setSenderScale(sender, 2)
+    expect(calls[0].encodings[0].scaleResolutionDownBy).toBe(2)
+    expect(calls[0].encodings[0].maxBitrate).toBeUndefined()
+    expect(calls[0].encodings[0].maxFramerate).toBeUndefined()
+  })
+
+  it('não chama setParameters quando a escala já é a atual', async () => {
+    const calls: SendParams[] = []
+    const sender = {
+      getParameters: () => ({ encodings: [{ scaleResolutionDownBy: 2 }] }) as unknown as RTCRtpSendParameters,
+      setParameters: async (params: RTCRtpSendParameters) => {
+        calls.push(params as unknown as SendParams)
+      },
+    } as unknown as RTCRtpSender
+    await setSenderScale(sender, 2)
+    expect(calls.length).toBe(0)
+  })
+})
+
+describe('evenScaleFactor', () => {
+  it('mantém 2 quando a metade já dá dimensões pares', () => {
+    expect(evenScaleFactor(1920, 1080)).toBe(2)
+    expect(evenScaleFactor(1280, 720)).toBe(2)
+    expect(evenScaleFactor(960, 540)).toBe(2)
+  })
+
+  it('evita a metade ímpar que derruba o encoder de hardware', () => {
+    // 1366/2 = 683 (ímpar) fazia o Chrome cair para OpenH264; 684×384 fica em
+    // MediaFoundation. Medido neste PC.
+    expect(evenScaleFactor(1366, 768)).toBe(1.998)
+  })
+
+  it('sem dimensões usa o fator pedido', () => {
+    expect(evenScaleFactor(0, 0)).toBe(2)
+  })
+})
+
+describe('setSenderScale', () => {
+  it('corrige o fator para a metade ficar par', async () => {
+    const calls: SendParams[] = []
+    const sender = {
+      track: { getSettings: () => ({ width: 1366, height: 768 }) },
+      getParameters: () => ({ encodings: [{}] }) as unknown as RTCRtpSendParameters,
+      setParameters: async (params: RTCRtpSendParameters) => {
+        calls.push(params as unknown as SendParams)
+      },
+    } as unknown as RTCRtpSender
+    await setSenderScale(sender, 2)
+    expect(calls[0].encodings[0].scaleResolutionDownBy).toBe(1.998)
+  })
+})
+
+describe('withH264StartBitrate', () => {
+  it('adiciona o hint ao H.264 e ao H.265, sem tocar no resto', () => {
+    const sdp =
+      'a=fmtp:102 level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=42001f\r\n' +
+      'a=fmtp:49 level-id=123;profile-id=1;tier-flag=0;tx-mode=SRST'
+    const out = withH264StartBitrate(sdp)
+    // Nível 4.2: o 3.1 não comporta 720p60 e o encoder cede fps/FPS 35.
+    expect(out).toContain('profile-level-id=42002a;x-google-start-bitrate=10000')
+    expect(out).toContain('x-google-max-bitrate=24000')
+    expect(out).toContain('x-google-min-bitrate=1500')
+    expect(out).toContain('tx-mode=SRST;x-google-start-bitrate=10000')
+    expect(out.match(/x-google-start-bitrate/g)?.length).toBe(2)
+  })
+
+  it('não duplica o hint', () => {
+    const out = withH264StartBitrate(
+      'a=fmtp:102 packetization-mode=1;profile-level-id=42001f;x-google-start-bitrate=8000',
+    )
+    expect(out.match(/x-google-start-bitrate/g)?.length).toBe(1)
+  })
+})
+
 describe('preferHardwareEncoding', () => {
   const codecs = [
     { mimeType: 'video/VP8' },
     { mimeType: 'video/rtx' },
     { mimeType: 'video/H264' },
+    { mimeType: 'video/H265' },
     { mimeType: 'video/VP9' },
   ] as VideoCodecCapability[]
 
-  // Regressão da 0.6.5: sem preferência o Chromium escolhia VP8/libvpx, que só roda em
-  // software, e o encoder não dava conta de 1080p60 com o jogo na mesma máquina.
-  it('põe H.264 na frente e mantém os outros na ordem original', () => {
+  // H.265 primeiro quando os dois lados falam HEVC; H.264 logo atrás como fallback.
+  // No teste real de tela pesada, o HEVC de hardware manteve 61 fps/~10 Mb/s, e o
+  // H.264 de hardware no mesmo cenário ficou em 26 fps/QP 35.
+  it('põe H.265 e H.264 na frente e mantém os outros na ordem original', () => {
     expect(preferHardwareCodecs(codecs).map((codec) => codec.mimeType)).toEqual([
+      'video/H265',
       'video/H264',
       'video/VP8',
       'video/rtx',
@@ -223,9 +361,17 @@ describe('preferHardwareEncoding', () => {
     ])
   })
 
-  it('sem H.264 devolve a lista como veio', () => {
-    const without = [codecs[0], codecs[3]]
+  it('sem H.264/H.265 devolve a lista como veio', () => {
+    const without = [codecs[0], codecs[4]]
     expect(preferHardwareCodecs(without)).toBe(without)
+  })
+
+  it('sem H.264 mas com H.265 ainda põe H.265 na frente', () => {
+    const onlyHevc = [codecs[0], codecs[3]]
+    expect(preferHardwareCodecs(onlyHevc).map((codec) => codec.mimeType)).toEqual([
+      'video/H265',
+      'video/VP8',
+    ])
   })
 
   it('aplica a ordem na transceiver antes da oferta', () => {
@@ -238,8 +384,8 @@ describe('preferHardwareEncoding', () => {
         setCodecPreferences: (list: VideoCodecCapability[]) => applied.push(list),
       } as unknown as RTCRtpTransceiver
       const order = preferHardwareEncoding(transceiver)
-      expect(order[0]).toBe('video/H264')
-      expect(applied[0][0].mimeType).toBe('video/H264')
+      expect(order[0]).toBe('video/H265')
+      expect(applied[0][0].mimeType).toBe('video/H265')
     } finally {
       globals.RTCRtpSender = original
     }
