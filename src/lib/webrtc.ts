@@ -21,15 +21,39 @@ import { qualityProfile, type Quality } from './settings'
 // quando a estimativa caía e exigia estimativa acima do teto para devolvê-lo; o
 // resultado era uma catraca: cada rede apertada prendia a qualidade pelo resto da
 // sessão. Agora a única adaptação de qualidade é a resolução (ver adaptive.ts).
-// Teto de 50 Mb/s: 24 Mb/s dava ~0,23 bit por pixel em 1080p a 50 fps, e era o teto
-// que travava a imagem em movimento — na medição o estimador do navegador chegou a
-// 32 Mb/s com o alvo parado em 24 e QP 36. O teto não é alvo: quem manda na taxa é o
-// controle de congestionamento, então um teto alto não sobrecarrega rede fraca; só
-// deixa a conexão boa usar o que tem.
-export const SCREEN_MAX_KBPS = 50_000
+// O teto da tela não é uma escolha de qualidade: sai da banda que o navegador mede
+// para aquela conexão (ver `screenCapKbps`). Um número fixo aqui era o gargalo — com
+// 24 Mb/s o alvo parava em 24 000 enquanto o estimador marcava 32 500.
+//
+// `SCREEN_BOOTSTRAP_KBPS` é só o valor da oferta, antes de existir estatística. Não é
+// política: na primeira amostra o teto passa a seguir a medição.
+export const SCREEN_BOOTSTRAP_KBPS = 50_000
+
+/** Folga sobre a banda medida: o encoder pode usar a estimativa inteira e um pouco
+ * mais sem que o teto do app vire o gargalo. */
+export const SCREEN_CAP_HEADROOM = 1.25
+/** Piso do teto: abaixo disto um quadro 1080p não tem com o que ser montado. */
+export const SCREEN_MIN_CAP_KBPS = 600
+
+/**
+ * Teto do sender derivado da medição, nunca de uma constante de qualidade.
+ *
+ * Usa a maior das duas provas disponíveis: a estimativa de banda da conexão (com
+ * folga) e o dobro do alvo do encoder. O dobro do alvo existe para a estimativa poder
+ * subir quando a rede abre — um teto colado na estimativa a impede de crescer, que era
+ * a catraca do controlador antigo. O alvo em si continua vindo do controle de
+ * congestionamento; o teto só não pode ser menor que ele.
+ */
+export function screenCapKbps(availableKbps: number | null, targetKbps: number | null): number {
+  const available = availableKbps !== null && availableKbps > 0 ? availableKbps : 0
+  const target = targetKbps !== null && targetKbps > 0 ? targetKbps : 0
+  const base = Math.max(available * SCREEN_CAP_HEADROOM, target * 2)
+  if (base <= 0) return SCREEN_BOOTSTRAP_KBPS
+  return Math.max(SCREEN_MIN_CAP_KBPS, Math.round(base))
+}
 
 export function viewerProfile(_viewers: number): { maxBitrate: number; maxHeight: number } {
-  return { maxBitrate: SCREEN_MAX_KBPS * 1000, maxHeight: 0 }
+  return { maxBitrate: SCREEN_BOOTSTRAP_KBPS * 1000, maxHeight: 0 }
 }
 
 /** Papel de uma track de vídeo publicada: a tela (principal) ou a câmera (PiP). */
@@ -138,6 +162,11 @@ export function tuneAudioSender(sender: RTCRtpSender) {
  * imagem para 960×540 (metade de 1080p) e não subia mais: a transmissão ficava com
  * 55 fps estáveis e borrada para sempre, mesmo depois de o estimador voltar a 8 Mb/s.
  * Cada papel prioriza o que o conteúdo pede — detalhe na tela, movimento na câmera.
+ *
+ * `capKbps` é o teto medido da conexão (ver `screenCapKbps`). Vai no mesmo
+ * `setParameters` do perfil de propósito: uma oferta nova criava o sender com o valor
+ * de partida e o teto medido só voltava no ciclo seguinte do controlador, até 500 ms
+ * depois — tempo em que a conexão apertada já podia tentar 50 Mb/s.
  */
 /**
  * Teto que o navegador aceitou de fato, lido de volta depois do setParameters.
@@ -162,6 +191,7 @@ export async function tuneVideoSender(
   sourceHeight: number,
   role: VideoRole = 'screen',
   quality: Quality = 'auto',
+  capKbps: number | null = null,
 ) {
   // A câmera não acompanha o número de espectadores: 720p30 a 1,2 Mb/s basta para um
   // PiP e assim ela não consome a banda que a tela precisa.
@@ -172,7 +202,10 @@ export async function tuneVideoSender(
     : viewerProfile(viewers)
   // O perfil de qualidade escolhe o frame rate e a dica de conteúdo, não um corte
   // fixo de banda: o teto é o mesmo e a estimativa de banda decide o quanto usar.
-  const maxBitrate = profile.maxBitrate
+  const maxBitrate =
+    !camera && capKbps !== null && capKbps > 0
+      ? Math.max(SCREEN_MIN_CAP_KBPS, Math.round(capKbps)) * 1000
+      : profile.maxBitrate
   const height = Number(sourceHeight) || 0
   const scale = profile.maxHeight && height > profile.maxHeight ? height / profile.maxHeight : 1
   try {
@@ -202,6 +235,29 @@ export async function tuneVideoSender(
     })
   } catch (error) {
     debugLog('rtc', 'setParameters recusado pelo navegador', describeError(error))
+  }
+}
+
+/**
+ * Ajusta só o teto de banda da tela, sem tocar em frame rate nem em resolução.
+ *
+ * O controlador chama isto com o valor de `screenCapKbps`. Separado de
+ * `tuneVideoSender` de propósito: aquele também grava o frame rate do perfil e
+ * desfaria o teto de fps que o controlador cedeu por CPU.
+ */
+export async function setSenderCap(sender: RTCRtpSender, maxBitrateKbps: number) {
+  try {
+    const params = sender.getParameters()
+    params.encodings = params.encodings?.length ? params.encodings : [{}]
+    const valor = Math.max(SCREEN_MIN_CAP_KBPS, Math.round(maxBitrateKbps)) * 1000
+    if (params.encodings[0].maxBitrate === valor) return
+    params.encodings[0].maxBitrate = valor
+    await sender.setParameters(params)
+    const applied = appliedMaxBitrate(sender, valor)
+    recordMetric('rtc.maxBitrateKbps', Math.round(applied / 1000))
+    debugLog('rtc', 'teto pela banda medida', { kbps: Math.round(valor / 1000) })
+  } catch (error) {
+    debugLog('rtc', 'setParameters de teto recusado', describeError(error))
   }
 }
 

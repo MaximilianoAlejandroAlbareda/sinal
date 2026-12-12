@@ -15,6 +15,10 @@ import {
   rtcConfig,
   SCREEN_RECOVERY_TRIES,
   sdpDirections,
+  screenCapKbps,
+  SCREEN_BOOTSTRAP_KBPS,
+  SCREEN_MIN_CAP_KBPS,
+  setSenderCap,
   setSenderFramerate,
   setSenderScale,
   tuneVideoSender,
@@ -111,6 +115,85 @@ describe('tuneVideoSender', () => {
       },
     } as unknown as RTCRtpSender
     await expect(tuneVideoSender(sender, 1, 1080)).resolves.toBeUndefined()
+  })
+
+  // Regressão: toda oferta recriava o sender com o valor de partida (50 Mb/s) e o teto
+  // medido só voltava no ciclo seguinte do controlador. Numa conexão de 4 Mb/s isso era
+  // até 500 ms tentando 50 Mb/s a cada oferta.
+  it('usa o teto medido quando recebe um, no mesmo setParameters do perfil', async () => {
+    const { sender, calls } = fakeSender()
+    await tuneVideoSender(sender, 1, 1080, 'screen', 'auto', 7_000)
+    expect(calls.length).toBe(1)
+    expect(calls[0].encodings[0].maxBitrate).toBe(7_000_000)
+    expect(calls[0].encodings[0].maxFramerate).toBe(60)
+  })
+
+  it('a câmera mantém o teto dela mesmo com teto medido', async () => {
+    const { sender, calls } = fakeSender()
+    await tuneVideoSender(sender, 1, 720, 'camera', 'auto', 7_000)
+    expect(calls[0].encodings[0].maxBitrate).toBe(1_200_000)
+  })
+})
+
+describe('screenCapKbps', () => {
+  // O teto é política de banda, não de qualidade: sai da medição da conexão.
+  it('segue a banda medida com folga', () => {
+    // 40 Mb/s de estimativa com alvo de 30: vale 1,25× a estimativa (50) ou 2× o alvo
+    // (60), o que for maior.
+    expect(screenCapKbps(40_000, 30_000)).toBe(60_000)
+    expect(screenCapKbps(200_000, 150_000)).toBe(300_000)
+    expect(screenCapKbps(4_000, 3_500)).toBe(7_000)
+    expect(screenCapKbps(30_000, 5_000)).toBe(37_500)
+  })
+
+  it('deixa o alvo crescer quando a estimativa ainda está baixa', () => {
+    // Estimativa de 4 Mb/s com alvo de 3,5: o teto vale 7 Mb/s (2× o alvo), senão a
+    // estimativa não teria como subir quando a rede abrisse.
+    expect(screenCapKbps(4_000, 3_500)).toBeGreaterThan(3_500 * 2 - 1)
+  })
+
+  it('sem medição usa o valor de partida da oferta', () => {
+    expect(screenCapKbps(null, null)).toBe(SCREEN_BOOTSTRAP_KBPS)
+    expect(screenCapKbps(0, 0)).toBe(SCREEN_BOOTSTRAP_KBPS)
+  })
+
+  it('não desce abaixo do piso do encoder', () => {
+    expect(screenCapKbps(100, 50)).toBe(SCREEN_MIN_CAP_KBPS)
+  })
+})
+
+describe('setSenderCap', () => {
+  it('aplica só o teto, sem tocar em frame rate nem resolução', async () => {
+    const { sender, calls } = fakeSender()
+    await setSenderCap(sender, 7_000)
+    expect(calls[0].encodings[0].maxBitrate).toBe(7_000_000)
+    expect(calls[0].encodings[0].maxFramerate).toBeUndefined()
+    expect(calls[0].encodings[0].scaleResolutionDownBy).toBeUndefined()
+  })
+
+  it('não chama o navegador quando o teto já é o pedido', async () => {
+    const calls: SendParams[] = []
+    const params: SendParams = { encodings: [{}] }
+    const sender = {
+      getParameters: () => params as unknown as RTCRtpSendParameters,
+      setParameters: async (novo: RTCRtpSendParameters) => {
+        calls.push(novo as unknown as SendParams)
+        params.encodings[0].maxBitrate = novo.encodings[0].maxBitrate
+      },
+    } as unknown as RTCRtpSender
+    await setSenderCap(sender, 7_000)
+    await setSenderCap(sender, 7_000)
+    expect(calls.length).toBe(1)
+  })
+
+  it('tolera o navegador recusar', async () => {
+    const sender = {
+      getParameters: () => ({ encodings: [{}] }),
+      setParameters: async () => {
+        throw new Error('recusado')
+      },
+    } as unknown as RTCRtpSender
+    await expect(setSenderCap(sender, 5_000)).resolves.toBeUndefined()
   })
 })
 

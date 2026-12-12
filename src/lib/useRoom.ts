@@ -22,6 +22,8 @@ import {
   setSenderFramerate,
   planSenderRecovery,
   SCREEN_RECOVERY_TRIES,
+  screenCapKbps,
+  setSenderCap,
   setSenderScale,
   tuneAudioSender,
   tuneVideoSender,
@@ -194,6 +196,9 @@ type SignalPayload = {
   feedback?: ReceiverFeedback
 }
 
+/** Mudança mínima do teto para valer um `setParameters` novo (20%). */
+const CAP_REAPPLY_RATIO = 0.2
+
 export function useRoom(room: string, name: string, isOwner: boolean) {
   const [state, setState] = useState<RoomState>('connecting')
   const [error, setError] = useState<string | null>(null)
@@ -283,6 +288,10 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
   const adaptivePrevRef = useRef<
     Map<string, { bytes: number; at: number; frames: number; qpSum: number }>
   >(new Map())
+  // Último teto medido por conexão de saída. Vive fora do sender porque ele precisa
+  // sobreviver a uma oferta: a conexão nova nasce com o perfil de partida (50 Mb/s) e
+  // a mediação só vale para a dupla, não para o PC que acabou de ser criado.
+  const screenCapRef = useRef<Map<string, number>>(new Map())
   // A oferta vive num ref porque o monitor roda num efeito estável e precisa
   // refazer a conexão sem reiniciar o intervalo a cada render.
   const offerToRef = useRef<(peerId: string) => Promise<void>>(async () => {})
@@ -367,11 +376,21 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
 
   // Ajusta o que sai para um espectador: teto de banda e resolução conforme o
   // tamanho da sala, sem renegociar (setParameters vale na hora).
-  const tuneSender = useCallback(async (sender: RTCRtpSender, viewers: number, role: VideoRole) => {
-    const track = role === 'camera' ? publishedRef.current.camera : publishedRef.current.screen
-    const settings = track?.getSettings()
-    await tuneVideoSender(sender, viewers, Number(settings?.height ?? 0), role, quality)
-  }, [])
+  const tuneSender = useCallback(
+    async (sender: RTCRtpSender, viewers: number, role: VideoRole, capKbps?: number | null) => {
+      const track = role === 'camera' ? publishedRef.current.camera : publishedRef.current.screen
+      const settings = track?.getSettings()
+      await tuneVideoSender(
+        sender,
+        viewers,
+        Number(settings?.height ?? 0),
+        role,
+        quality,
+        capKbps ?? null,
+      )
+    },
+    [],
+  )
 
   // Troca a track de um papel em todas as conexões de saída, sem renegociar.
   const applyTrack = useCallback(
@@ -397,7 +416,9 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
       if (!senders) continue
       if (senders.screen.track) {
         const screen = senders.screen
-        void tuneSender(screen, viewers, 'screen').then(() => {
+        // O perfil reaplica o teto de partida; o medido vai junto para a troca de
+        // gente na sala não abrir a mesma janela de 50 Mb/s da oferta.
+        void tuneSender(screen, viewers, 'screen', screenCapRef.current.get(key)).then(() => {
           // O perfil reaplica o teto de banda, mas não pode desfazer a regulação:
           // entrar ou sair gente da sala devolvia 60 fps e 1080p no sender enquanto
           // o controlador continuava achando que estava tudo reduzido.
@@ -488,7 +509,9 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
 
       const viewers = Math.max(1, outCount())
       if (screenTx.sender.track) {
-        await tuneSender(screenTx.sender, viewers, 'screen')
+        // O teto medido vai no mesmo setParameters do perfil: sem isto a oferta devolvia
+        // 50 Mb/s ao sender por até 500 ms, quando a conexão podia ser de 4 Mb/s.
+        await tuneSender(screenTx.sender, viewers, 'screen', screenCapRef.current.get(key))
         // Conexão nova nasce com o perfil; a regulação vigente é reaplicada no mesmo
         // passo. Sem isto, um refazer de conexão devolvia 1080p60 ao sender enquanto o
         // controlador continuava em metade de resolução (e nunca reaplicava).
@@ -1191,6 +1214,9 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
             setPeers([...peersRef.current.values()])
             closePc(connKey('in', message.id))
             closePc(connKey('out', message.id))
+            // O id do peer não volta (é o id da conexão nova do servidor), então o teto
+            // guardado para ele não serve mais.
+            screenCapRef.current.delete(connKey('out', message.id))
             clearRemote(message.id)
             retune()
             break
@@ -1662,6 +1688,15 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
           receiverFreezeMs: feedback?.freezeMs ?? null,
           receiverAgeMs,
         }
+
+        // Teto do sender pela banda medida desta conexão: quem tem 200 Mb/s de upload
+        // recebe 250 Mb/s de teto; quem tem 4 Mb/s recebe o dobro do alvo. Não existe
+        // teto de qualidade fixo no código — sem estimativa ainda, o teto é o da oferta.
+        // Só reaplica com mudança de 20% para não chamar setParameters a cada 500 ms.
+        const measuredCap = screenCapKbps(current.availableKbps, current.targetKbps)
+        screenCapRef.current.set(key, measuredCap)
+        const capDrift = current.capKbps > 0 ? Math.abs(measuredCap - current.capKbps) / current.capKbps : 0
+        if (capDrift > CAP_REAPPLY_RATIO) await setSenderCap(sender, measuredCap)
 
         const state = adaptiveRef.current.get(key) ?? initialAdaptiveState()
         const plan = planAdaptive(current, state, current.at)
