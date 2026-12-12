@@ -319,6 +319,9 @@ export default function Home({
                     if (event.key === 'Enter') joinRoom()
                   }}
                   placeholder="Código ou link da sala"
+                  aria-label="Código ou link da sala"
+                  aria-invalid={error ? true : undefined}
+                  aria-describedby={error ? 'home-error' : undefined}
                   className="code-input"
                 />
                 <button className="button" onClick={joinRoom}>
@@ -326,10 +329,18 @@ export default function Home({
                 </button>
               </div>
 
-              {error && <p className="field-error">{error}</p>}
+              {error && (
+                <p className="field-error" id="home-error" role="alert">
+                  {error}
+                </p>
+              )}
             </div>
 
-            {authError && <p className="field-error">{authError}</p>}
+            {authError && (
+              <p className="field-error" role="alert">
+                {authError}
+              </p>
+            )}
 
             {!account && (
               <p className="home-hint">
