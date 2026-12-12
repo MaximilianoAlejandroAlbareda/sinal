@@ -83,6 +83,14 @@ async function sendInvite(ws, msg, me, { store, presence, rooms }) {
     return
   }
 
+  // Quem já está na sala não precisa de convite: o pedido só criaria um cartão
+  // repetido na mão de quem já está lá. A sala vem do canal da conta, a mesma
+  // fonte que confirma de onde o convite sai.
+  if (presence.currentRoom(target.id)?.code === inside.room) {
+    result(ws, msg, false, `${target.name} já está nesta sala.`)
+    return
+  }
+
   const now = Date.now()
   const sent = await store.countRoomInvites(me.id, now - INVITE_WINDOW_MS)
   if (sent >= ROOM_INVITES_PER_HOUR) {

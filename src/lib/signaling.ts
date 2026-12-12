@@ -59,19 +59,27 @@ function freshClientId() {
 }
 
 /**
- * Identificador do participante (não da conexão), guardado no sessionStorage para
- * seguir a mesma pessoa entre reconexões e trocas de nome. É de cada aba: duas abas
- * do mesmo navegador são duas pessoas no servidor, e uma não tira a outra ao entrar
- * (o servidor trata a volta de um mesmo client como reconexão). Sem storage (modo
- * privado restrito) ele vale só para esta conexão — o volume continua certo, mas
- * por sessão.
+ * Identificador do participante (não da conexão), que segue a mesma pessoa entre
+ * reconexões, trocas de nome e aberturas do app.
+ *
+ * No desktop ele vive no localStorage: o app é uma janela só (instância única) e a
+ * identidade precisa sobreviver a fechar o app. Com o sessionStorage, um PC que
+ * desliga e volta a abrir entrava com um id novo; o servidor não reconhecia a volta
+ * como reconexão e a sala ficava com a pessoa duas vezes até a conexão antiga
+ * expirar. No navegador cada aba continua sendo uma pessoa diferente: ali o
+ * sessionStorage impede que uma aba tire a outra ao entrar.
+ *
+ * Sem storage (modo privado restrito) ele vale só para esta conexão — o volume
+ * continua certo, mas por sessão.
  */
 export function localClientId(): string {
+  const desktop = typeof window !== 'undefined' && Boolean(window.sinal?.isDesktop)
   try {
-    const saved = sessionStorage.getItem(CLIENT_KEY)
+    const storage = desktop ? localStorage : sessionStorage
+    const saved = storage.getItem(CLIENT_KEY)
     if (saved) return saved
     const made = freshClientId()
-    sessionStorage.setItem(CLIENT_KEY, made)
+    storage.setItem(CLIENT_KEY, made)
     return made
   } catch {
     return freshClientId()

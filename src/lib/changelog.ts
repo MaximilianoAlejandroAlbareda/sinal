@@ -41,6 +41,12 @@ export const RELEASES: Release[] = [
         kind: 'correcao',
         items: [
           'Quando alguém entra na sala e a transmissão é refeita, a tela não tenta mais subir a banda por meio segundo antes de voltar ao que a conexão aguenta. Numa internet limitada isso aparecia como um travamento curto logo depois de alguém entrar.',
+          'A bolinha no canto de cada transmissão saiu: ela ficava vermelha para quem transmite e verde para quem assiste, sem dizer nada de útil sobre o áudio.',
+          'Quem volta para a sala depois de desligar o PC ou fechar o app não aparece mais duas vezes: a sala reconhece a conexão nova como a mesma pessoa e tira a antiga.',
+          'Com a pessoa duplicada fora, a câmera de quem chegava por último deixou de ser recusada por "sala cheia" e de sumir logo depois de ligar.',
+          'O ponto ao lado do nome na faixa "Na sala" só fica verde quando chega voz de verdade; com o microfone desligado ele fica cinza.',
+          'O menu "Convidar amigo" fecha ao clicar em qualquer outro lugar ou com Esc, sem precisar clicar no botão de novo.',
+          'Não dá mais para convidar quem já está na sala: o app avisa que a pessoa já está lá.',
         ],
       },
     ],

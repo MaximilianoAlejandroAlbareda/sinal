@@ -264,13 +264,6 @@ export default function StageTile({
         </button>
       )}
 
-      {/* Parado, o tile mostra só o ponto de áudio e a plaquinha. */}
-      <span
-        className={`tile-dot${hasAudio || voice ? '' : ' is-muted'}`}
-        title={hasAudio || voice ? 'Áudio ligado' : 'Sem áudio'}
-        aria-hidden="true"
-      />
-
       <div className="tile-plate">
         <b aria-hidden="true">{initials(name)}</b>
         <span className="tile-plate-name">{name}</span>

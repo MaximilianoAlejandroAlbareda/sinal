@@ -239,6 +239,34 @@ describe('servidor de sinalização', () => {
     for (const client of [a, b, c]) client.close()
   })
 
+  it('a volta com o mesmo client tira a conexão antiga da sala', async () => {
+    const a = connect()
+    const b = connect()
+    const again = connect()
+    await Promise.all([a.opened, b.opened, again.opened])
+
+    a.send({ type: 'join', room: 'TST7', name: 'Ana', create: true, clientId: 'ca', replace: true })
+    const joinedA = await a.next()
+    b.send({ type: 'join', room: 'TST7', name: 'Beto', clientId: 'cb', replace: true })
+    await b.next()
+    await a.next()
+
+    // O PC desligou e o app voltou: mesmo client, conexão nova.
+    again.send({ type: 'join', room: 'TST7', name: 'Ana', clientId: 'ca', replace: true })
+    // A conexão nova vê a saída da antiga antes do próprio retrato da sala.
+    expect(await again.next()).toMatchObject({ type: 'peer-left', id: joinedA.self.id })
+    const joinedAgain = await again.next()
+    expect(joinedAgain.type).toBe('joined')
+    expect(joinedAgain.peers.map((peer: any) => peer.client)).toEqual(['cb'])
+
+    // Quem ficou na sala vê a troca, não uma pessoa a mais.
+    expect(await b.next()).toMatchObject({ type: 'peer-left', id: joinedA.self.id })
+    expect(await b.next()).toMatchObject({ type: 'peer-joined', peer: { id: joinedAgain.self.id, client: 'ca' } })
+
+    again.close()
+    b.close()
+  })
+
   it('só o criador tranca a sala', async () => {
     const owner = connect()
     const guest = connect()
