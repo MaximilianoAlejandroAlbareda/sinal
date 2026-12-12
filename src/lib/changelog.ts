@@ -27,6 +27,25 @@ export const KIND_LABEL: Record<ChangeKind, string> = {
 // A mais recente primeiro: é o que a pessoa vê ao abrir.
 export const RELEASES: Release[] = [
   {
+    version: 'Não lançado',
+    date: '2026-12-12',
+    groups: [
+      {
+        kind: 'melhoria',
+        items: [
+          'A transmissão de tela passou a usar a banda que a conexão tem de verdade, medida durante a transmissão: em rede boa a imagem fica mais nítida e em rede apertada ela cede resolução para não travar. Antes havia um teto fixo, então a tela às vezes ficava abaixo do que a sua internet aguentava.',
+          'A imagem volta sozinha para a resolução cheia quando a rede melhora, sem precisar parar e compartilhar de novo. A codificação continua na placa de vídeo.',
+        ],
+      },
+      {
+        kind: 'correcao',
+        items: [
+          'Quando alguém entra na sala e a transmissão é refeita, a tela não tenta mais subir a banda por meio segundo antes de voltar ao que a conexão aguenta. Numa internet limitada isso aparecia como um travamento curto logo depois de alguém entrar.',
+        ],
+      },
+    ],
+  },
+  {
     version: '0.9.0',
     date: '2026-12-10',
     groups: [
