@@ -497,17 +497,15 @@ input:focus {
   margin-left: auto;
   display: flex;
   align-items: center;
-  gap: 14px;
-}
-
-.home-top-actions .changelog-button {
-  align-self: center;
+  gap: var(--space-1);
 }
 
 .account-chip {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-2);
+  padding-left: var(--space-3);
+  border-left: 1px solid var(--line);
   -webkit-app-region: no-drag;
 }
 
@@ -538,7 +536,13 @@ input:focus {
   margin: auto;
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: var(--space-5);
+}
+
+/* Sem conta não existe a barra de 340 px à direita. A coluna fica um pouco mais
+   larga para a tela não parecer puxada para um lado só. */
+.home-solo .home-copy {
+  width: min(680px, 100%);
 }
 
 .home-hint {
@@ -2083,23 +2087,26 @@ input:focus {
 
 /* ---------- novidades ---------- */
 
-/* Fica no fluxo da tela inicial, abaixo das características: sem fundo, para não
-   competir com o cartão de criar/entrar na sala. */
-.changelog-button {
-  align-self: flex-start;
+/* "Configurações" e "Novidades": os dois são links de topo, não ação de sala. O
+   mesmo botão compacto para os dois; sem fundo até o ponteiro passar. */
+.top-link {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 0;
+  gap: var(--space-2);
+  height: 28px;
+  padding: 0 var(--space-3);
   border: 0;
+  border-radius: var(--radius-inner);
   background: none;
   color: var(--muted);
+  font: inherit;
   font-size: var(--text-13);
   cursor: pointer;
   -webkit-app-region: no-drag;
 }
 
-.changelog-button:hover {
+.top-link:hover {
+  background: rgba(255, 255, 255, 0.05);
   color: var(--text);
 }
 
