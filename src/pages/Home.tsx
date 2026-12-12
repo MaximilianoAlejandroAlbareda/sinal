@@ -262,19 +262,21 @@ export default function Home({
               Configurações
             </button>
             <Changelog />
-            {account ? (
-              <div className="account-chip">
-                <span className="account-name">{account.name}</span>
-                <button type="button" className="button ghost small" onClick={signOut} disabled={busy}>
-                  Sair
-                </button>
+            {(account || onSignIn) && (
+              <div className="home-me">
+                {account ? (
+                  <div className="account-chip">
+                    <span className="account-name">{account.name}</span>
+                    <button type="button" className="button ghost small" onClick={signOut} disabled={busy}>
+                      Sair
+                    </button>
+                  </div>
+                ) : (
+                  <button type="button" className="button ghost small" onClick={signIn} disabled={busy}>
+                    {busy ? 'Abrindo o navegador…' : 'Entrar com Google'}
+                  </button>
+                )}
               </div>
-            ) : (
-              onSignIn && (
-                <button type="button" className="button ghost small home-signin" onClick={signIn} disabled={busy}>
-                  {busy ? 'Abrindo o navegador…' : 'Entrar com Google'}
-                </button>
-              )
             )}
           </div>
         </header>
