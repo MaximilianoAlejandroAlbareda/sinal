@@ -25,6 +25,14 @@ sessão neste repositório.
   local (fetch/pull) para o worktree sair atualizado. Nunca crie a branch de uma `main`
   local desatualizada.
 
+## Planos
+
+- Todo plano criado e aprovado para ser desenvolvido é salvo em `docs/planos/`, num
+  arquivo `AAAA-MM-DD-<tema>.md`, antes de o trabalho começar. O chat pode ser
+  compactado, e o plano não pode se perder com isso.
+- O arquivo guarda o diagnóstico, o plano aprovado e a ordem dos itens. No fim de cada
+  sessão, atualize a situação com o que ficou pronto e o que ainda falta.
+
 ## Verificação
 
 - Antes de commitar: `bun run typecheck` (deve sair 0) e `bun test` (todos passando).
