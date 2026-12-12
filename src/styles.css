@@ -982,6 +982,23 @@ input:focus {
   line-height: 1.6;
 }
 
+/* Ações da sala vazia: o convite é a única coisa a fazer antes de alguém transmitir. */
+.waiting-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+/* O botão grande é de largura inteira dentro do cartão; aqui ele divide a linha com
+   "Convidar amigo" e não pode esticar o palco. */
+.waiting-actions .button.large {
+  width: auto;
+  min-width: 260px;
+}
+
 .waiting-pulse {
   width: 64px;
   height: 64px;
@@ -1495,7 +1512,48 @@ input:focus {
   color: var(--accent-soft);
 }
 
-/* Transmitir mora no dock: o pulso de luz marca o começo da captura. */
+/* Transmitir é a ação principal da sala e ganha rótulo: só o ícone de tela não dizia o
+   que o botão faz. Os outros controles do dock continuam redondos, com ícone e title. */
+.dock-share {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 42px;
+  padding: 0 16px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--primary-text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, transform 0.12s ease;
+}
+
+.dock-share:hover {
+  background: #d8ceff;
+}
+
+.dock-share:active {
+  transform: scale(0.97);
+}
+
+/* No ar: o botão vira o estado de transmissão e o pulso marca o começo da captura. */
+.dock-share.is-live {
+  background: rgba(196, 181, 253, 0.16);
+  border-color: rgba(196, 181, 253, 0.5);
+  color: var(--accent-soft);
+  animation: share-flash 0.55s ease-out;
+}
+
+.dock-share.is-live:hover {
+  background: rgba(196, 181, 253, 0.26);
+  color: #fff;
+}
+
+/* A rota de desenvolvimento (#/proto) ainda desenha o transmitir só com ícone. */
 .dock-icon.share {
   background: rgba(196, 181, 253, 0.16);
   border-color: rgba(196, 181, 253, 0.5);
@@ -2397,11 +2455,13 @@ input:focus {
 @media (prefers-reduced-motion: reduce) {
   .stage-grid > .video-frame,
   .dock-icon.share,
+  .dock-share.is-live,
   .waiting-pulse {
     animation: none;
   }
 
   .dock-icon:active,
+  .dock-share:active,
   .dock-more:active {
     transform: none;
   }

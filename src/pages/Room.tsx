@@ -308,6 +308,9 @@ function RoomView({
   const [immersive, setImmersive] = useState(false)
   const [maximized, setMaximized] = useState(false)
   const [toast, setToast] = useState<{ title: string; link?: string } | null>(null)
+  // O retorno da cópia fica na própria pill, ao lado de onde a pessoa clicou; o toast
+  // do topo continuava longe demais para confirmar a ação.
+  const [copied, setCopied] = useState(false)
   // Volume por transmissão: vive aqui para sobreviver ao remount do tile.
   const [volumes, setVolumes] = useState<Volumes>(readVolumes)
   // Ganho do microfone de cada pessoa: separado do volume da transmissão, porque a
@@ -338,6 +341,7 @@ function RoomView({
   const [devicesMenu, setDevicesMenu] = useState(false)
   const [debugOpen, setDebugOpen] = useState(() => new URLSearchParams(location.search).has('debug'))
   const toastTimer = useRef(0)
+  const copiedTimer = useRef(0)
   const shareMenuRef = useRef<HTMLDivElement>(null)
   const devicesMenuRef = useRef<HTMLDivElement>(null)
   // Medição da folga dos controles do tile sobre o dock (ver o efeito do --lift).
@@ -751,12 +755,14 @@ function RoomView({
     toastTimer.current = window.setTimeout(() => setToast(null), ms)
   }
 
-  // O convite é o link https, o único que circula: quem não tem o app cai na sala web,
+  // O convíte é o link https, o único que circula: quem não tem o app cai na sala web,
   // e quem tem é levado ao app pela própria página.
   async function copyInvite(link: string) {
     try {
       await navigator.clipboard.writeText(link)
-      showToast('Link da sala copiado!')
+      setCopied(true)
+      window.clearTimeout(copiedTimer.current)
+      copiedTimer.current = window.setTimeout(() => setCopied(false), 2000)
     } catch {
       showToast('Copie o link abaixo:', link, 8000)
     }
@@ -1239,6 +1245,7 @@ function RoomView({
   useEffect(
     () => () => {
       window.clearTimeout(toastTimer.current)
+      window.clearTimeout(copiedTimer.current)
     },
     [],
   )
@@ -1312,29 +1319,42 @@ function RoomView({
               className="room-pill"
               onClick={() => void copyInvite(viewerLink)}
               title="Copiar o link da sala"
-              aria-label={`Copiar o link da sala ${code}`}
+              aria-label={copied ? `Link da sala copiado: ${code}` : `Copiar o link da sala ${code}`}
             >
-              <span className="room-pill-code">{code}</span>
+              <span className="room-pill-code">{copied ? 'Copiado' : code}</span>
               <span className="room-pill-copy" aria-hidden="true">
-                <svg viewBox="0 0 24 24" width="13" height="13">
-                  <rect
-                    x="9"
-                    y="9"
-                    width="11"
-                    height="11"
-                    rx="2.2"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.8"
-                  />
-                  <path
-                    d="M15 6.5V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h.5"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.8"
-                    strokeLinecap="round"
-                  />
-                </svg>
+                {copied ? (
+                  <svg viewBox="0 0 24 24" width="13" height="13">
+                    <path
+                      d="M5 12.5l4.5 4.5L19 7.5"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                ) : (
+                  <svg viewBox="0 0 24 24" width="13" height="13">
+                    <rect
+                      x="9"
+                      y="9"
+                      width="11"
+                      height="11"
+                      rx="2.2"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.8"
+                    />
+                    <path
+                      d="M15 6.5V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h.5"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.8"
+                      strokeLinecap="round"
+                    />
+                  </svg>
+                )}
               </span>
             </button>
           </div>
@@ -1484,9 +1504,20 @@ function RoomView({
                 {liveCount > 0
                   ? 'A imagem de quem está transmitindo está a caminho.'
                   : youAreOwner
-                    ? 'Toque no código da sala para copiar o link e mandar para os amigos. Quando alguém transmitir, a tela aparece aqui.'
+                    ? 'Mande o link para os amigos. Quando alguém transmitir, a tela aparece aqui.'
                     : 'Quando alguém começar a transmitir, a tela aparece aqui. Você também pode começar quando ninguém estiver no ar.'}
               </p>
+              {/* A sala vazia é o momento em que a pessoa precisa de uma ação, não de uma
+                  frase. O convite pelo link fica grande e o de amigo aparece quando há
+                  conta; sem nada no palco, um vazio preto não mostra o que fazer. */}
+              {liveCount === 0 && youAreOwner && (
+                <div className="waiting-actions">
+                  <button type="button" className="button primary large" onClick={() => void copyInvite(viewerLink)}>
+                    {copied ? 'Link copiado' : 'Copiar link para convidar'}
+                  </button>
+                  {friends && onInvite && <InviteFriendsMenu friends={friends} onInvite={onInvite} />}
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -1691,13 +1722,14 @@ function RoomView({
           <div className="dock-menu-wrap" ref={shareMenuRef}>
             <button
               type="button"
-              className={`dock-icon${localStream ? ' share' : ''}`}
+              className={`dock-share${localStream ? ' is-live' : ''}`}
               onClick={() => (localStream ? stopSharing() : void startSharing())}
               title={localStream ? 'Parar de transmitir a tela' : 'Transmitir minha tela'}
               aria-label={localStream ? 'Parar de transmitir a tela' : 'Transmitir minha tela'}
               aria-pressed={Boolean(localStream)}
             >
               <ScreenIcon />
+              <span>{localStream ? 'Parar' : 'Transmitir'}</span>
             </button>
             {localStream && (
               <button
