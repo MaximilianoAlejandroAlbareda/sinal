@@ -95,4 +95,4 @@ descoberta.
 | 2. Sala vazia, transmitir, cópia | Feito; integrado no PR #25, a partir do PR #21 |
 | 3. Configurações | Feito; integrado no PR #25, a partir do PR #23 |
 | 4. Tokens e fonte | Feito; integrado no PR #25, a partir do PR #24 |
-| 5. Home sem conta | PR aberto (`feat/home-sem-conta`) |
+| 5. Home sem conta | PR aberto (`feat/home-sem-conta`); correção da barra de amigos abaixo de 1024 px e do texto de exemplo do campo do amigo, ainda sem commit |

@@ -562,6 +562,31 @@ input:focus {
   line-height: 1.5;
 }
 
+/* Amigos numa barra de altura inteira, colada na borda direita: a lista cresce sem
+   empurrar o cartão da sala e a janela maximizada não fica com vazio do lado. O
+   mesmo painel serve à sala na fase 3. */
+.friends {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  width: 340px;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 52px 18px 20px;
+  background: var(--surface);
+  border-left: 1px solid var(--line);
+  overflow: auto;
+}
+
+/* O campo mostra o código em maiúsculas espaçadas, e o texto de exemplo com esse
+   mesmo espaçamento não cabe nos 340 px da barra: o exemplo fica mais junto para
+   aparecer inteiro, sem mudar o espaçamento do código digitado. */
+.friends .code-input::placeholder {
+  letter-spacing: 0.08em;
+}
+
 @media (max-width: 1024px) {
   /* Janela estreita: a barra desce para baixo do conteúdo, em tela cheia de largura. */
   .home {
@@ -586,24 +611,6 @@ input:focus {
     border-top: 1px solid var(--line);
     padding: 18px;
   }
-}
-
-/* Amigos numa barra de altura inteira, colada na borda direita: a lista cresce sem
-   empurrar o cartão da sala e a janela maximizada não fica com vazio do lado. O
-   mesmo painel serve à sala na fase 3. */
-.friends {
-  position: relative;
-  z-index: 1;
-  flex: none;
-  width: 340px;
-  height: 100%;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 52px 18px 20px;
-  background: var(--surface);
-  border-left: 1px solid var(--line);
-  overflow: auto;
 }
 
 /* Janela baixa, com a barra ao lado: a home fica mais alta que a área livre e a
