@@ -1,3 +1,13 @@
+/* A Inter vai no pacote: sem ela o app caía na Segoe UI e a métrica mudava de máquina
+   para máquina. Licença SIL OFL em src/assets/fonts/OFL.txt. */
+@font-face {
+  font-family: 'Inter';
+  src: url('./assets/fonts/inter-latin-wght-normal.woff2') format('woff2');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
 :root {
   /* Paleta tirada do mockup: preto puro, superfícies quase pretas, lavanda no botão
      primário e violeta como acento. Nada de gradiente roxo/ciano na interface. */
@@ -15,9 +25,30 @@
   --accent-soft: #c4b5fd;
   --green: #4ade80;
   --danger: #f87171;
-  --radius-sm: 12px;
-  --radius: 16px;
-  --radius-lg: 28px;
+  /* Tipografia, espaço e raio em escalas fechadas. Antes cada bloco escolhia o próprio
+     tamanho (10, 10.5, 11.5, 12.5, 13.5) e a tela ficava com degraus que ninguém
+     percebia de propósito. */
+  --text-11: 11px;
+  --text-12: 12px;
+  --text-13: 13px;
+  --text-14: 14px;
+  --text-16: 16px;
+  --text-20: 20px;
+  --text-32: 32px;
+  --text-44: 44px;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+
+  /* Quatro raios: item dentro de menu, controle, cartão e pill. */
+  --radius-inner: 8px;
+  --radius-sm: 10px;
+  --radius: 14px;
+  --radius-pill: 999px;
 
   /* Medidas do palco e do dock. A altura do dock é o cartão de 58px + os 8px de
      folga em cima e embaixo + as duas bordas de 1px. Os controles do vídeo se
@@ -42,7 +73,8 @@ body {
   background: var(--bg);
   color: var(--text);
   font-family: 'Inter', -apple-system, 'Segoe UI', Roboto, system-ui, sans-serif;
-  font-size: 14px;
+  font-size: var(--text-14);
+  line-height: 1.5;
   -webkit-font-smoothing: antialiased;
   overflow: hidden;
 }
@@ -78,7 +110,7 @@ select {
 .logo-text {
   font-weight: 700;
   letter-spacing: 0.24em;
-  font-size: 13px;
+  font-size: var(--text-13);
   color: var(--text);
 }
 
@@ -86,10 +118,10 @@ select {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  height: 38px;
-  padding: 0 16px;
-  border-radius: 10px;
+  gap: var(--space-2);
+  height: 36px;
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-sm);
   border: 1px solid var(--line-strong);
   background: var(--surface-2);
   color: var(--text);
@@ -136,16 +168,16 @@ select {
 }
 
 .button.large {
-  height: 46px;
-  font-size: 15px;
+  height: 44px;
+  font-size: var(--text-16);
   width: 100%;
 }
 
 .button.small {
-  height: 32px;
-  padding: 0 12px;
-  font-size: 12.5px;
-  border-radius: 9px;
+  height: 28px;
+  padding: 0 var(--space-3);
+  font-size: var(--text-13);
+  border-radius: var(--radius-sm);
 }
 
 .button svg {
@@ -172,7 +204,7 @@ select {
   flex-direction: column;
   gap: 2px;
   padding: 6px;
-  border-radius: 12px;
+  border-radius: var(--radius-sm);
   border: 1px solid var(--line-strong);
   background: rgba(16, 18, 19, 0.97);
   box-shadow: 0 18px 44px rgba(0, 0, 0, 0.55);
@@ -187,10 +219,10 @@ select {
   width: 100%;
   padding: 9px 10px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--radius-inner);
   background: none;
   color: var(--text);
-  font-size: 12.5px;
+  font-size: var(--text-13);
   font-weight: 600;
   text-align: left;
   white-space: nowrap;
@@ -228,7 +260,7 @@ input {
   width: 100%;
   height: 44px;
   padding: 0 14px;
-  border-radius: 11px;
+  border-radius: var(--radius-sm);
   border: 1px solid var(--line);
   background: var(--surface);
   outline: none;
@@ -250,7 +282,7 @@ input:focus {
 
 .field-error {
   color: var(--danger);
-  font-size: 12.5px;
+  font-size: var(--text-13);
   margin: 0;
 }
 
@@ -258,11 +290,11 @@ input:focus {
   background: var(--surface-2);
   border: 1px solid var(--line);
   border-radius: var(--radius);
-  padding: 24px;
+  padding: var(--space-6);
   box-shadow: 0 28px 70px rgba(0, 0, 0, 0.6);
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: var(--space-4);
 }
 
 .card.narrow {
@@ -277,7 +309,7 @@ input:focus {
 
 .card h2 {
   margin: 0;
-  font-size: 19px;
+  font-size: var(--text-20);
 }
 
 /* ---------- home ---------- */
@@ -339,7 +371,7 @@ input:focus {
 
 .home-title {
   margin: 14px 0 0;
-  font-size: clamp(32px, 3.6vw, 52px);
+  font-size: clamp(var(--text-32), 3.6vw, var(--text-44));
   line-height: 1.08;
   letter-spacing: -0.03em;
   font-weight: 700;
@@ -357,7 +389,7 @@ input:focus {
   max-width: 46ch;
   color: var(--muted);
   line-height: 1.6;
-  font-size: 13.5px;
+  font-size: var(--text-13);
 }
 
 .field {
@@ -367,7 +399,7 @@ input:focus {
 }
 
 .field > span {
-  font-size: 12px;
+  font-size: var(--text-12);
   font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -378,7 +410,7 @@ input:focus {
   position: relative;
   display: grid;
   place-items: center;
-  font-size: 11px;
+  font-size: var(--text-11);
   text-transform: uppercase;
   letter-spacing: 0.14em;
   color: #5b5b63;
@@ -418,7 +450,7 @@ input:focus {
   padding: 0;
   list-style: none;
   color: var(--muted);
-  font-size: 12.5px;
+  font-size: var(--text-13);
 }
 
 .features li::before {
@@ -470,7 +502,7 @@ input:focus {
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--text);
-  font-size: 13px;
+  font-size: var(--text-13);
   font-weight: 600;
 }
 
@@ -498,7 +530,7 @@ input:focus {
   margin: 0;
   max-width: 46ch;
   color: var(--muted);
-  font-size: 12.5px;
+  font-size: var(--text-13);
   line-height: 1.5;
 }
 
@@ -565,7 +597,7 @@ input:focus {
 
   .home-title {
     margin-top: 6px;
-    font-size: clamp(28px, 3vw, 38px);
+    font-size: var(--text-32);
   }
 
   .card {
@@ -594,7 +626,7 @@ input:focus {
   overflow: hidden;
   text-overflow: ellipsis;
   color: var(--text);
-  font-size: 15px;
+  font-size: var(--text-16);
   font-weight: 700;
   letter-spacing: 0.18em;
 }
@@ -608,7 +640,7 @@ input:focus {
 .friends-title {
   flex: 1;
   min-width: 0;
-  font-size: 12px;
+  font-size: var(--text-12);
   font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -628,7 +660,7 @@ input:focus {
   gap: 6px;
   padding: 16px 2px;
   color: var(--muted);
-  font-size: 12.5px;
+  font-size: var(--text-13);
   line-height: 1.5;
 }
 
@@ -655,7 +687,7 @@ input:focus {
   flex-wrap: wrap;
   align-items: center;
   gap: 6px 8px;
-  font-size: 12.5px;
+  font-size: var(--text-13);
   min-width: 0;
 }
 
@@ -681,7 +713,7 @@ input:focus {
   min-width: 0;
   margin: 0;
   color: var(--muted);
-  font-size: 12.5px;
+  font-size: var(--text-13);
   line-height: 1.5;
 }
 
@@ -743,7 +775,7 @@ input:focus {
   border-bottom: 1px solid var(--line);
   background: var(--surface);
   color: var(--muted);
-  font-size: 12.5px;
+  font-size: var(--text-13);
   text-align: center;
 }
 
@@ -774,9 +806,9 @@ input:focus {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  height: 30px;
-  padding: 0 12px;
-  border-radius: 999px;
+  height: 28px;
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-pill);
   border: 1px solid var(--line);
   background: var(--surface-2);
   color: var(--text);
@@ -800,7 +832,7 @@ input:focus {
 }
 
 .room-pill-code {
-  font-size: 12.5px;
+  font-size: var(--text-13);
   font-weight: 700;
   letter-spacing: 0.14em;
   color: var(--accent-soft);
@@ -829,10 +861,10 @@ input:focus {
   display: grid;
   place-items: center;
   width: 34px;
-  height: 30px;
+  height: 28px;
   padding: 0;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--radius-inner);
   background: transparent;
   color: #b6b6bd;
   cursor: pointer;
@@ -956,7 +988,7 @@ input:focus {
 
 .waiting h2 {
   margin: 0;
-  font-size: 18px;
+  font-size: var(--text-20);
   font-weight: 600;
 }
 
@@ -1020,7 +1052,7 @@ input:focus {
   background: rgba(12, 12, 14, 0.92);
   backdrop-filter: blur(10px);
   color: #fca5a5;
-  font-size: 12.5px;
+  font-size: var(--text-13);
   line-height: 1.45;
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
 }
@@ -1071,7 +1103,7 @@ input:focus {
   height: auto;
   aspect-ratio: 16 / 9;
   object-fit: cover;
-  border-radius: 10px;
+  border-radius: var(--radius-sm);
   border: 1px solid rgba(255, 255, 255, 0.16);
   background: #000;
   box-shadow: 0 10px 26px rgba(0, 0, 0, 0.55);
@@ -1103,11 +1135,11 @@ input:focus {
   max-width: calc(100% - 20px);
   height: 26px;
   padding: 0 10px 0 4px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   border: 1px solid rgba(255, 255, 255, 0.1);
   background: rgba(6, 6, 8, 0.66);
   backdrop-filter: blur(12px);
-  font-size: 11.5px;
+  font-size: var(--text-12);
   font-weight: 600;
   color: var(--text);
 }
@@ -1121,7 +1153,7 @@ input:focus {
   border-radius: 50%;
   background: #2a2136;
   color: var(--accent-soft);
-  font-size: 9.5px;
+  font-size: var(--text-11);
   font-weight: 700;
 }
 
@@ -1168,7 +1200,7 @@ input:focus {
   width: 30px;
   height: 26px;
   padding: 0;
-  border-radius: 8px;
+  border-radius: var(--radius-inner);
   border: 1px solid var(--line);
   background: rgba(10, 12, 14, 0.78);
   color: #d3d3da;
@@ -1229,11 +1261,11 @@ input:focus {
   align-items: center;
   height: 28px;
   padding: 0 10px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   border: 1px solid var(--line);
   background: rgba(10, 12, 14, 0.78);
   color: var(--muted);
-  font-size: 10.5px;
+  font-size: var(--text-11);
   font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -1247,7 +1279,7 @@ input:focus {
   gap: 10px;
   height: 28px;
   padding: 0 12px 0 4px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   border: 1px solid var(--line);
   background: rgba(10, 12, 14, 0.78);
   backdrop-filter: blur(8px);
@@ -1288,7 +1320,7 @@ input:focus {
 
 .volume-slider::-webkit-slider-runnable-track {
   height: 3px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: linear-gradient(
     to right,
     var(--accent-soft) 0%,
@@ -1311,13 +1343,13 @@ input:focus {
 
 .volume-slider::-moz-range-track {
   height: 3px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: rgba(255, 255, 255, 0.22);
 }
 
 .volume-slider::-moz-range-progress {
   height: 3px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--accent-soft);
 }
 
@@ -1347,12 +1379,12 @@ input:focus {
   border-bottom: 1px solid var(--line);
   background: rgba(10, 12, 14, 0.6);
   flex: none;
-  font-size: 12px;
+  font-size: var(--text-12);
   color: #c9c9d1;
 }
 
 .room-people-label {
-  font-size: 10px;
+  font-size: var(--text-11);
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--muted);
@@ -1404,7 +1436,7 @@ input:focus {
   gap: 6px;
   max-width: calc(100% - 36px);
   padding: 8px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   border: 1px solid var(--line);
   background: rgba(10, 12, 14, 0.94);
   box-shadow: 0 22px 55px rgba(0, 0, 0, 0.6);
@@ -1430,8 +1462,8 @@ input:focus {
 .dock-icon {
   display: grid;
   place-items: center;
-  width: 42px;
-  height: 42px;
+  width: 44px;
+  height: 44px;
   padding: 0;
   border: 1px solid rgba(255, 255, 255, 0.07);
   border-radius: 50%;
@@ -1495,10 +1527,10 @@ input:focus {
   display: grid;
   place-items: center;
   width: 30px;
-  height: 42px;
+  height: 44px;
   padding: 0;
   border: 1px solid rgba(255, 255, 255, 0.07);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: rgba(255, 255, 255, 0.03);
   color: #8c8c96;
   cursor: pointer;
@@ -1533,7 +1565,7 @@ input:focus {
   flex-direction: column;
   gap: 2px;
   padding: 6px;
-  border-radius: 12px;
+  border-radius: var(--radius-sm);
   border: 1px solid var(--line-strong);
   background: rgba(16, 18, 19, 0.97);
   box-shadow: 0 -18px 44px rgba(0, 0, 0, 0.55);
@@ -1558,7 +1590,7 @@ input:focus {
 
 .dock-menu-heading {
   padding: 4px 10px 2px;
-  font-size: 10px;
+  font-size: var(--text-11);
   font-weight: 700;
   letter-spacing: 0.14em;
   text-transform: uppercase;
@@ -1573,7 +1605,7 @@ input:focus {
 
 .dock-menu-empty {
   padding: 6px 10px 8px;
-  font-size: 12px;
+  font-size: var(--text-12);
   color: var(--muted);
 }
 
@@ -1585,10 +1617,10 @@ input:focus {
   min-width: 0;
   padding: 8px 10px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--radius-inner);
   background: none;
   color: var(--text);
-  font-size: 12.5px;
+  font-size: var(--text-13);
   font-weight: 600;
   text-align: left;
   cursor: pointer;
@@ -1635,7 +1667,7 @@ input:focus {
   gap: 8px;
   width: 190px;
   padding: 7px 11px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   border: 1px solid var(--line-strong);
   background: rgba(16, 18, 19, 0.97);
   box-shadow: 0 18px 44px rgba(0, 0, 0, 0.55);
@@ -1672,13 +1704,13 @@ input:focus {
 
 .dock-gain-value {
   flex: none;
-  font-size: 10px;
+  font-size: var(--text-11);
   font-variant-numeric: tabular-nums;
   color: var(--muted);
 }
 
 .dock-gain-empty {
-  font-size: 11px;
+  font-size: var(--text-11);
   color: var(--muted);
 }
 
@@ -1700,7 +1732,7 @@ input:focus {
   width: 46px;
   height: 26px;
   padding: 0;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   border: 1px solid var(--line);
   background: rgba(16, 18, 19, 0.9);
   color: #c7c7ce;
@@ -1728,11 +1760,11 @@ input:focus {
   flex-direction: column;
   gap: 6px;
   padding: 10px 16px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   border: 1px solid var(--line-strong);
   background: rgba(16, 18, 19, 0.95);
   color: var(--text);
-  font-size: 12.5px;
+  font-size: var(--text-13);
   font-weight: 600;
   box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5);
   backdrop-filter: blur(14px);
@@ -1741,7 +1773,7 @@ input:focus {
 
 .toast code {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 11.5px;
+  font-size: var(--text-12);
   font-weight: 500;
   color: var(--accent-soft);
   overflow-wrap: anywhere;
@@ -1770,7 +1802,7 @@ input:focus {
 
 .settings-title {
   margin: 0;
-  font-size: clamp(24px, 2.6vw, 34px);
+      font-size: clamp(var(--text-20), 2.6vw, var(--text-32));
   letter-spacing: -0.03em;
 }
 
@@ -1781,7 +1813,7 @@ input:focus {
 
 .settings-section > h2 {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--text-12);
   font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -1802,7 +1834,7 @@ input:focus {
 .settings-note {
   margin: 0;
   color: var(--muted);
-  font-size: 12.5px;
+  font-size: var(--text-13);
   line-height: 1.55;
 }
 
@@ -1820,7 +1852,7 @@ input:focus {
   flex: 1;
   min-width: 110px;
   height: 8px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   border: 1px solid var(--line);
   background: var(--surface);
   overflow: hidden;
@@ -1831,7 +1863,7 @@ input:focus {
   top: 0;
   bottom: 0;
   left: 0;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: linear-gradient(90deg, var(--accent), var(--accent-soft));
   transition: width 0.1s linear;
 }
@@ -1841,7 +1873,7 @@ input:focus {
   align-items: center;
   gap: 10px;
   color: var(--muted);
-  font-size: 13px;
+  font-size: var(--text-13);
 }
 
 .settings .audio-pick > span:first-child {
@@ -1882,7 +1914,7 @@ input:focus {
   border: 0;
   background: none;
   color: var(--muted);
-  font-size: 12.5px;
+  font-size: var(--text-13);
   cursor: pointer;
   -webkit-app-region: no-drag;
 }
@@ -1923,14 +1955,14 @@ input:focus {
 
 .changelog-head h2 {
   margin: 0;
-  font-size: 15px;
+  font-size: var(--text-16);
   letter-spacing: -0.01em;
 }
 
 .changelog-head p {
   margin: 3px 0 0;
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--text-12);
 }
 
 /* A lista rola dentro do painel: o histórico cresce, o modal não. */
@@ -1954,7 +1986,7 @@ input:focus {
 }
 
 .release-version {
-  font-size: 11px;
+  font-size: var(--text-11);
   font-weight: 700;
   letter-spacing: 0.14em;
   text-transform: uppercase;
@@ -1963,7 +1995,7 @@ input:focus {
 
 .release-date {
   color: #5b5b63;
-  font-size: 11.5px;
+  font-size: var(--text-12);
 }
 
 .release-group {
@@ -1971,7 +2003,7 @@ input:focus {
 }
 
 .release-kind {
-  font-size: 10.5px;
+  font-size: var(--text-11);
   font-weight: 700;
   letter-spacing: 0.16em;
   text-transform: uppercase;
@@ -1989,7 +2021,7 @@ input:focus {
 .release ul {
   margin: 6px 0 0;
   padding-left: 16px;
-  font-size: 13px;
+  font-size: var(--text-13);
   line-height: 1.6;
 }
 
@@ -2017,7 +2049,7 @@ input:focus {
   border: 1px solid rgba(196, 181, 253, 0.28);
   background: rgba(13, 13, 13, 0.97);
   color: var(--text);
-  font-size: 13px;
+  font-size: var(--text-13);
   line-height: 1.45;
   box-shadow: 0 18px 44px rgba(0, 0, 0, 0.55);
   backdrop-filter: blur(14px);
@@ -2032,13 +2064,13 @@ input:focus {
 .update-banner-text {
   margin: 0;
   color: var(--muted);
-  font-size: 12.5px;
+  font-size: var(--text-13);
 }
 
 .update-banner-error {
   margin: 0;
   color: var(--danger);
-  font-size: 12.5px;
+  font-size: var(--text-13);
 }
 
 @keyframes update-banner-in {
@@ -2095,16 +2127,16 @@ input:focus {
   width: 100%;
   aspect-ratio: 16 / 9;
   object-fit: cover;
-  border-radius: 8px;
+  border-radius: var(--radius-inner);
   background: #0a0a0d;
   display: grid;
   place-items: center;
   color: #55555c;
-  font-size: 12px;
+  font-size: var(--text-12);
 }
 
 .source span {
-  font-size: 12.5px;
+  font-size: var(--text-13);
   text-align: left;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2116,7 +2148,7 @@ input:focus {
   align-items: center;
   gap: 10px;
   color: var(--muted);
-  font-size: 13px;
+  font-size: var(--text-13);
   cursor: pointer;
 }
 
@@ -2131,18 +2163,18 @@ input:focus {
   align-items: center;
   gap: 10px;
   color: var(--muted);
-  font-size: 13px;
+  font-size: var(--text-13);
 }
 
 .audio-pick select {
   flex: 1;
   min-width: 0;
   padding: 9px 12px;
-  border-radius: 10px;
+  border-radius: var(--radius-sm);
   border: 1px solid var(--line);
   background: var(--surface);
   color: var(--text);
-  font-size: 13px;
+  font-size: var(--text-13);
 }
 
 @media (max-width: 760px) {
@@ -2189,7 +2221,7 @@ input:focus {
   background: rgba(10, 12, 14, 0.97);
   border-left: 1px solid var(--line);
   box-shadow: -18px 0 40px rgba(0, 0, 0, 0.5);
-  font-size: 12px;
+  font-size: var(--text-12);
   color: #d7d7de;
 }
 
@@ -2198,7 +2230,7 @@ input:focus {
   flex: none;
   align-items: center;
   gap: 8px;
-  font-size: 13px;
+  font-size: var(--text-13);
 }
 
 /* Só o miolo rola: cabeçalho e rodapé (botão de copiar) ficam sempre no lugar. */
@@ -2214,7 +2246,7 @@ input:focus {
 
 .debug-panel h4 {
   margin: 0 0 6px;
-  font-size: 11px;
+  font-size: var(--text-11);
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: #8b8b96;
@@ -2223,8 +2255,8 @@ input:focus {
 .debug-room {
   padding: 1px 7px;
   border: 1px solid var(--line);
-  border-radius: 999px;
-  font-size: 11px;
+  border-radius: var(--radius-pill);
+  font-size: var(--text-11);
   letter-spacing: 0.08em;
 }
 
@@ -2233,10 +2265,10 @@ input:focus {
   width: 26px;
   height: 26px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--radius-inner);
   background: transparent;
   color: inherit;
-  font-size: 18px;
+  font-size: var(--text-20);
   line-height: 1;
   cursor: pointer;
 }
@@ -2262,7 +2294,7 @@ input:focus {
   text-overflow: ellipsis;
   white-space: nowrap;
   font-family: ui-monospace, 'Cascadia Mono', monospace;
-  font-size: 11px;
+  font-size: var(--text-11);
 }
 
 .debug-table {
@@ -2270,7 +2302,7 @@ input:focus {
   margin-top: 8px;
   border-collapse: collapse;
   font-family: ui-monospace, 'Cascadia Mono', monospace;
-  font-size: 10.5px;
+  font-size: var(--text-11);
 }
 
 .debug-table th,
@@ -2299,7 +2331,7 @@ input:focus {
   justify-content: space-between;
   gap: 8px;
   font-family: ui-monospace, 'Cascadia Mono', monospace;
-  font-size: 11px;
+  font-size: var(--text-11);
 }
 
 .debug-metrics em {
@@ -2319,7 +2351,7 @@ input:focus {
   overflow-y: auto;
   list-style: none;
   font-family: ui-monospace, 'Cascadia Mono', monospace;
-  font-size: 10.5px;
+  font-size: var(--text-11);
   line-height: 1.5;
 }
 
