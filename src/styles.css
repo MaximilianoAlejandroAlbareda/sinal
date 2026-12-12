@@ -500,6 +500,12 @@ input:focus {
   gap: var(--space-1);
 }
 
+/* Entrar e o chip da conta são o mesmo grupo de identidade: os dois ficam
+   separados dos links de topo por um respiro maior. */
+.home-signin {
+  margin-left: var(--space-2);
+}
+
 .account-chip {
   display: flex;
   align-items: center;

@@ -271,7 +271,7 @@ export default function Home({
               </div>
             ) : (
               onSignIn && (
-                <button type="button" className="button ghost small" onClick={signIn} disabled={busy}>
+                <button type="button" className="button ghost small home-signin" onClick={signIn} disabled={busy}>
                   {busy ? 'Abrindo o navegador…' : 'Entrar com Google'}
                 </button>
               )
