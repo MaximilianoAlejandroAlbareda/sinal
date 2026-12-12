@@ -26,6 +26,7 @@ import {
 } from '../lib/volumes'
 import { appInviteLink } from '../lib/invite'
 import { readSettings } from '../lib/settings'
+import { useDialogFocus } from '../hooks/useDialogFocus'
 import { hasAudibleAudio, planStageTiles } from '../lib/stage'
 import StageTile from '../components/room/StageTile'
 import DebugPanel from '../components/room/DebugPanel'
@@ -207,20 +208,22 @@ export default function Room({ code, isOwner, friends, onInvite }: Props) {
         <div className="card gate">
           <Logo />
           <h2>Entrando na sala {code}</h2>
-          <p className="muted">Como você quer aparecer para o pessoal?</p>
-          <input
-            value={draft}
-            onChange={(event) => setDraft(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter' && draft.trim()) {
-                localStorage.setItem('sinal:nome', draft.trim().slice(0, 24))
-                setName(draft.trim().slice(0, 24))
-              }
-            }}
-            placeholder="Seu nome"
-            maxLength={24}
-            autoFocus
-          />
+          <label className="field">
+            <span>Seu nome</span>
+            <input
+              value={draft}
+              onChange={(event) => setDraft(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' && draft.trim()) {
+                  localStorage.setItem('sinal:nome', draft.trim().slice(0, 24))
+                  setName(draft.trim().slice(0, 24))
+                }
+              }}
+              placeholder="como os outros vão te ver"
+              maxLength={24}
+              autoFocus
+            />
+          </label>
           <button
             className="button primary large"
             onClick={() => {
@@ -1280,6 +1283,17 @@ function RoomView({
   }, [sharing, stats])
 
   const overlays = state === 'error' || state === 'closed'
+  // Os dois avisos ocupam a tela inteira: o Tab fica dentro deles e o foco volta para
+  // onde estava quando fecham.
+  const errorDialogRef = useRef<HTMLDivElement>(null)
+  const pickerDialogRef = useRef<HTMLDivElement>(null)
+  useDialogFocus(errorDialogRef, {
+    open: overlays,
+    onClose: () => {
+      location.hash = ''
+    },
+  })
+  useDialogFocus(pickerDialogRef, { open: Boolean(picker), onClose: () => setPicker(null) })
   const liveCount = tiles.length
   // O "Padrão do sistema" fica marcado quando nenhuma câmera da lista é a salva
   // (primeira vez ou dispositivo desconectado).
@@ -1802,7 +1816,7 @@ function RoomView({
 
       {overlays && (
         <div className="overlay">
-          <div className="card narrow">
+          <div className="card narrow" ref={errorDialogRef} role="dialog" aria-modal="true" tabIndex={-1}>
             <h2>{state === 'closed' ? 'Sala encerrada' : 'Não deu para entrar'}</h2>
             <p className="muted">
               {state === 'closed'
@@ -1818,7 +1832,14 @@ function RoomView({
 
       {picker && (
         <div className="overlay">
-          <div className="card wide">
+          <div
+            className="card wide"
+            ref={pickerDialogRef}
+            role="dialog"
+            aria-modal="true"
+            aria-label={localStream ? 'Para qual janela você quer trocar?' : 'O que você quer transmitir?'}
+            tabIndex={-1}
+          >
             <h2>{localStream ? 'Para qual janela você quer trocar?' : 'O que você quer transmitir?'}</h2>
             <p className="muted">
               {localStream
