@@ -1020,8 +1020,8 @@ input:focus {
   flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  gap: 10px;
-  margin-top: 4px;
+  gap: var(--space-2);
+  margin-top: var(--space-1);
 }
 
 /* O botão grande é de largura inteira dentro do cartão; aqui ele divide a linha com
@@ -1401,7 +1401,7 @@ input:focus {
 .volume-slider:focus-visible {
   outline: 2px solid var(--accent-soft);
   outline-offset: 3px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
 }
 
 /* ---------- dock ---------- */
@@ -1549,15 +1549,15 @@ input:focus {
 .dock-share {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  height: 42px;
-  padding: 0 16px;
+  gap: var(--space-2);
+  height: 44px;
+  padding: 0 var(--space-4);
   border: 1px solid transparent;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--accent-soft);
   color: var(--primary-text);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--text-13);
   font-weight: 700;
   white-space: nowrap;
   cursor: pointer;
@@ -1895,7 +1895,7 @@ input:focus {
   grid-template-columns: 172px minmax(0, 720px);
   justify-content: center;
   align-content: start;
-  gap: 28px;
+  gap: var(--space-6);
 }
 
 .settings {
@@ -1910,17 +1910,17 @@ input:focus {
   align-self: start;
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  padding-top: 6px;
+  gap: var(--space-1);
+  padding-top: var(--space-2);
 }
 
 .settings-nav button {
-  padding: 7px 10px;
+  padding: var(--space-2) var(--space-3);
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--radius-inner);
   background: none;
   color: var(--muted);
-  font-size: 12.5px;
+  font-size: var(--text-13);
   font-weight: 600;
   text-align: left;
   cursor: pointer;
@@ -1942,21 +1942,21 @@ input:focus {
 .settings-head {
   display: flex;
   align-items: baseline;
-  gap: 12px;
+  gap: var(--space-3);
 }
 
 .settings-saved {
-  min-height: 16px;
+  min-height: var(--space-4);
   color: var(--accent-soft);
-  font-size: 12px;
+  font-size: var(--text-12);
   font-weight: 600;
 }
 
 .settings-version {
   margin: 0;
-  padding: 0 2px 8px;
+  padding: 0 var(--space-1) var(--space-2);
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--text-12);
 }
 
 /* Janela estreita: o índice vira uma faixa acima do painel. */
