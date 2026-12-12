@@ -91,8 +91,8 @@ descoberta.
 
 | Item | Estado |
 | --- | --- |
-| 1. Acessibilidade base | PR #20 aberto (`feat/acessibilidade-base`), revisão completa |
-| 2. Sala vazia, transmitir, cópia | PR #21 aberto (`feat/sala-vazia-convite`) |
-| 3. Configurações | Não começou |
-| 4. Tokens e fonte | Não começou |
-| 5. Home sem conta | Não começou |
+| 1. Acessibilidade base | Feito; integrado no PR #25 (`integracao/ui-ux`), a partir do PR #20 |
+| 2. Sala vazia, transmitir, cópia | Feito; integrado no PR #25, a partir do PR #21 |
+| 3. Configurações | Feito; integrado no PR #25, a partir do PR #23 |
+| 4. Tokens e fonte | Feito; integrado no PR #25, a partir do PR #24 |
+| 5. Home sem conta | PR aberto (`feat/home-sem-conta`) |
