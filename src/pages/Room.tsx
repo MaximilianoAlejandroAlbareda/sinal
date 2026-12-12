@@ -26,7 +26,7 @@ import {
 } from '../lib/volumes'
 import { appInviteLink } from '../lib/invite'
 import { readSettings } from '../lib/settings'
-import { planStageTiles } from '../lib/stage'
+import { hasAudibleAudio, planStageTiles } from '../lib/stage'
 import StageTile from '../components/room/StageTile'
 import DebugPanel from '../components/room/DebugPanel'
 import RemoteAudio from '../components/room/RemoteAudio'
@@ -53,6 +53,27 @@ function InviteFriendsMenu({ friends, onInvite }: { friends: FriendsState; onInv
   const [open, setOpen] = useState(false)
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState<string | null>(null)
+  const menuRef = useRef<HTMLDivElement>(null)
+
+  // Clicar fora ou apertar Esc fecha o menu. O `mousedown` é o mesmo evento dos
+  // outros menus da sala: o menu some antes de a página reagir ao clique.
+  useEffect(() => {
+    if (!open) return
+    const onPointer = (event: MouseEvent) => {
+      const target = event.target
+      if (target instanceof Node && menuRef.current?.contains(target)) return
+      setOpen(false)
+    }
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpen(false)
+    }
+    window.addEventListener('mousedown', onPointer)
+    window.addEventListener('keydown', onKey)
+    return () => {
+      window.removeEventListener('mousedown', onPointer)
+      window.removeEventListener('keydown', onKey)
+    }
+  }, [open])
 
   async function send(id: string) {
     setBusy(id)
@@ -67,7 +88,7 @@ function InviteFriendsMenu({ friends, onInvite }: { friends: FriendsState; onInv
 
   if (!friends.friends.length) return null
   return (
-    <div className="share-menu">
+    <div className="share-menu" ref={menuRef}>
       <button
         type="button"
         className="button ghost small"
@@ -650,8 +671,10 @@ function RoomView({
   for (const peer of peers) {
     if (!peer.live) continue
     const remote = remoteStreams.get(peer.id)
-    const track = remote?.mic.getAudioTracks()[0]
-    if (!remote || !track || track.readyState !== 'live') continue
+    // Track viva não é microfone aberto: quando a pessoa desliga o mic, a m-line
+    // continua de pé e só o `muted` diz que não chega voz. Sem esta checagem o
+    // ponto ao lado do nome ficava verde com o microfone fechado.
+    if (!remote || !hasAudibleAudio(remote.mic)) continue
     peerMics.set(peer.id, { stream: remote.mic, client: peer.client ?? peer.name })
   }
 

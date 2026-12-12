@@ -27,6 +27,23 @@ export const KIND_LABEL: Record<ChangeKind, string> = {
 // A mais recente primeiro: é o que a pessoa vê ao abrir.
 export const RELEASES: Release[] = [
   {
+    version: 'Não lançado',
+    date: '2026-12-12',
+    groups: [
+      {
+        kind: 'correcao',
+        items: [
+          'A bolinha no canto de cada transmissão saiu: ela ficava vermelha para quem transmite e verde para quem assiste, sem dizer nada de útil sobre o áudio.',
+          'Quem volta para a sala depois de desligar o PC ou fechar o app não aparece mais duas vezes: a sala reconhece a conexão nova como a mesma pessoa e tira a antiga.',
+          'Com a pessoa duplicada fora, a câmera de quem chegava por último deixou de ser recusada por "sala cheia" e de sumir logo depois de ligar.',
+          'O ponto ao lado do nome na faixa "Na sala" só fica verde quando chega voz de verdade; com o microfone desligado ele fica cinza.',
+          'O menu "Convidar amigo" fecha ao clicar em qualquer outro lugar ou com Esc, sem precisar clicar no botão de novo.',
+          'Não dá mais para convidar quem já está na sala: o app avisa que a pessoa já está lá.',
+        ],
+      },
+    ],
+  },
+  {
     version: '0.9.0',
     date: '2026-12-10',
     groups: [

@@ -92,6 +92,19 @@ describe('convite de sala', () => {
     expect(last(a.sent, 'invite-result')?.message).toContain('lista de amigos')
   })
 
+  it('não convida amigo que já está nesta sala', async () => {
+    const w = await world()
+    const a = socket(w.ana.id)
+    w.presence.add(w.ana.id, a.ws)
+    // Beto está na mesma sala por outra conexão: o convite não tem o que avisar.
+    w.presence.setRoom(w.beto.id, 'ABCD', 'cli-beto')
+
+    await invite(a, { type: 'invite-send', id: 'p1', to: w.beto.id, room: 'ABCD' }, w)
+
+    expect(last(a.sent, 'invite-result')).toMatchObject({ ok: false })
+    expect(last(a.sent, 'invite-result')?.message).toContain('já está nesta sala')
+  })
+
   it('sala que não existe mais vira "já foi encerrada" e sai da fila', async () => {
     const w = await world()
     const a = socket(w.ana.id)
