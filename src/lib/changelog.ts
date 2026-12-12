@@ -31,8 +31,16 @@ export const RELEASES: Release[] = [
     date: '2026-12-12',
     groups: [
       {
+        kind: 'melhoria',
+        items: [
+          'A transmissão de tela passou a usar a banda que a conexão tem de verdade, medida durante a transmissão: em rede boa a imagem fica mais nítida e em rede apertada ela cede resolução para não travar. Antes havia um teto fixo, então a tela às vezes ficava abaixo do que a sua internet aguentava.',
+          'A imagem volta sozinha para a resolução cheia quando a rede melhora, sem precisar parar e compartilhar de novo. A codificação continua na placa de vídeo.',
+        ],
+      },
+      {
         kind: 'correcao',
         items: [
+          'Quando alguém entra na sala e a transmissão é refeita, a tela não tenta mais subir a banda por meio segundo antes de voltar ao que a conexão aguenta. Numa internet limitada isso aparecia como um travamento curto logo depois de alguém entrar.',
           'A bolinha no canto de cada transmissão saiu: ela ficava vermelha para quem transmite e verde para quem assiste, sem dizer nada de útil sobre o áudio.',
           'Quem volta para a sala depois de desligar o PC ou fechar o app não aparece mais duas vezes: a sala reconhece a conexão nova como a mesma pessoa e tira a antiga.',
           'Com a pessoa duplicada fora, a câmera de quem chegava por último deixou de ser recusada por "sala cheia" e de sumir logo depois de ligar.',
