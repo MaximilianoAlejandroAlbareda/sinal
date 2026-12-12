@@ -239,7 +239,7 @@ export default function Home({
     friends.blocked.length === 0
 
   return (
-    <div className="home">
+    <div className={account ? 'home' : 'home home-solo'}>
       <div className="home-bg" aria-hidden="true" />
       {/* No desktop a janela não tem barra de título: sem esta faixa a tela inicial
           não teria onde ser agarrada — só dava para arrastar o app dentro da sala. */}
@@ -254,7 +254,7 @@ export default function Home({
           <div className="home-top-actions">
             <button
               type="button"
-              className="changelog-button"
+              className="top-link"
               onClick={() => {
                 location.hash = '#/config'
               }}
@@ -262,19 +262,21 @@ export default function Home({
               Configurações
             </button>
             <Changelog />
-            {account ? (
-              <div className="account-chip">
-                <span className="account-name">{account.name}</span>
-                <button type="button" className="button ghost small" onClick={signOut} disabled={busy}>
-                  Sair
-                </button>
+            {(account || onSignIn) && (
+              <div className="home-me">
+                {account ? (
+                  <div className="account-chip">
+                    <span className="account-name">{account.name}</span>
+                    <button type="button" className="button ghost small" onClick={signOut} disabled={busy}>
+                      Sair
+                    </button>
+                  </div>
+                ) : (
+                  <button type="button" className="button ghost small" onClick={signIn} disabled={busy}>
+                    {busy ? 'Abrindo o navegador…' : 'Entrar com Google'}
+                  </button>
+                )}
               </div>
-            ) : (
-              onSignIn && (
-                <button type="button" className="button ghost small" onClick={signIn} disabled={busy}>
-                  {busy ? 'Abrindo o navegador…' : 'Entrar com Google'}
-                </button>
-              )
             )}
           </div>
         </header>
@@ -344,8 +346,7 @@ export default function Home({
 
             {!account && (
               <p className="home-hint">
-                Entre com o Google para ter amigos e ver quem está online. Sem conta, criar e entrar na
-                sala continuam iguais.
+                Com conta você vê seus amigos e recebe convites. Sem conta, o código da sala basta.
               </p>
             )}
 

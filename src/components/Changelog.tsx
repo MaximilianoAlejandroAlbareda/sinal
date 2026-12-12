@@ -29,7 +29,7 @@ export default function Changelog() {
     <>
       <button
         type="button"
-        className="changelog-button"
+        className="top-link"
         onClick={show}
         aria-label={unseen ? 'Novidades, há novidades não vistas' : undefined}
       >
