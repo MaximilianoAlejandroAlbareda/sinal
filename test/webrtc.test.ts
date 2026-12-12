@@ -10,15 +10,17 @@ import {
   evenScaleFactor,
   peerOf,
   preferHardwareCodecs,
+  planSenderRecovery,
   preferHardwareEncoding,
   rtcConfig,
+  SCREEN_RECOVERY_TRIES,
   sdpDirections,
   setSenderFramerate,
   setSenderScale,
   tuneVideoSender,
   videoRoleForMid,
   viewerProfile,
-  withH264StartBitrate,
+  withH264Level42,
   type VideoCodecCapability,
 } from '../src/lib/webrtc'
 
@@ -43,7 +45,7 @@ describe('viewerProfile', () => {
   // Quem regula agora é a estimativa de banda de cada conexão.
   it('não reduz a qualidade pelo número de espectadores', () => {
     for (const viewers of [0, 1, 2, 3, 4, 10]) {
-      expect(viewerProfile(viewers)).toEqual({ maxBitrate: 24_000_000, maxHeight: 0 })
+      expect(viewerProfile(viewers)).toEqual({ maxBitrate: 50_000_000, maxHeight: 0 })
     }
   })
 })
@@ -55,7 +57,7 @@ describe('tuneVideoSender', () => {
     const { sender, calls } = fakeSender()
     await tuneVideoSender(sender, 1, 1440)
     expect(calls[0].degradationPreference).toBe('maintain-resolution')
-    expect(calls[0].encodings[0].maxBitrate).toBe(24_000_000)
+    expect(calls[0].encodings[0].maxBitrate).toBe(50_000_000)
     expect(calls[0].encodings[0].maxFramerate).toBe(60)
     expect(calls[0].encodings[0].scaleResolutionDownBy).toBe(1)
   })
@@ -76,7 +78,7 @@ describe('tuneVideoSender', () => {
   it('mantém a resolução com dois espectadores', async () => {
     const { sender, calls } = fakeSender()
     await tuneVideoSender(sender, 2, 1440)
-    expect(calls[0].encodings[0].maxBitrate).toBe(24_000_000)
+    expect(calls[0].encodings[0].maxBitrate).toBe(50_000_000)
     expect(calls[0].encodings[0].scaleResolutionDownBy).toBe(1)
   })
 
@@ -97,8 +99,8 @@ describe('tuneVideoSender', () => {
       },
     } as unknown as RTCRtpSender
     await tuneVideoSender(sender, 1, 1080)
-    expect(applied).toBe(24_000_000)
-    expect(readMetrics()['rtc.maxBitrateKbps']?.value).toBe(24_000)
+    expect(applied).toBe(50_000_000)
+    expect(readMetrics()['rtc.maxBitrateKbps']?.value).toBe(50_000)
   })
 
   it('setParameters recusado não derruba a transmissão', async () => {
@@ -150,7 +152,7 @@ describe('tuneVideoSender com perfil de qualidade', () => {
     const { sender, calls } = fakeSender()
     await tuneVideoSender(sender, 1, 1080, 'screen', 'sharp')
     expect(calls[0].encodings[0].maxFramerate).toBe(60)
-    expect(calls[0].encodings[0].maxBitrate).toBe(24_000_000)
+    expect(calls[0].encodings[0].maxBitrate).toBe(50_000_000)
     expect(calls[0].degradationPreference).toBe('maintain-resolution')
   })
 
@@ -317,25 +319,18 @@ describe('setSenderScale', () => {
   })
 })
 
-describe('withH264StartBitrate', () => {
-  it('adiciona o hint ao H.264 e ao H.265, sem tocar no resto', () => {
+describe('withH264Level42', () => {
+  it('sobe o nível do H.264, preserva o resto e não põe dica de bitrate', () => {
     const sdp =
       'a=fmtp:102 level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=42001f\r\n' +
       'a=fmtp:49 level-id=123;profile-id=1;tier-flag=0;tx-mode=SRST'
-    const out = withH264StartBitrate(sdp)
-    // Nível 4.2: o 3.1 não comporta 720p60 e o encoder cede fps/FPS 35.
-    expect(out).toContain('profile-level-id=42002a;x-google-start-bitrate=10000')
-    expect(out).toContain('x-google-max-bitrate=24000')
-    expect(out).toContain('x-google-min-bitrate=1500')
-    expect(out).toContain('tx-mode=SRST;x-google-start-bitrate=10000')
-    expect(out.match(/x-google-start-bitrate/g)?.length).toBe(2)
-  })
-
-  it('não duplica o hint', () => {
-    const out = withH264StartBitrate(
-      'a=fmtp:102 packetization-mode=1;profile-level-id=42001f;x-google-start-bitrate=8000',
-    )
-    expect(out.match(/x-google-start-bitrate/g)?.length).toBe(1)
+    const out = withH264Level42(sdp)
+    // Nível 4.2: o 3.1 não comporta 720p60 e o encoder cede fps com QP 35.
+    expect(out).toContain('profile-level-id=42002a')
+    expect(out).toContain('packetization-mode=1')
+    // O HEVC não tem nível de H.264 para subir: a linha fica como veio.
+    expect(out).toContain('tx-mode=SRST')
+    expect(out).not.toContain('x-google')
   })
 })
 
@@ -419,6 +414,31 @@ describe('rtcConfig', () => {
     const config = rtcConfig({ VITE_TURN_URL: 'turn:exemplo:3478', VITE_TURN_USER: 'u', VITE_TURN_CREDENTIAL: 'p' })
     expect(config.iceServers?.length).toBe(2)
     expect(config.iceServers?.[1]).toMatchObject({ urls: 'turn:exemplo:3478', username: 'u' })
+  })
+})
+
+describe('planSenderRecovery', () => {
+  // Medido: depois de fechar uma conexão e abrir outra na mesma track, o encoder de
+  // hardware às vezes não inicia. A conexão fica `connected`, a track `live` e o
+  // encoding `active`, mas `framesEncoded` não sobe e nenhum erro aparece. Reanexar a
+  // track, alternar `enabled` e reanexar uma cópia não resolve; só uma conexão nova.
+  it('aceita o sender que está produzindo quadros', () => {
+    expect(planSenderRecovery(10, 11, 0)).toBe('ok')
+    expect(planSenderRecovery(0, 3, 0)).toBe('ok')
+  })
+
+  it('refaz a conexão quando o encoder não produziu nenhum quadro', () => {
+    expect(planSenderRecovery(0, 0, 0)).toBe('refazer')
+    expect(planSenderRecovery(8, 8, 1)).toBe('refazer')
+  })
+
+  it('desiste depois das tentativas: captura parada só cairia em laço', () => {
+    expect(planSenderRecovery(0, 0, SCREEN_RECOVERY_TRIES)).toBe('desistir')
+  })
+
+  it('sem leitura de stats não mexe na conexão', () => {
+    expect(planSenderRecovery(null, 5, 0)).toBe('ok')
+    expect(planSenderRecovery(5, null, 0)).toBe('ok')
   })
 })
 

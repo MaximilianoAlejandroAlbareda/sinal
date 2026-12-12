@@ -20,10 +20,12 @@ import {
   preferHardwareEncoding,
   rtcConfig,
   setSenderFramerate,
+  planSenderRecovery,
+  SCREEN_RECOVERY_TRIES,
   setSenderScale,
   tuneAudioSender,
   tuneVideoSender,
-  withH264StartBitrate,
+  withH264Level42,
   sdpDirections,
   videoRoleForMid,
   type VideoRole,
@@ -244,6 +246,23 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
   // Geração da vigilância da câmera: ligar de novo (ou desligar) invalida a checagem
   // que ainda estava esperando o prazo.
   const cameraWatchRef = useRef(0)
+  // Vigilância da entrega da tela por conexão de saída. Refazer a conexão fecha o PC
+  // antigo e abre outro na mesma track; de vez em quando o encoder de hardware não
+  // inicia no sender novo (conexão conectada, track viva, encoding ativo, zero
+  // quadros, sem erro). Aqui isso é detectado e a conexão é refeita de novo.
+  const screenWatchRef = useRef<Map<string, number>>(new Map())
+  // Uma oferta por vez em cada conexão de saída. Sem isto, o pedido do receptor, o
+  // aviso da sala e a vigilância chamavam `offerTo` no mesmo instante: a segunda
+  // chamada fechava o PC que a primeira tinha acabado de criar, as duas mandavam
+  // oferta e o outro lado ficava com uma conexão sem encoder.
+  const offerBusyRef = useRef<Set<string>>(new Set())
+  const offerPendingRef = useRef<Set<string>>(new Set())
+  // Refazimentos da tela por conexão, numa janela curta: acima disso o problema não é
+  // a corrida do encoder e insistir só derruba a imagem em laço.
+  const screenRetryRef = useRef<Map<string, { count: number; since: number }>>(new Map())
+  // A oferta é criada antes da vigilância neste arquivo; o ref evita a dependência
+  // circular entre as duas sem perder a versão atual da função.
+  const ensureScreenDeliveryRef = useRef<(key: string) => void>(() => {})
   const candidateQueue = useRef<Map<string, RTCIceCandidateInit[]>>(new Map())
   const unpublishRef = useRef<() => void>(() => {})
   const ownerIdRef = useRef<string | null>(null)
@@ -401,6 +420,21 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
       if (peerId === selfIdRef.current) return
 
       const key = connKey('out', peerId)
+      // Já existe uma oferta em curso para este peer: guarda só uma repetição. Duas
+      // ofertas simultâneas fechavam uma a conexão da outra.
+      if (offerBusyRef.current.has(key)) {
+        offerPendingRef.current.add(key)
+        return
+      }
+      offerBusyRef.current.add(key)
+      // Rede de segurança: se a oferta falhar no meio, o peer não pode ficar sem
+      // novas ofertas para sempre.
+      window.setTimeout(() => {
+        if (!offerBusyRef.current.has(key)) return
+        offerBusyRef.current.delete(key)
+        offerPendingRef.current.delete(key)
+        warnLog('rtc', 'oferta demorou demais; liberando a conexão', { peer: peerId })
+      }, 15_000)
       closePc(key)
 
       const pc = new RTCPeerConnection(rtcConfig())
@@ -449,7 +483,7 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
       }
 
       const offer = await pc.createOffer()
-      if (offer.sdp) offer.sdp = withH264StartBitrate(offer.sdp)
+      if (offer.sdp) offer.sdp = withH264Level42(offer.sdp)
       await pc.setLocalDescription(offer)
 
       const viewers = Math.max(1, outCount())
@@ -468,6 +502,9 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
       if (audioTx.sender.track) tuneAudioSender(audioTx.sender)
       if (micTx.sender.track) tuneAudioSender(micTx.sender)
 
+      // Conexão de saída nova: confere se a tela realmente sai por ela.
+      if (screenTx.sender.track) ensureScreenDeliveryRef.current(key)
+
       debugLog('rtc', 'oferta enviada', {
         to: peerId,
         papeis: [
@@ -478,6 +515,10 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
         ].filter(Boolean),
       })
       send({ type: 'signal', to: peerId, data: { kind: 'offer', pc: 'out', sdp: pc.localDescription } })
+      offerBusyRef.current.delete(key)
+      // Uma repetição pedida durante a oferta: a conexão nova substitui a que acabou
+      // de ser negociada, então a repetição vale.
+      if (offerPendingRef.current.delete(key)) void offerToRef.current(peerId)
     },
     [closePc, outCount, send, tuneSender],
   )
@@ -485,6 +526,113 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
   useEffect(() => {
     offerToRef.current = offerTo
   }, [offerTo])
+
+  // Confere se a tela está saindo de verdade depois de uma conexão nova. Duas
+  // tentativas: acima disso o problema não é a corrida do encoder (captura parada,
+  // conteúdo sem quadro novo) e refazer só derrubaria a imagem.
+  const ensureScreenDelivery = useCallback(
+    (key: string) => {
+      const geracao = (screenWatchRef.current.get(key) ?? 0) + 1
+      screenWatchRef.current.set(key, geracao)
+      const vivo = () => screenWatchRef.current.get(key) === geracao
+
+      // Conta quadros e bytes da conexão inteira (não só do sender guardado): assim a
+      // medida não depende de qual sender o ref aponta depois de um refazer.
+      const quadros = async (): Promise<{ quadros: number; bytes: number; encoder: string } | null> => {
+        const pc = pcsRef.current.get(key)
+        if (!pc) return null
+        try {
+          let quadros = 0
+          let bytes = 0
+          let encoder = ''
+          const relatorio = await pc.getStats()
+          relatorio.forEach((entrada: any) => {
+            if (entrada.type === 'outbound-rtp' && entrada.kind === 'video') {
+              quadros = Number(entrada.framesEncoded ?? entrada.framesSent ?? 0)
+              bytes = Number(entrada.bytesSent ?? 0)
+              encoder = String(entrada.encoderImplementation ?? '')
+            }
+          })
+          return { quadros, bytes, encoder }
+        } catch {
+          return null
+        }
+      }
+
+      const esperar = (ms: number) => new Promise<void>((resolve) => window.setTimeout(resolve, ms))
+
+      const conferir = async (): Promise<void> => {
+        // Espera a negociação fechar: numa conexão nova isso leva alguns segundos e
+        // desistir cedo era o que deixava passar justamente o caso do encoder parado.
+        const limite = performance.now() + 15_000
+        while (performance.now() < limite) {
+          await esperar(700)
+          if (!vivo() || !publishedRef.current.screen) return
+          const atual = pcsRef.current.get(key)
+          if (!atual) return
+          if (atual.connectionState === 'connected') break
+          if (atual.connectionState === 'failed' || atual.connectionState === 'closed') return
+        }
+        if (!vivo()) return
+        const pc = pcsRef.current.get(key)
+        const sender = sendersRef.current.get(key)?.screen
+        if (!pc || !sender?.track || pc.connectionState !== 'connected') return
+        const antes = await quadros()
+        await esperar(1_500)
+        if (!vivo()) return
+        const depois = await quadros()
+        // Orçamento por janela: o primeiro refazer resolve a corrida do encoder, mas
+        // quando a captura parou de verdade cada conexão nova nasce sem quadro e
+        // insistir vira laço. Depois do orçamento a conexão fica como está.
+        const agora = performance.now()
+        const usado = screenRetryRef.current.get(key)
+        const refazimentos = usado && agora - usado.since <= 30_000 ? usado.count : 0
+        const decisao = planSenderRecovery(
+          antes ? antes.quadros : null,
+          depois ? depois.quadros : null,
+          refazimentos,
+        )
+        debugLog('rtc', 'vigia da tela: medida', {
+          peer: peerOf(key),
+          antes,
+          depois,
+          conexao: pc.connectionState,
+          refazimentos,
+          decisao,
+        })
+        if (decisao === 'ok') return
+        if (decisao === 'desistir') {
+          warnLog('rtc', 'sender da tela sem quadros; tentativas esgotadas', {
+            peer: peerOf(key),
+            refazimentos,
+            quadros: depois?.quadros ?? null,
+          })
+          return
+        }
+        screenRetryRef.current.set(key, {
+          count: refazimentos + 1,
+          since: refazimentos === 0 ? agora : usado!.since,
+        })
+        warnLog('rtc', 'sender da tela sem quadros; refazendo a conexão', {
+          peer: peerOf(key),
+          refazimento: refazimentos + 1,
+          quadros: depois?.quadros ?? null,
+          bytes: depois?.bytes ?? null,
+        })
+        incrementMetric('rtc.screenRecoveries')
+        // A conexão nova nasce com a própria vigilância (chamada de dentro do offerTo).
+        screenWatchRef.current.delete(key)
+        void offerToRef.current(peerOf(key))
+      }
+
+      void conferir()
+    },
+    [],
+  )
+
+  useEffect(() => {
+    ensureScreenDeliveryRef.current = ensureScreenDelivery
+  }, [ensureScreenDelivery])
 
   // Todo o desenho assume que a m-line da câmera, criada sem track e depois
   // preenchida com replaceTrack, passa a enviar sem nova negociação. Isso não dá
@@ -667,10 +815,8 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
         await flushCandidates(key, pc)
 
         const answer = await pc.createAnswer()
-        // A dica de partida tem de ir na RESPOSTA: é ela que o Chrome do outro
-        // lado lê para começar o alvo do H.264. Na oferta ela era ignorada, e o
-        // alvo nascia em ~2,4 Mb/s mesmo com a rede entregando o dobro.
-        if (answer.sdp) answer.sdp = withH264StartBitrate(answer.sdp)
+        // O nível 4.2 vai nas duas mãos: a resposta também carrega o fmtp do H.264.
+        if (answer.sdp) answer.sdp = withH264Level42(answer.sdp)
         await pc.setLocalDescription(answer)
         debugLog('rtc', 'resposta enviada', { to: from })
         send({ type: 'signal', to: from, data: { kind: 'answer', pc: 'in', sdp: pc.localDescription } })
@@ -1538,6 +1684,10 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
             qp: current.qp,
             fps: current.fps,
             fonteFps: current.sourceFps,
+            alvoKbps: current.targetKbps,
+            bandaKbps: current.availableKbps,
+            rttMs: current.rttMs,
+            perda: current.lossPct,
             hardware: current.powerEfficient,
           })
         } else if (plan.action.kind === 'recover') {
@@ -1597,6 +1747,8 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
         at: number
         dropped: number
         freezes: number
+        lost: number
+        received: number
         changedAt: number
         started: boolean
         logged: boolean
@@ -1662,6 +1814,8 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
             at,
             dropped,
             freezes,
+            lost: Number(video.packetsLost ?? 0),
+            received: Number(video.packetsReceived ?? 0),
             changedAt: performance.now(),
             started: bytes > 0,
             logged: false,
@@ -1684,10 +1838,16 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
           const flags = deliveryNow.get(peerId)
           if (flags) flags[role] = prev.started && !stoppedNow
 
+          // Perda da janela recente, não do acumulado da sessão. O acumulado nunca
+          // volta a zero: depois de um aperto de rede ele prendia o receptor em "ruim"
+          // pelo resto da transmissão, o transmissor nunca podia devolver a resolução e
+          // a tela ficava em metade dos pixels com a rede já boa de novo.
           const lost = Number(video.packetsLost ?? 0)
           const received = Number(video.packetsReceived ?? 0)
-          const totalPackets = lost + received
-          const lossPct = totalPackets > 0 ? Math.round((lost / totalPackets) * 1000) / 10 : 0
+          const lostDelta = Math.max(0, lost - prev.lost)
+          const receivedDelta = Math.max(0, received - prev.received)
+          const totalPackets = lostDelta + receivedDelta
+          const lossPct = totalPackets > 0 ? Math.round((lostDelta / totalPackets) * 1000) / 10 : 0
           const droppedFrames = Math.max(0, dropped - prev.dropped)
 
           const row: ViewerStat = {
@@ -1745,7 +1905,7 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
           if (droppedFrames > 0) incrementMetric('viewer.framesDropped', droppedFrames)
           if (freezes > prev.freezes) incrementMetric('viewer.freezes', freezes - prev.freezes)
 
-          previous.set(statKey, { ...prev, bytes, at, dropped, freezes })
+          previous.set(statKey, { ...prev, bytes, at, dropped, freezes, lost, received })
           rows.push(row)
           // O transmissor precisa da capacidade real deste lado para decidir. O
           // painel do receptor já mede tudo; sem este canal, o controlador só via

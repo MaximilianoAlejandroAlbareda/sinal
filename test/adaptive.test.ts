@@ -59,6 +59,32 @@ describe('planAdaptive', () => {
     expect(plan.state.scale).toBe(1)
   })
 
+  it('não cede resolução enquanto o alvo do encoder está subindo', () => {
+    // Alvo subindo do arranque: o QP alto vem do alvo baixo, não de pixels demais.
+    // Cortar nessa janela deixava a transmissão em metade dos pixels nos primeiros
+    // segundos, que é justamente o que se vê como pixelado.
+    const first = planAdaptive(
+      sample({ at: 10_000, targetKbps: 3_000, kbps: 2_900, qp: 40 }),
+      state({ qpHighSince: 9_000 }),
+    )
+    const plan = planAdaptive(
+      sample({ at: 10_500, targetKbps: 4_000, kbps: 3_800, qp: 40 }),
+      first.state,
+    )
+    expect(plan.action.kind).toBe('none')
+    expect(plan.state.scale).toBe(1)
+  })
+
+  it('devolve a nativa com QP alto quando o alvo paga muitos bits por pixel', () => {
+    // QP alto em tela de ruído não significa falta de bits: com 24 Mb/s em 1366×692
+    // sobram ~0,4 bit/px e o bloco não aparece. Exigir QP baixo prendia a metade.
+    const plan = planAdaptive(
+      sample({ at: 20_000, kbps: 20_000, targetKbps: 24_000, qp: 36, scale: 2, width: 683, height: 346 }),
+      state({ scale: 2, lastScaleChangeAt: 0, qpLowSince: 20_000 - SCALE_RECOVER_MS }),
+    )
+    expect(plan.action).toEqual({ kind: 'scale', scale: 1, reason: 'folga' })
+  })
+
   it('não baixa o frame rate abaixo do mínimo', () => {
     const plan = planAdaptive(
       sample({ limiter: 'cpu', qp: 20, kbps: 2_000 }),
@@ -115,11 +141,33 @@ describe('planAdaptive', () => {
     // Metade de 1280×720 a 50 fps com alvo de 1 Mb/s: a nativa ficaria em 0,006
     // bit/px. Voltar ali só trocaria metade nítida por nativa blocosa.
     const plan = planAdaptive(
-      sample({ at: 40_000, qp: 12, fps: 50, sourceFps: 50, width: 640, height: 360, targetKbps: 1_000 }),
+      sample({ at: 40_000, qp: 12, fps: 50, sourceFps: 50, width: 640, height: 360, kbps: 900, availableKbps: 1_200, targetKbps: 1_000 }),
       state({ scale: 2, qpLowSince: 0 }),
     )
     expect(plan.action.kind).toBe('none')
     expect(plan.state.scale).toBe(2)
+  })
+
+  it('volta da metade quando a entrega já passa do alvo e a estimativa tem folga', () => {
+    // Preso em 960×540 com QP 42 e alvo em 3,1 Mb/s enquanto a conexão entregava
+    // 5,0 Mb/s e a estimativa marcava 5,8: o alvo era atraso, não orçamento. Devolver
+    // os pixels é o que faz o encoder pedir mais e a imagem sair do bloco.
+    const plan = planAdaptive(
+      sample({
+        at: 40_000,
+        kbps: 5_000,
+        targetKbps: 3_100,
+        availableKbps: 5_800,
+        qp: 42,
+        fps: 50,
+        sourceFps: 50,
+        width: 960,
+        height: 540,
+      }),
+      state({ scale: 2, lastScaleChangeAt: 0, qpLowSince: 20_000 }),
+    )
+    expect(plan.action).toEqual({ kind: 'scale', scale: 1, reason: 'folga' })
+    expect(plan.state.scale).toBe(1)
   })
 
   it('não repete uma volta desfeita antes da pausa curta', () => {

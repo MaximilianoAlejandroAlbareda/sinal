@@ -91,6 +91,10 @@ export type AdaptiveState = {
   lastReceiverActionAt: number
   /** Desde quando o receptor está limitado sem interrupção; null quando saudável. */
   receiverWeakSince: number | null
+  /** Último alvo do encoder visto (kb/s), para detectar a rampa. */
+  targetPrevKbps: number | null
+  /** Última vez que o alvo subiu (ms); null quando nunca subiu. */
+  targetRiseSince: number | null
 }
 
 export type AdaptiveAction =
@@ -173,6 +177,8 @@ export const RECEIVER_JITTER_MS = 150
 export const RECEIVER_ACTION_MS = 5_000
 /** Tempo de alvo baixo antes de refazer a conexão (último recurso). */
 export const RECOVER_AFTER_MS = 12_000
+/** Enquanto o alvo sobe, QP alto é consequência da rampa, não falta de pixels. */
+export const RAMP_HOLD_MS = 6_000
 /** Espera entre dois degraus de volta do frame rate. */
 export const FPS_RECOVER_MS = 2_000
 /** Intervalo mínimo entre dois refazer de conexão. */
@@ -199,6 +205,8 @@ export function initialAdaptiveState(): AdaptiveState {
     receiverFreezeMsSeen: 0,
     lastReceiverActionAt: 0,
     receiverWeakSince: null,
+    targetPrevKbps: null,
+    targetRiseSince: null,
   }
 }
 
@@ -252,6 +260,23 @@ export function planAdaptive(
 ): { state: AdaptiveState; action: AdaptiveAction } {
   const next: AdaptiveState = { ...state }
   const limits = qpThresholdsFor(sample.codec)
+
+  // Rampa do alvo: enquanto ele sobe, o QP alto vem do alvo baixo do início, não de
+  // pixels demais. Cortar resolução nessa janela deixava a transmissão em metade dos
+  // pixels justamente nos primeiros segundos, que é o que se vê como pixelado.
+  //
+  // O carimbo guarda a última subida e não é apagado numa queda: medido, um degrau de
+  // 10% para baixo no meio da rampa liberava o corte no mesmo segundo e prendia a tela
+  // em metade dos pixels por 18 s. Com o carimbo intacto o corte só volta a valer
+  // depois de RAMP_HOLD_MS sem nenhuma subida — que é o caso do aperto de verdade.
+  if (sample.targetKbps !== null) {
+    const previousTarget = next.targetPrevKbps
+    if (previousTarget !== null && sample.targetKbps > previousTarget * 1.05) {
+      next.targetRiseSince = now
+    }
+    next.targetPrevKbps = sample.targetKbps
+  }
+  const targetRising = next.targetRiseSince !== null && now - next.targetRiseSince <= RAMP_HOLD_MS
   const knownQp = qpUsable(sample)
   const highQp = knownQp && sample.qp! >= limits.high
   const comfortableQp = !knownQp || sample.qp! < limits.low
@@ -385,7 +410,12 @@ export function planAdaptive(
   // menos pixels: o problema é a estimativa de congestionamento. Isto vem antes
   // da escala, senão o controlador gastaria a confirmação de 2 s numa redução que
   // não resolve nada.
-  const recovered = planRecovery(sample, next, now, { highQp, knownQp, limits, networkClean })
+  const recovered = planRecovery(sample, next, now, {
+    highQp,
+    knownQp,
+    limits,
+    networkClean,
+  })
   if (recovered.action.kind === 'recover' || recovered.action.reason === 'aguardando-recuperacao') {
     return recovered
   }
@@ -395,8 +425,20 @@ export function planAdaptive(
   // alvo de bits cobre pixels demais: metade da resolução sobe os bits por pixel.
   // É o único caminho que devolve detalhe sem código de software e sem baixar o
   // teto. A decisão é reversível e espera confirmação para não oscilar.
-  if (scaleEligible && next.scale === 1 && now - next.lastRestoreAt > SETTLE_AFTER_RESTORE_MS) {
-    if (highQp || fpsBelowSource || starved) {
+  if (
+    scaleEligible &&
+    next.scale === 1 &&
+    now - next.lastRestoreAt > SETTLE_AFTER_RESTORE_MS
+  ) {
+    // QP alto enquanto o alvo sobe é a rampa, não falta de pixels: cortar aí prendia a
+    // tela em metade por dezenas de segundos. Medido: a 1080p com alvo a 1 Mb/s e QP 42
+    // o corte não trouxe banda nenhuma.
+    // Déficit de fps e bits por pixel baixos são outra coisa: o encoder já está
+    // apertado neste tamanho, entrega 17 de 50 quadros e, como manda menos do que pode,
+    // o estimador de banda do navegador para de subir. Aí a meia resolução devolve
+    // quadros e destrava a rampa — medido: 17 fps em 1080p para 46 fps em 540p, com o
+    // alvo subindo de 2 para 9 Mb/s nos 40 s seguintes.
+    if ((highQp && !targetRising) || fpsBelowSource || starved) {
       if (next.qpHighSince === null) next.qpHighSince = now
       if (now - next.qpHighSince >= SCALE_CONFIRM_MS) {
         scaleDown(next, now)
@@ -406,6 +448,21 @@ export function planAdaptive(
     }
     next.qpHighSince = null
   }
+
+  // Folga medida pelo que a conexão já entrega, não pelo alvo do encoder. O alvo
+  // chega atrasado: medido, a entrega estava em 5,0 Mb/s com alvo em 3,1 e estimativa
+  // em 5,8, e a tela ficou presa em 960×540 com QP 42 mesmo com a rede limpa. Quando
+  // a entrega já passa do alvo e a estimativa tem folga sobre ele, o alvo não é o
+  // orçamento real: devolver os pixels é o que faz o encoder pedir mais e a
+  // estimativa subir de novo. A volta continua sujeita a confirmação, rede limpa,
+  // receptor saudável e encoder de hardware.
+  const slackProven =
+    sample.targetKbps !== null &&
+    sample.targetKbps > 0 &&
+    sample.kbps >= sample.targetKbps * 1.05 &&
+    sample.availableKbps !== null &&
+    sample.availableKbps >= sample.targetKbps * 1.5 &&
+    sample.limiter === 'none'
 
   // A folga voltou: a imagem está confortável, o encoder acompanha a fonte, o
   // encoder é de hardware e o alvo atual paga os pixels da resolução nativa.
@@ -418,11 +475,15 @@ export function planAdaptive(
     const retryAllowed =
       next.lastFailedRestoreAt === 0 ||
       now - next.lastFailedRestoreAt >= FAILED_RESTORE_RETRY_MS
+    // QP alto por conteúdo difícil (ruído) não pode prender a metade: o que decide é
+    // o alvo pagar os pixels da nativa. O piso de MIN_RESTORE_BPP já é o ponto em que
+    // o bloco deixa de aparecer; exigir QP baixo além dele prendia a tela em 960×540
+    // com QP 42 e alvo de 6,1 Mb/s, que paga 0,059 bit/px em 1080p50.
+    const canHoldNative = fitsNative
     if (
-      comfortableQp &&
+      (slackProven || canHoldNative) &&
       fpsMatchesSource &&
       sample.powerEfficient !== false &&
-      fitsNative &&
       retryAllowed &&
       networkClean &&
       receiverHealthy

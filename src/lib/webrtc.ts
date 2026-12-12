@@ -10,12 +10,9 @@ import { qualityProfile, type Quality } from './settings'
 // não ajudava quem não tem: a estimativa de banda de cada conexão já regula o que
 // cabe.
 //
-// 24 Mb/s é teto, não qualidade obrigatória: 1080p60 em ~0,19 bit por pixel por
-// quadro, o suficiente para texto fino e jogo em movimento. Medido nesta máquina,
-// 1080p60 saiu com QP 16–18 a ~20 Mb/s em hardware (H.264 e HEVC), e com teto de
-// 3 Mb/s o mesmo conteúdo ficou em QP 35 — blocoso. Com o teto alto, quem tem banda
-// envia muito; quem não tem fica na estimativa de congestionamento, que é o
-// comportamento correto.
+// O teto é meio, não qualidade obrigatória: quem tem banda envia muito; quem não tem
+// fica na estimativa de congestionamento. Medido nesta máquina: 1080p50 de texto saiu
+// nítido com QP 10 a 2,5 Mb/s; ruído em movimento a 24 Mb/s ficou em QP 36 (blocos).
 //
 // O teto não desce mais. Baixar o teto não melhora imagem: só limita. E a
 // estimativa não serve de prova para subir ou descer — na mesma máquina ela
@@ -24,7 +21,12 @@ import { qualityProfile, type Quality } from './settings'
 // quando a estimativa caía e exigia estimativa acima do teto para devolvê-lo; o
 // resultado era uma catraca: cada rede apertada prendia a qualidade pelo resto da
 // sessão. Agora a única adaptação de qualidade é a resolução (ver adaptive.ts).
-export const SCREEN_MAX_KBPS = 24_000
+// Teto de 50 Mb/s: 24 Mb/s dava ~0,23 bit por pixel em 1080p a 50 fps, e era o teto
+// que travava a imagem em movimento — na medição o estimador do navegador chegou a
+// 32 Mb/s com o alvo parado em 24 e QP 36. O teto não é alvo: quem manda na taxa é o
+// controle de congestionamento, então um teto alto não sobrecarrega rede fraca; só
+// deixa a conexão boa usar o que tem.
+export const SCREEN_MAX_KBPS = 50_000
 
 export function viewerProfile(_viewers: number): { maxBitrate: number; maxHeight: number } {
   return { maxBitrate: SCREEN_MAX_KBPS * 1000, maxHeight: 0 }
@@ -314,41 +316,23 @@ export function answerVideoCodec(sdp: string): string {
  */
 const H264_LEVEL_42 = '2a'
 
-function addFmtpHint(params: string, key: string, value: number): string {
-  const pattern = new RegExp(`${key}=`, 'i')
-  return pattern.test(params) ? params : `${params};${key}=${value}`
-}
-
 /**
- * Dicas de transporte do vídeo no SDP. O `setParameters` é a via dinâmica, mas o
- * Chromium lê `x-google-start-bitrate` na negociação, e é ela que define o alvo
- * inicial do encoder: sem ela a taxa subia de ~2,7 Mb/s em degraus de ~15% por
- * segundo, o que deixava a imagem pixelada nos primeiros segundos. Medido nesta
- * máquina, a dica de 10 Mb/s fez o encoder começar em ~20 Mb/s com QP 16–18.
+ * Sobe o `profile-level-id` do H.264 para o nível 4.2 e não mexe em mais nada no SDP.
  *
- * `x-google-max-bitrate` é ignorado quando `maxBitrate` está definido no encoding
- * (o próprio Chromium documenta isso), então o teto real vem do `setParameters`.
- * O H.264 também sobe para o nível 4.2 para 720p60 caber no nível.
+ * O nível é a única parte da negociação que mudou o resultado medido: o H.265 de
+ * hardware e o H.264 continuam como o navegador os descreve. As dicas
+ * `x-google-start-bitrate` saíram porque o teste com relay mostrou que o alvo do
+ * encoder não sobe por elas: cada conexão nova começa em 1–3 Mb/s do mesmo jeito.
  */
-export function withH264StartBitrate(
-  sdp: string,
-  kbps = 10_000,
-  maxKbps = SCREEN_MAX_KBPS,
-  minKbps = 1_500,
-): string {
+export function withH264Level42(sdp: string): string {
   return sdp.replace(
     /(a=fmtp:(\d+) ([^\r\n]*(?:profile-level-id|profile-id)=[^\r\n]*))/g,
-    (line, _full, payload: string, params: string) => {
-      let next = params
-      if (/profile-level-id=[0-9a-f]{6}/i.test(next)) {
-        next = next.replace(
-          /profile-level-id=([0-9a-f]{4})([0-9a-f]{2})/i,
-          `profile-level-id=$1${H264_LEVEL_42}`,
-        )
-      }
-      next = addFmtpHint(next, 'x-google-start-bitrate', kbps)
-      next = addFmtpHint(next, 'x-google-max-bitrate', maxKbps)
-      next = addFmtpHint(next, 'x-google-min-bitrate', minKbps)
+    (linha, _full, payload: string, params: string) => {
+      if (!/profile-level-id=[0-9a-f]{6}/i.test(params)) return linha
+      const next = params.replace(
+        /profile-level-id=([0-9a-f]{4})[0-9a-f]{2}/i,
+        `profile-level-id=$1${H264_LEVEL_42}`,
+      )
       return `a=fmtp:${payload} ${next}`
     },
   )
@@ -399,6 +383,34 @@ export function preferHardwareEncoding(transceiver: RTCRtpTransceiver): string[]
     // Navegador sem setCodecPreferences: segue com a escolha padrão dele.
     return []
   }
+}
+
+/**
+ * Quantas vezes uma conexão nova pode ser refeita quando o sender da tela fica sem
+ * quadros. Medido no teste real: depois de fechar uma conexão e abrir outra na mesma
+ * track, o encoder de hardware (HEVC via Media Foundation) às vezes não inicia — a
+ * conexão fica `connected`, a track `live` e o encoding `active`, mas `framesEncoded`
+ * não sobe e `encoderImplementation` fica vazio, sem nenhum erro. Reanexar a track,
+ * desligar e religar (`enabled`) e reanexar uma cópia não resolve; só uma conexão
+ * nova. Duas tentativas cobrem a corrida sem entrar em laço com uma captura parada.
+ */
+export const SCREEN_RECOVERY_TRIES = 2
+
+/**
+ * O que fazer com o sender da tela a partir da contagem de quadros do encoder.
+ *
+ * `depois > antes` é a única prova de que a imagem está saindo: a conexão pode estar
+ * `connected` e a track `live` com o encoder parado, que é justamente o estado que
+ * deixa a tela preta para quem assiste depois de um refazer de conexão.
+ */
+export function planSenderRecovery(
+  antes: number | null,
+  depois: number | null,
+  tentativas: number,
+): 'ok' | 'refazer' | 'desistir' {
+  if (antes === null || depois === null) return 'ok'
+  if (depois > antes) return 'ok'
+  return tentativas < SCREEN_RECOVERY_TRIES ? 'refazer' : 'desistir'
 }
 
 // Chave de uma conexão: a mesma dupla tem uma de saída (eu transmito) e uma de
