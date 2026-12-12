@@ -332,7 +332,11 @@ export default function Settings({ account = null, onSignIn, onSignOut }: Props)
                   )}
                 </>
               )}
-              {authError && <p className="field-error">{authError}</p>}
+              {authError && (
+                <p className="field-error" role="alert">
+                  {authError}
+                </p>
+              )}
             </section>
 
             <section className="card settings-section">
@@ -361,7 +365,11 @@ export default function Settings({ account = null, onSignIn, onSignOut }: Props)
                 O teste só mede o nível, nada é transmitido. Os nomes dos aparelhos aparecem depois de o app usar o
                 microfone ou a câmera uma vez.
               </p>
-              {micError && <p className="field-error">{micError}</p>}
+              {micError && (
+                <p className="field-error" role="alert">
+                  {micError}
+                </p>
+              )}
 
               <label className="audio-pick">
                 <span>Ganho do microfone</span>
@@ -389,7 +397,11 @@ export default function Settings({ account = null, onSignIn, onSignOut }: Props)
                 </select>
               </label>
 
-              {deviceError && <p className="field-error">{deviceError}</p>}
+              {deviceError && (
+                <p className="field-error" role="alert">
+                  {deviceError}
+                </p>
+              )}
               <p className="settings-note">
                 A sala lembra destes aparelhos e continua com o menu dela para trocar no meio de uma transmissão.
               </p>
@@ -443,7 +455,11 @@ export default function Settings({ account = null, onSignIn, onSignOut }: Props)
                 <span>Iniciar com o Windows</span>
               </label>
               {autoStart === null && <p className="settings-note">O início com o sistema só existe no app instalado.</p>}
-              {autoStartError && <p className="field-error">{autoStartError}</p>}
+              {autoStartError && (
+                <p className="field-error" role="alert">
+                  {autoStartError}
+                </p>
+              )}
               <p className="settings-note">
                 Fechar a janela não encerra o Sinal: ele continua na bandeja, com a transmissão no ar. Para sair de
                 verdade, use "Sair" no menu do ícone.

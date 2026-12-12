@@ -208,20 +208,22 @@ export default function Room({ code, isOwner, friends, onInvite }: Props) {
         <div className="card gate">
           <Logo />
           <h2>Entrando na sala {code}</h2>
-          <p className="muted">Como você quer aparecer para o pessoal?</p>
-          <input
-            value={draft}
-            onChange={(event) => setDraft(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter' && draft.trim()) {
-                localStorage.setItem('sinal:nome', draft.trim().slice(0, 24))
-                setName(draft.trim().slice(0, 24))
-              }
-            }}
-            placeholder="Seu nome"
-            maxLength={24}
-            autoFocus
-          />
+          <label className="field">
+            <span>Seu nome</span>
+            <input
+              value={draft}
+              onChange={(event) => setDraft(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' && draft.trim()) {
+                  localStorage.setItem('sinal:nome', draft.trim().slice(0, 24))
+                  setName(draft.trim().slice(0, 24))
+                }
+              }}
+              placeholder="como os outros vão te ver"
+              maxLength={24}
+              autoFocus
+            />
+          </label>
           <button
             className="button primary large"
             onClick={() => {

@@ -593,7 +593,11 @@ export default function Home({
             </ul>
           )}
 
-          {friendError && <p className="field-error">{friendError}</p>}
+          {friendError && (
+            <p className="field-error" role="alert">
+              {friendError}
+            </p>
+          )}
           {friendMessage && <p className="friend-note">{friendMessage}</p>}
         </aside>
       )}
