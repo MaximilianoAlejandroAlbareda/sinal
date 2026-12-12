@@ -497,17 +497,24 @@ input:focus {
   margin-left: auto;
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: var(--space-1);
 }
 
-.home-top-actions .changelog-button {
-  align-self: center;
+/* Entrar e o chip da conta ocupam o mesmo lugar: o grupo de identidade, com uma
+   divisória que o separa dos links de topo. Assim a faixa não muda de forma quando
+   a pessoa entra ou sai. */
+.home-me {
+  display: flex;
+  align-items: center;
+  margin-left: var(--space-2);
+  padding-left: var(--space-4);
+  border-left: 1px solid var(--line);
 }
 
 .account-chip {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-2);
   -webkit-app-region: no-drag;
 }
 
@@ -538,7 +545,13 @@ input:focus {
   margin: auto;
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: var(--space-5);
+}
+
+/* Sem conta não existe a barra de 340 px à direita. A coluna fica um pouco mais
+   larga para a tela não parecer puxada para um lado só. */
+.home-solo .home-copy {
+  width: min(680px, 100%);
 }
 
 .home-hint {
@@ -547,6 +560,31 @@ input:focus {
   color: var(--muted);
   font-size: var(--text-13);
   line-height: 1.5;
+}
+
+/* Amigos numa barra de altura inteira, colada na borda direita: a lista cresce sem
+   empurrar o cartão da sala e a janela maximizada não fica com vazio do lado. O
+   mesmo painel serve à sala na fase 3. */
+.friends {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  width: 340px;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 52px 18px 20px;
+  background: var(--surface);
+  border-left: 1px solid var(--line);
+  overflow: auto;
+}
+
+/* O campo mostra o código em maiúsculas espaçadas, e o texto de exemplo com esse
+   mesmo espaçamento não cabe nos 340 px da barra: o exemplo fica mais junto para
+   aparecer inteiro, sem mudar o espaçamento do código digitado. */
+.friends .code-input::placeholder {
+  letter-spacing: 0.08em;
 }
 
 @media (max-width: 1024px) {
@@ -573,24 +611,6 @@ input:focus {
     border-top: 1px solid var(--line);
     padding: 18px;
   }
-}
-
-/* Amigos numa barra de altura inteira, colada na borda direita: a lista cresce sem
-   empurrar o cartão da sala e a janela maximizada não fica com vazio do lado. O
-   mesmo painel serve à sala na fase 3. */
-.friends {
-  position: relative;
-  z-index: 1;
-  flex: none;
-  width: 340px;
-  height: 100%;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 52px 18px 20px;
-  background: var(--surface);
-  border-left: 1px solid var(--line);
-  overflow: auto;
 }
 
 /* Janela baixa, com a barra ao lado: a home fica mais alta que a área livre e a
@@ -2083,23 +2103,26 @@ input:focus {
 
 /* ---------- novidades ---------- */
 
-/* Fica no fluxo da tela inicial, abaixo das características: sem fundo, para não
-   competir com o cartão de criar/entrar na sala. */
-.changelog-button {
-  align-self: flex-start;
+/* "Configurações" e "Novidades": os dois são links de topo, não ação de sala. O
+   mesmo botão compacto para os dois; sem fundo até o ponteiro passar. */
+.top-link {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 0;
+  gap: var(--space-2);
+  height: 28px;
+  padding: 0 var(--space-3);
   border: 0;
+  border-radius: var(--radius-inner);
   background: none;
   color: var(--muted);
+  font: inherit;
   font-size: var(--text-13);
   cursor: pointer;
   -webkit-app-region: no-drag;
 }
 
-.changelog-button:hover {
+.top-link:hover {
+  background: rgba(255, 255, 255, 0.05);
   color: var(--text);
 }
 
