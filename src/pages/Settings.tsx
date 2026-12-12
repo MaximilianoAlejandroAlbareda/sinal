@@ -23,8 +23,20 @@ const MIC_GAIN_KEY = 'sinal:mic-gain'
 
 const QUALITY_HINT: Record<Quality, string> = {
   auto: '1080p a 60 fps, com o detalhe protegido e a banda ajustada à conexão de cada espectador.',
-  sharp: 'Prioriza texto, planilha e código. Não corta fps nem banda: a conexão continua decidindo o resto.',
+  sharp: 'Prioriza texto, planilha e código, com a imagem mais firme. A conexão continua decidindo a banda e o frame rate.',
 }
+
+// Cada categoria é uma página própria; o índice troca o cartão à vista. O id fica no
+// painel para leitores de tela.
+const SECTIONS = [
+  { id: 'conta', label: 'Conta' },
+  { id: 'voz', label: 'Voz e vídeo' },
+  { id: 'transmissao', label: 'Transmissão' },
+  { id: 'sistema', label: 'Sistema e avisos' },
+  { id: 'padroes', label: 'Padrões' },
+] as const
+
+type SectionId = (typeof SECTIONS)[number]['id']
 
 const AUDIO_LABEL: Record<AudioDefault, string> = {
   auto: 'Automático (o aplicativo da janela)',
@@ -39,9 +51,10 @@ type Props = {
 }
 
 /**
- * Configurações do aparelho numa página só (#/config). Nada aqui muda a transmissão
- * que está no ar: o perfil vale para a próxima, e os dispositivos são o padrão com que
- * a sala começa.
+ * Configurações do aparelho (#/config), divididas por categoria: o índice troca o
+ * painel, em vez de uma coluna longa em que as duas últimas seções caíam no mesmo
+ * ponto do rolo. Nada aqui muda a transmissão que está no ar: o perfil vale para a
+ * próxima, e os dispositivos são o padrão com que a sala começa.
  */
 export default function Settings({ account = null, onSignIn, onSignOut }: Props) {
   const [settings, setSettings] = useState<Settings>(() => readSettings())
@@ -63,6 +76,10 @@ export default function Settings({ account = null, onSignIn, onSignOut }: Props)
   const [busy, setBusy] = useState(false)
   const [authError, setAuthError] = useState('')
   const [message, setMessage] = useState('')
+  // A tela salva sozinha; sem um aviso, não dava para saber se a escolha entrou.
+  const [saved, setSaved] = useState(false)
+  const savedTimer = useRef(0)
+  const [section, setSection] = useState<SectionId>('conta')
 
   // Teste do microfone: um medidor de nível solto, que não publica nada. Ele só
   // existe enquanto esta tela estiver aberta.
@@ -93,9 +110,18 @@ export default function Settings({ account = null, onSignIn, onSignOut }: Props)
       ?.getVersion?.()
       .then((value: unknown) => setVersion(String(value ?? '')))
       .catch(() => setVersion(''))
-    return () => stopMicTest()
+    return () => {
+      stopMicTest()
+      window.clearTimeout(savedTimer.current)
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
+  function markSaved() {
+    setSaved(true)
+    window.clearTimeout(savedTimer.current)
+    savedTimer.current = window.setTimeout(() => setSaved(false), 2000)
+  }
 
   function stopMicTest() {
     const running = testRef.current
@@ -144,6 +170,7 @@ export default function Settings({ account = null, onSignIn, onSignOut }: Props)
     setSettings(next)
     writeSettings(next)
     setMessage('')
+    markSaved()
   }
 
   function updateSounds(patch: Partial<Settings['sounds']>) {
@@ -157,11 +184,13 @@ export default function Settings({ account = null, onSignIn, onSignOut }: Props)
       return
     }
     localStorage.setItem('sinal:nome', clean)
+    markSaved()
   }
 
   function chooseMic(value: string) {
     setMicId(value)
     localStorage.setItem(MIC_KEY, value)
+    markSaved()
     // Um teste em andamento está preso ao aparelho antigo.
     if (testRef.current) {
       stopMicTest()
@@ -172,12 +201,14 @@ export default function Settings({ account = null, onSignIn, onSignOut }: Props)
   function chooseCamera(value: string) {
     setCameraId(value)
     localStorage.setItem(CAMERA_KEY, value)
+    markSaved()
   }
 
   function chooseGain(value: number) {
     const gain = Math.min(GAIN_MAX, Math.max(0, value))
     setMicGain(gain)
     localStorage.setItem(MIC_GAIN_KEY, String(gain))
+    markSaved()
   }
 
   async function toggleAutoStart(on: boolean) {
@@ -187,6 +218,7 @@ export default function Settings({ account = null, onSignIn, onSignOut }: Props)
       // O valor que volta é o que vale de fato: o Windows pode recusar o pedido.
       const applied = await window.sinal.setAutoStart(on)
       setAutoStart(Boolean(applied))
+      if (Boolean(applied) === on) markSaved()
       if (Boolean(applied) !== on) setAutoStartError('O Windows não aceitou a mudança.')
     } catch {
       setAutoStartError('Não foi possível mudar o início com o sistema.')
@@ -284,11 +316,29 @@ export default function Settings({ account = null, onSignIn, onSignOut }: Props)
           </div>
         </header>
 
-        <main className="home-main">
-          <div className="home-copy settings">
-            <h1 className="settings-title">Configurações</h1>
+        <main className="home-main settings-main">
+          <nav className="settings-nav" aria-label="Seções das configurações">
+            {SECTIONS.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setSection(item.id)}
+                aria-current={section === item.id ? 'page' : undefined}
+              >
+                {item.label}
+              </button>
+            ))}
+          </nav>
 
-            <section className="card settings-section">
+          <div className="home-copy settings">
+            <div className="settings-head">
+              <h1 className="settings-title">Configurações</h1>
+              <span className="settings-saved" role="status">
+                {saved ? 'Salvo' : ''}
+              </span>
+            </div>
+
+            <section className="card settings-section" id="config-conta" hidden={section !== 'conta'}>
               <h2>Conta</h2>
               <label className="field">
                 <span>Seu nome</span>
@@ -339,7 +389,7 @@ export default function Settings({ account = null, onSignIn, onSignOut }: Props)
               )}
             </section>
 
-            <section className="card settings-section">
+            <section className="card settings-section" id="config-voz" hidden={section !== 'voz'}>
               <h2>Voz e vídeo</h2>
               <label className="audio-pick">
                 <span>Microfone</span>
@@ -407,7 +457,11 @@ export default function Settings({ account = null, onSignIn, onSignOut }: Props)
               </p>
             </section>
 
-            <section className="card settings-section">
+            <section
+              className="card settings-section"
+              id="config-transmissao"
+              hidden={section !== 'transmissao'}
+            >
               <h2>Transmissão</h2>
               <label className="audio-pick">
                 <span>Qualidade</span>
@@ -443,7 +497,7 @@ export default function Settings({ account = null, onSignIn, onSignOut }: Props)
               </p>
             </section>
 
-            <section className="card settings-section">
+            <section className="card settings-section" id="config-sistema" hidden={section !== 'sistema'}>
               <h2>Sistema e avisos</h2>
               <label className="checkbox">
                 <input
@@ -491,18 +545,26 @@ export default function Settings({ account = null, onSignIn, onSignOut }: Props)
               </label>
             </section>
 
-            <section className="card settings-section">
+            {/* Restaurar mora longe da versão: é uma ação que apaga escolhas, não uma
+                informação do app. */}
+            <section className="card settings-section" id="config-padroes" hidden={section !== 'padroes'}>
+              <h2>Padrões</h2>
+              <p className="settings-note">
+                Restaurar volta só as preferências desta tela: nome, conta e sessão ficam como estão.
+              </p>
               <div className="settings-row">
-                <span className="settings-version">Sinal {version || 'versão não informada'}</span>
                 <button type="button" className="button ghost small" onClick={restoreDefaults}>
                   Restaurar padrões
                 </button>
               </div>
-              <p className="settings-note">
-                Restaurar volta só as preferências desta tela: nome, conta e sessão ficam como estão.
-              </p>
-              {message && <p className="settings-note">{message}</p>}
+              {message && (
+                <p className="settings-note" role="status">
+                  {message}
+                </p>
+              )}
             </section>
+
+            <p className="settings-version">Sinal {version || 'versão não informada'}</p>
           </div>
         </main>
       </div>
