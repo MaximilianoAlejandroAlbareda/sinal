@@ -26,14 +26,17 @@ const QUALITY_HINT: Record<Quality, string> = {
   sharp: 'Prioriza texto, planilha e código, com a imagem mais firme. A conexão continua decidindo a banda e o frame rate.',
 }
 
-// O índice leva a cada cartão; o id também serve de âncora para leitores de tela.
+// Cada categoria é uma página própria; o índice troca o cartão à vista. O id fica no
+// painel para leitores de tela.
 const SECTIONS = [
-  { id: 'config-conta', label: 'Conta' },
-  { id: 'config-voz', label: 'Voz e vídeo' },
-  { id: 'config-transmissao', label: 'Transmissão' },
-  { id: 'config-sistema', label: 'Sistema e avisos' },
-  { id: 'config-padroes', label: 'Padrões' },
+  { id: 'conta', label: 'Conta' },
+  { id: 'voz', label: 'Voz e vídeo' },
+  { id: 'transmissao', label: 'Transmissão' },
+  { id: 'sistema', label: 'Sistema e avisos' },
+  { id: 'padroes', label: 'Padrões' },
 ] as const
+
+type SectionId = (typeof SECTIONS)[number]['id']
 
 const AUDIO_LABEL: Record<AudioDefault, string> = {
   auto: 'Automático (o aplicativo da janela)',
@@ -48,9 +51,10 @@ type Props = {
 }
 
 /**
- * Configurações do aparelho numa página só (#/config). Nada aqui muda a transmissão
- * que está no ar: o perfil vale para a próxima, e os dispositivos são o padrão com que
- * a sala começa.
+ * Configurações do aparelho (#/config), divididas por categoria: o índice troca o
+ * painel, em vez de uma coluna longa em que as duas últimas seções caíam no mesmo
+ * ponto do rolo. Nada aqui muda a transmissão que está no ar: o perfil vale para a
+ * próxima, e os dispositivos são o padrão com que a sala começa.
  */
 export default function Settings({ account = null, onSignIn, onSignOut }: Props) {
   const [settings, setSettings] = useState<Settings>(() => readSettings())
@@ -75,6 +79,7 @@ export default function Settings({ account = null, onSignIn, onSignOut }: Props)
   // A tela salva sozinha; sem um aviso, não dava para saber se a escolha entrou.
   const [saved, setSaved] = useState(false)
   const savedTimer = useRef(0)
+  const [section, setSection] = useState<SectionId>('conta')
 
   // Teste do microfone: um medidor de nível solto, que não publica nada. Ele só
   // existe enquanto esta tela estiver aberta.
@@ -116,13 +121,6 @@ export default function Settings({ account = null, onSignIn, onSignOut }: Props)
     setSaved(true)
     window.clearTimeout(savedTimer.current)
     savedTimer.current = window.setTimeout(() => setSaved(false), 2000)
-  }
-
-  // O índice rola até o cartão. A rolagem suave é opcional: quem pediu menos
-  // movimento no sistema chega ao mesmo lugar sem animação.
-  function goToSection(id: string) {
-    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    document.getElementById(id)?.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' })
   }
 
   function stopMicTest() {
@@ -320,9 +318,14 @@ export default function Settings({ account = null, onSignIn, onSignOut }: Props)
 
         <main className="home-main settings-main">
           <nav className="settings-nav" aria-label="Seções das configurações">
-            {SECTIONS.map((section) => (
-              <button key={section.id} type="button" onClick={() => goToSection(section.id)}>
-                {section.label}
+            {SECTIONS.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setSection(item.id)}
+                aria-current={section === item.id ? 'page' : undefined}
+              >
+                {item.label}
               </button>
             ))}
           </nav>
@@ -335,7 +338,7 @@ export default function Settings({ account = null, onSignIn, onSignOut }: Props)
               </span>
             </div>
 
-            <section className="card settings-section" id="config-conta">
+            <section className="card settings-section" id="config-conta" hidden={section !== 'conta'}>
               <h2>Conta</h2>
               <label className="field">
                 <span>Seu nome</span>
@@ -382,7 +385,7 @@ export default function Settings({ account = null, onSignIn, onSignOut }: Props)
               {authError && <p className="field-error">{authError}</p>}
             </section>
 
-            <section className="card settings-section" id="config-voz">
+            <section className="card settings-section" id="config-voz" hidden={section !== 'voz'}>
               <h2>Voz e vídeo</h2>
               <label className="audio-pick">
                 <span>Microfone</span>
@@ -442,7 +445,11 @@ export default function Settings({ account = null, onSignIn, onSignOut }: Props)
               </p>
             </section>
 
-            <section className="card settings-section" id="config-transmissao">
+            <section
+              className="card settings-section"
+              id="config-transmissao"
+              hidden={section !== 'transmissao'}
+            >
               <h2>Transmissão</h2>
               <label className="audio-pick">
                 <span>Qualidade</span>
@@ -478,7 +485,7 @@ export default function Settings({ account = null, onSignIn, onSignOut }: Props)
               </p>
             </section>
 
-            <section className="card settings-section" id="config-sistema">
+            <section className="card settings-section" id="config-sistema" hidden={section !== 'sistema'}>
               <h2>Sistema e avisos</h2>
               <label className="checkbox">
                 <input
@@ -524,7 +531,7 @@ export default function Settings({ account = null, onSignIn, onSignOut }: Props)
 
             {/* Restaurar mora longe da versão: é uma ação que apaga escolhas, não uma
                 informação do app. */}
-            <section className="card settings-section" id="config-padroes">
+            <section className="card settings-section" id="config-padroes" hidden={section !== 'padroes'}>
               <h2>Padrões</h2>
               <p className="settings-note">
                 Restaurar volta só as preferências desta tela: nome, conta e sessão ficam como estão.

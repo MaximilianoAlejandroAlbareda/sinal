@@ -1761,8 +1761,8 @@ input:focus {
 
 /* ---------- configurações ---------- */
 
-/* Página de configurações: índice à esquerda e uma coluna de cartões, mais larga que a
-   home porque cada cartão tem rótulo, controle e explicação na mesma linha. */
+/* Página de configurações: índice à esquerda e um painel, mais largo que a home porque
+   cada categoria tem rótulo, controle e explicação na mesma linha. */
 .settings-main {
   display: grid;
   grid-template-columns: 172px minmax(0, 720px);
@@ -1776,8 +1776,7 @@ input:focus {
   gap: 18px;
 }
 
-/* O índice gruda no topo enquanto a coluna rola: com seis cartões, voltar ao começo
-   para trocar de assunto era o único caminho. */
+/* O índice fica ao lado do painel e marca a categoria à vista. */
 .settings-nav {
   position: sticky;
   top: 0;
@@ -1806,6 +1805,11 @@ input:focus {
   color: var(--text);
 }
 
+.settings-nav button[aria-current='page'] {
+  background: rgba(196, 181, 253, 0.1);
+  color: var(--accent-soft);
+}
+
 /* Aviso de "Salvo" ao lado do título: a tela salva sozinha e antes não dizia nada. A
    altura fica reservada para o título não pular quando o aviso aparece. */
 .settings-head {
@@ -1828,7 +1832,7 @@ input:focus {
   font-size: 12px;
 }
 
-/* Janela estreita: o índice vira uma faixa acima dos cartões. */
+/* Janela estreita: o índice vira uma faixa acima do painel. */
 @media (max-width: 900px) {
   .settings-main {
     grid-template-columns: minmax(0, 1fr);
@@ -1852,8 +1856,12 @@ input:focus {
 .settings-section {
   gap: 12px;
   padding: 20px;
-  /* Chegar pelo índice não deixa o cartão encostado na borda do topo. */
-  scroll-margin-top: 12px;
+}
+
+/* O cartão é flex; sem esta regra o atributo hidden perderia para o display dele e as
+   categorias continuariam todas à vista. */
+.settings-section[hidden] {
+  display: none;
 }
 
 .settings-section > h2 {
