@@ -1761,11 +1761,86 @@ input:focus {
 
 /* ---------- configurações ---------- */
 
-/* Página de configurações: uma coluna de cartões, mais larga que a home porque cada
-   cartão tem rótulo, controle e explicação na mesma linha. */
+/* Página de configurações: índice à esquerda e uma coluna de cartões, mais larga que a
+   home porque cada cartão tem rótulo, controle e explicação na mesma linha. */
+.settings-main {
+  display: grid;
+  grid-template-columns: 172px minmax(0, 720px);
+  justify-content: center;
+  align-content: start;
+  gap: 28px;
+}
+
 .settings {
   width: min(720px, 100%);
   gap: 18px;
+}
+
+/* O índice gruda no topo enquanto a coluna rola: com seis cartões, voltar ao começo
+   para trocar de assunto era o único caminho. */
+.settings-nav {
+  position: sticky;
+  top: 0;
+  align-self: start;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-top: 6px;
+}
+
+.settings-nav button {
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.settings-nav button:hover {
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text);
+}
+
+/* Aviso de "Salvo" ao lado do título: a tela salva sozinha e antes não dizia nada. A
+   altura fica reservada para o título não pular quando o aviso aparece. */
+.settings-head {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+}
+
+.settings-saved {
+  min-height: 16px;
+  color: var(--accent-soft);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.settings-version {
+  margin: 0;
+  padding: 0 2px 8px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+/* Janela estreita: o índice vira uma faixa acima dos cartões. */
+@media (max-width: 900px) {
+  .settings-main {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .settings-nav {
+    position: static;
+    flex-direction: row;
+    flex-wrap: wrap;
+    padding-top: 0;
+  }
 }
 
 .settings-title {
@@ -1777,6 +1852,8 @@ input:focus {
 .settings-section {
   gap: 12px;
   padding: 20px;
+  /* Chegar pelo índice não deixa o cartão encostado na borda do topo. */
+  scroll-margin-top: 12px;
 }
 
 .settings-section > h2 {
