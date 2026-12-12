@@ -5,11 +5,13 @@ import type { AudioProcess } from '../env'
 import { qualityProfile, type Quality } from './settings'
 
 const SCREEN_BASE = {
-  // Limitar a resolução capturada evita sobrecarregar o encoder (e a banda) quando
-  // a fonte é 4K: o Chromium ainda entrega frames estáveis em 1080p e o tuning
-  // (scaleResolutionDownBy) não precisa compensar sozinho.
-  width: { ideal: 1920, max: 1920 },
-  height: { ideal: 1080, max: 1080 },
+  // A captura não corta em 1920×1080. O teto existe só para declarar o tamanho
+  // desejado: sem limite nenhum, o Chromium encaixa a fonte na resolução do monitor
+  // principal (uma janela de 2200×1100 saía 1920×960). 8K cobre qualquer tela comum,
+  // o navegador nunca amplia e quem não sustenta cede pixels pelo controlador
+  // adaptativo, com medição.
+  width: { max: 7680 },
+  height: { max: 4320 },
   // resizeMode: 'none' pede para o navegador não encaixar a fonte num tamanho fixo.
   // Sem isso, quando a janela capturada muda de formato (ex.: vídeo em tela cheia) o
   // Chromium recorta a imagem para caber no enquadramento antigo — some a parte de baixo.
@@ -17,9 +19,9 @@ const SCREEN_BASE = {
 }
 
 /**
- * Restrições da captura de tela para o perfil escolhido. O frame rate é a parte que
- * muda aqui: em "Nitidez" 30 fps é o que deixa a banda ir para o detalhe, e a política
- * de degradação do encoder acompanha (ver qualityProfile).
+ * Restrições da captura de tela para o perfil escolhido. Os dois perfis pedem 60 fps:
+ * o controlador adaptativo pode baixar o teto do sender depois, sem recapturar, e
+ * devolve o frame rate quando a imagem melhora (ver adaptive.ts).
  */
 export function captureVideoFor(quality: Quality = 'auto'): MediaTrackConstraints {
   const { fps } = qualityProfile(quality)

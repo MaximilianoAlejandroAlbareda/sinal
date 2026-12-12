@@ -35,10 +35,17 @@ describe('matchAudioApp', () => {
 })
 
 describe('captureVideoFor', () => {
-  it('mantém 1080p e só o frame rate muda por perfil', () => {
-    expect(captureVideoFor()).toMatchObject({ width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 60 } })
+  it('pede 60 fps sem teto de 1080p na captura', () => {
+    // O teto declara o tamanho desejado ao Chromium, que sem limite encaixa a fonte
+    // na resolução do monitor principal. 8K preserva 4K/5K e nunca amplia.
+    const constraints = captureVideoFor()
+    expect(constraints.width).toEqual({ max: 7680 })
+    expect(constraints.height).toEqual({ max: 4320 })
+    expect(captureVideoFor()).toMatchObject({ frameRate: { ideal: 60 } })
     expect(captureVideoFor('auto')).toMatchObject({ frameRate: { ideal: 60, max: 60 } })
-    expect(captureVideoFor('sharp')).toMatchObject({ frameRate: { ideal: 30, max: 30 } })
+    // Nitidez não corta mais o frame rate na captura: quem cede é o sender, e só
+    // enquanto a imagem está comprimida.
+    expect(captureVideoFor('sharp')).toMatchObject({ frameRate: { ideal: 60, max: 60 } })
   })
 
   it('o perfil Automático é a captura padrão exportada', () => {

@@ -7,6 +7,7 @@ import {
   type LogEvent,
 } from '../../lib/diagnostics'
 import { describeAudioTracks, describeVideoTrack } from '../../lib/captureConfig'
+import { qpThresholdsFor } from '../../lib/adaptive'
 import type { Peer } from '../../lib/signaling'
 import type { RoomState, StreamStats, ViewerStat } from '../../lib/useRoom'
 
@@ -66,7 +67,9 @@ export default function DebugPanel({
         ? 'sim'
         : hardware.includes(false)
           ? 'não'
-          : '—'
+          : 'não informado'
+  const screenPeer = stats.peers.find((peer) => peer.role === 'screen') ?? stats.peers[0]
+  const qpLimits = screenPeer ? qpThresholdsFor(screenPeer.codec) : null
 
   // Mais novo embaixo, como um log de terminal: o acompanhamento é para baixo.
   useEffect(() => {
@@ -141,9 +144,23 @@ export default function DebugPanel({
             <dt>espectadores</dt>
             <dd>{stats.connectedPeers}</dd>
             <dt>codificador</dt>
-            <dd title={encoders.join(' · ')}>{encoders.join(' · ') || '—'}</dd>
+            <dd title={encoders.join(' · ')}>{encoders.join(' · ') || 'não informado'}</dd>
             <dt>hardware</dt>
             <dd>{acceleration}</dd>
+            <dt>codec</dt>
+            <dd>{screenPeer?.codec || 'não informado'}</dd>
+            <dt>teto</dt>
+            <dd>
+              {screenPeer
+                ? `${screenPeer.maxBitrateKbps} kb/s (fixo) · ${screenPeer.maxFramerate} fps · escala ${screenPeer.scale}`
+                : 'não informado'}
+            </dd>
+            <dt>limite</dt>
+            <dd title={screenPeer ? JSON.stringify(screenPeer.limiterDurations) : undefined}>
+              {screenPeer?.limiter || 'não informado'}
+            </dd>
+            <dt>QP alto</dt>
+            <dd>{qpLimits ? `${qpLimits.high} (${screenPeer?.codec || 'sem codec'})` : 'não informado'}</dd>
           </dl>
           {stats.peers.length > 0 && (
             <table className="debug-table">
@@ -151,23 +168,46 @@ export default function DebugPanel({
                 <tr>
                   <th>peer</th>
                   <th>papel</th>
-                  <th>kb/s</th>
+                  <th>kb/s/alvo</th>
                   <th>fps</th>
+                  <th title="fps entregue pela captura, antes do encoder">cap</th>
                   <th>res</th>
+                  <th title={qpLimits ? `QP médio; limiar alto ${qpLimits.high} para ${screenPeer?.codec}` : 'QP médio'}>
+                    QP
+                  </th>
+                  <th title="bits por pixel por quadro no alvo do encoder; abaixo de ~0,06 a imagem blocosa">
+                    bit/px
+                  </th>
                   <th>rtt</th>
                   <th>limite</th>
                 </tr>
               </thead>
               <tbody>
                 {stats.peers.map((peer) => (
-                  <tr key={`${peer.id}:${peer.role}`}>
+                  <tr
+                    key={`${peer.id}:${peer.role}`}
+                    title={`rota ${peer.route || '—'} · banda estimada ${peer.availableKbps ?? '—'} kb/s · máx ${peer.maxBitrateKbps} kb/s / ${peer.maxFramerate} fps / escala ${peer.scale} · codec ${peer.codec || '—'} · NACK ${peer.nack}, PLI ${peer.pli}, FIR ${peer.fir} · captura ${peer.captureFps} fps · encode ${peer.encodeMs} ms · fila ${peer.sendDelayMs} ms · ${JSON.stringify(peer.limiterDurations)}`}
+                  >
                     <td>{peer.id.slice(0, 6)}</td>
                     <td>{peer.role === 'camera' ? 'câmera' : 'tela'}</td>
-                    <td>{peer.kbps}</td>
+                    <td title="atual / alvo interno do encoder">
+                      {peer.kbps}/{peer.targetKbps || '—'}
+                    </td>
                     <td>{peer.fps}</td>
+                    <td>{peer.captureFps || '—'}</td>
                     <td>
                       {peer.width}×{peer.height}
                     </td>
+                    <td
+                      title={
+                        qpLimits
+                          ? `compressão média por quadro; limiar alto ${qpThresholdsFor(peer.codec).high} (${peer.codec || 'sem codec'})`
+                          : 'compressão média por quadro'
+                      }
+                    >
+                      {peer.qp === null ? '—' : peer.qp}
+                    </td>
+                    <td>{peer.bpp || '—'}</td>
                     <td>{peer.rtt === null ? '—' : `${peer.rtt} ms`}</td>
                     <td>{peer.limiter || '—'}</td>
                   </tr>
@@ -200,7 +240,7 @@ export default function DebugPanel({
                   {viewerStats.map((row) => (
                     <tr
                       key={`${row.id}:${row.role}`}
-                      title={`rota ${row.route || '—'} · áudio ${row.audioKbps} kb/s, jitter ${row.audioJitterMs} ms · ${row.freezes} congelamento(s)`}
+                      title={`rota ${row.route || '—'} · áudio ${row.audioKbps} kb/s, jitter ${row.audioJitterMs} ms · ${row.freezes} congelamento(s), ${row.freezeMs} ms no total · decodificador ${row.decoder || '—'} · buffer ${row.jitterBufferMs} ms · NACK ${row.nack}, PLI ${row.pli}`}
                     >
                       <td>{row.id.slice(0, 6)}</td>
                       <td>{row.role === 'camera' ? 'câmera' : 'tela'}</td>

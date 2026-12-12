@@ -49,16 +49,17 @@ export const QUALITY_LABEL: Record<Quality, string> = {
 export type QualityProfile = {
   /** Frame rate que a captura pede e que o encoder pode entregar. */
   fps: number
-  /** Fração do teto de banda de viewerProfile que a tela pode usar. */
-  bitrateScale: number
+  /** Dica de conteúdo da track: detalhe para jogo, texto para código e planilha. */
+  contentHint: 'detail' | 'text'
 }
 
 const PROFILES: Record<Quality, QualityProfile> = {
-  // O comportamento de sempre: 1080p60 e banda dimensionada pelo número de espectadores.
-  auto: { fps: 60, bitrateScale: 1 },
-  // 30 fps corta pela metade o custo de um segundo de vídeo: a mesma banda segura mais
-  // detalhe, que é o que texto e planilha precisam.
-  sharp: { fps: 30, bitrateScale: 0.6 },
+  // O comportamento de sempre: 1080p60, com a banda decidida pela conexão.
+  auto: { fps: 60, contentHint: 'detail' },
+  // Nitidez não corta fps nem banda: ela só pede o modo de texto/detalhe. O corte
+  // fixo de 30 fps e 0,6 do teto deixava a transmissão pior para sempre; agora o
+  // controlador adaptativo cede frame rate só enquanto a imagem está comprimida.
+  sharp: { fps: 60, contentHint: 'text' },
 }
 
 export function qualityProfile(quality: Quality): QualityProfile {
