@@ -37,7 +37,7 @@ const AUDIO_LABEL: Record<AudioDefault, string> = {
 
 type Props = {
   account?: Account | null
-  onSignIn?: () => Promise<unknown>
+  onSignIn?: () => Promise<Account>
   onSignOut?: () => Promise<void>
   embedded?: boolean
   onClose?: () => void
@@ -45,7 +45,6 @@ type Props = {
 
 export default function Settings({ account = null, onSignIn, onSignOut, embedded, onClose }: Props) {
   const [settings, setSettings] = useState<Settings>(() => readSettings())
-  const [name, setName] = useState(() => localStorage.getItem('sinal:nome') ?? '')
   const [micId, setMicId] = useState(() => localStorage.getItem(MIC_KEY) ?? '')
   const [cameraId, setCameraId] = useState(() => localStorage.getItem(CAMERA_KEY) ?? '')
   const [micGain, setMicGain] = useState(() => {
@@ -65,7 +64,7 @@ export default function Settings({ account = null, onSignIn, onSignOut, embedded
   const [message, setMessage] = useState('')
   const [saved, setSaved] = useState(false)
   const savedTimer = useRef(0)
-  const [section, setSection] = useState<SectionId>('conta')
+  const [section, setSection] = useState<SectionId>(() => (account ? 'conta' : 'voz'))
 
   const [testing, setTesting] = useState(false)
   const [level, setLevel] = useState(0)
@@ -154,16 +153,6 @@ export default function Settings({ account = null, onSignIn, onSignOut, embedded
 
   function updateSounds(patch: Partial<Settings['sounds']>) {
     update({ sounds: { ...settings.sounds, ...patch } })
-  }
-
-  function rememberName() {
-    const clean = name.trim().slice(0, 24)
-    if (!clean) {
-      setName(localStorage.getItem('sinal:nome') ?? '')
-      return
-    }
-    localStorage.setItem('sinal:nome', clean)
-    markSaved()
   }
 
   function chooseMic(value: string) {
@@ -268,10 +257,12 @@ export default function Settings({ account = null, onSignIn, onSignOut, embedded
     }
   }
 
+  const sections = SECTIONS
+
   const content = (
     <>
-      <nav className="settings-nav" aria-label="Seções das configurações">
-            {SECTIONS.map((item) => (
+                <nav className="settings-nav" aria-label="Seções das configurações">
+            {sections.map((item) => (
               <button
                 key={item.id}
                 type="button"
@@ -293,18 +284,12 @@ export default function Settings({ account = null, onSignIn, onSignOut, embedded
 
             <section className="card settings-section" id="config-conta" hidden={section !== 'conta'}>
               <h2>Conta</h2>
-              <label className="field">
-                <span>Seu nome</span>
-                <input
-                  value={name}
-                  onChange={(event) => setName(event.target.value)}
-                  onBlur={rememberName}
-                  placeholder="como os outros vão te ver"
-                  maxLength={24}
-                />
-              </label>
-
-              {account ? (
+              {!account && onSignIn && (
+                <button type="button" className="button primary small" onClick={() => void signIn()} disabled={busy}>
+                  {busy ? 'Abrindo o navegador…' : 'Entrar com Google'}
+                </button>
+              )}
+              {account && (
                 <>
                   <div className="settings-row">
                     <span className="account-name">{account.name}</span>
@@ -321,14 +306,6 @@ export default function Settings({ account = null, onSignIn, onSignOut, embedded
                   <p className="settings-note">
                     Este é o seu código de amigo. Quem receber pede amizade com ele, e o pedido aparece na tela inicial.
                   </p>
-                </>
-              ) : (
-                <>
-                  {onSignIn && (
-                    <button type="button" className="button primary small" onClick={() => void signIn()} disabled={busy}>
-                      {busy ? 'Abrindo o navegador…' : 'Entrar com o Google'}
-                    </button>
-                  )}
                 </>
               )}
               {authError && (
