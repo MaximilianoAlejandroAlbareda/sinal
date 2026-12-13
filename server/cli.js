@@ -36,10 +36,12 @@ function createAuth() {
 async function main() {
   const { startServer } = require('./signaling')
   const store = await openStore()
+  const fixedRooms = new Set(await store.listGroupRoomCodes())
   const server = await startServer({
     port: Number.isInteger(requested) && requested > 0 ? requested : 8787,
     host,
     store,
+    fixedRooms,
     verifyIdToken: createAuth(),
   })
   console.log(`Sinal rodando em http://${server.host}:${server.port}`)

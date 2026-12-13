@@ -22,6 +22,24 @@ export type FriendsState = {
 
 export const EMPTY_FRIENDS: FriendsState = { friends: [], incoming: [], outgoing: [], blocked: [], invites: [] }
 
+export type GroupRoom = { code: string; name: string }
+
+export type Group = { id: string; name: string; color: string; owner: boolean; rooms: GroupRoom[] }
+
+export type GroupInviteView = {
+  id: string
+  group: string
+  groupName: string
+  expiresAt: number
+  from: Friend
+}
+
+export type GroupsState = { groups: Group[]; incoming: GroupInviteView[] }
+
+export const EMPTY_GROUPS: GroupsState = { groups: [], incoming: [] }
+
+export type GroupResult = { message: string; group?: string; room?: string }
+
 type PresenceMessage =
   | { type: 'auth'; user: Account; session?: string }
   | { type: 'auth-denied'; message: string }
@@ -34,6 +52,8 @@ type PresenceMessage =
       invites?: RoomInvite[]
     }
   | { type: 'friend-result'; id: string; ok: boolean; message: string }
+  | { type: 'groups'; groups: Group[]; incoming: GroupInviteView[] }
+  | { type: 'group-result'; id: string; ok: boolean; message: string; group?: string; room?: string }
   | { type: 'invite'; invite: RoomInvite }
   | { type: 'invite-gone'; id: string }
   | { type: 'invite-result'; id: string; ok: boolean; message: string; room?: string; expired?: boolean }
@@ -62,6 +82,10 @@ export class Presence {
   private inviteSeq = 0
   private inviteListeners = new Set<(invite: RoomInvite) => void>()
   private room: { code: string; client: string } | null = null
+  private groups: GroupsState = EMPTY_GROUPS
+  private groupListeners = new Set<(state: GroupsState) => void>()
+  private groupActions = new Map<string, { resolve: (result: GroupResult) => void; reject: (error: Error) => void; timer: number }>()
+  private groupSeq = 0
 
   constructor(private onChange: (state: PresenceState) => void) {
     void this.boot()
@@ -123,6 +147,20 @@ export class Presence {
       })
       return
     }
+    if (message.type === 'groups') {
+      this.setGroups({ groups: message.groups ?? [], incoming: message.incoming ?? [] })
+      return
+    }
+    if (message.type === 'group-result') {
+      const waiting = this.groupActions.get(message.id)
+      if (!waiting) return
+      this.groupActions.delete(message.id)
+      window.clearTimeout(waiting.timer)
+      const result = { message: message.message, group: message.group, room: message.room }
+      if (message.ok) waiting.resolve(result)
+      else waiting.reject(new Error(message.message))
+      return
+    }
     if (message.type === 'invite') {
       for (const listener of this.inviteListeners) listener(message.invite)
       return
@@ -166,6 +204,7 @@ export class Presence {
       this.account = null
       void clearSession()
       this.setFriends(EMPTY_FRIENDS)
+      this.setGroups(EMPTY_GROUPS)
       this.emit(this.ws?.readyState === WebSocket.OPEN ? 'open' : 'closed')
       warnLog('presence', 'sessão recusada', { message: message.message })
     }
@@ -214,6 +253,57 @@ export class Presence {
     return () => {
       this.friendListeners.delete(listener)
     }
+  }
+
+  private setGroups(state: GroupsState) {
+    this.groups = state
+    for (const listener of this.groupListeners) listener(state)
+  }
+
+  onGroups(listener: (state: GroupsState) => void): () => void {
+    this.groupListeners.add(listener)
+    listener(this.groups)
+    return () => {
+      this.groupListeners.delete(listener)
+    }
+  }
+
+  createGroup(name: string): Promise<GroupResult> {
+    return this.groupAction('group-create', { name })
+  }
+
+  createGroupRoom(groupId: string, name: string): Promise<GroupResult> {
+    return this.groupAction('group-room-create', { group: groupId, name })
+  }
+
+  deleteGroupRoom(groupId: string, room: string): Promise<GroupResult> {
+    return this.groupAction('group-room-delete', { group: groupId, room })
+  }
+
+  inviteToGroup(groupId: string, to: string): Promise<GroupResult> {
+    return this.groupAction('group-invite', { group: groupId, to })
+  }
+
+  acceptGroupInvite(id: string): Promise<GroupResult> {
+    return this.groupAction('group-invite-accept', { id })
+  }
+
+  declineGroupInvite(id: string): Promise<GroupResult> {
+    return this.groupAction('group-invite-decline', { id })
+  }
+
+  private groupAction(type: string, payload: Record<string, unknown>): Promise<GroupResult> {
+    if (this.ws?.readyState !== WebSocket.OPEN) return Promise.reject(new Error('Sem conexão com o servidor da conta.'))
+    if (!this.token) return Promise.reject(new Error('Entre na sua conta para usar grupos.'))
+    const id = typeof payload.id === 'string' && payload.id ? payload.id : `g${(this.groupSeq += 1)}`
+    return new Promise<GroupResult>((resolve, reject) => {
+      const timer = window.setTimeout(() => {
+        this.groupActions.delete(id)
+        reject(new Error('O servidor não respondeu ao pedido do grupo.'))
+      }, 10_000)
+      this.groupActions.set(id, { resolve, reject, timer })
+      this.send({ ...payload, type, id })
+    })
   }
 
   private action(type: string, payload: Record<string, unknown>): Promise<string> {
@@ -327,6 +417,7 @@ export class Presence {
     if (token) this.send({ type: 'logout', session: token })
     await clearSession()
     this.setFriends(EMPTY_FRIENDS)
+    this.setGroups(EMPTY_GROUPS)
     this.emit(this.ws?.readyState === WebSocket.OPEN ? 'open' : 'closed')
   }
 

@@ -50,6 +50,7 @@ type Props = {
   onInvite?: (id: string) => Promise<string>
   embedded?: boolean
   onImmersiveChange?: (immersive: boolean) => void
+  onJoined?: (code: string) => void
 }
 
 function InviteFriendsMenu({ friends, onInvite }: { friends: FriendsState; onInvite: (id: string) => Promise<string> }) {
@@ -127,7 +128,7 @@ function isGateway() {
   }
 }
 
-export default function Room({ code, isOwner, friends, onInvite, embedded, onImmersiveChange }: Props) {
+export default function Room({ code, isOwner, friends, onInvite, embedded, onImmersiveChange, onJoined }: Props) {
   const [name, setName] = useState(() => localStorage.getItem('sinal:nome') ?? '')
   const [draft, setDraft] = useState('')
   const [gateway, setGateway] = useState(isGateway)
@@ -232,6 +233,7 @@ export default function Room({ code, isOwner, friends, onInvite, embedded, onImm
       onInvite={onInvite}
       embedded={embedded}
       onImmersiveChange={onImmersiveChange}
+      onJoined={onJoined}
     />
   )
 }
@@ -245,6 +247,7 @@ function RoomView({
   onInvite,
   embedded,
   onImmersiveChange,
+  onJoined,
 }: {
   code: string
   name: string
@@ -254,6 +257,7 @@ function RoomView({
   onInvite?: (id: string) => Promise<string>
   embedded?: boolean
   onImmersiveChange?: (immersive: boolean) => void
+  onJoined?: (code: string) => void
 }) {
   const {
     state,
@@ -425,6 +429,10 @@ function RoomView({
   useEffect(() => {
     onImmersiveChange?.(immersive)
   }, [immersive, onImmersiveChange])
+
+  useEffect(() => {
+    if (state === 'joined') onJoined?.(code)
+  }, [state, code, onJoined])
 
   const pickerOpen = picker !== null
   useEffect(() => {
@@ -1618,7 +1626,7 @@ function RoomView({
       )}
 
       {overlays && (
-        <div className="overlay">
+        <div className="overlay solid">
           <div className="card narrow" ref={errorDialogRef} role="dialog" aria-modal="true" tabIndex={-1}>
             <h2>{state === 'closed' ? 'Sala encerrada' : 'Não deu para entrar'}</h2>
             <p className="muted">

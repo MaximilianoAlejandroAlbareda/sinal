@@ -7,6 +7,7 @@ import {
   type Peer,
   type ServerMessage,
 } from './signaling'
+import { readSession } from './identity'
 import { playJoin, playLeave } from './sounds'
 import { qualityProfile, readSettings, type Quality } from './settings'
 import { debugLog, infoLog, incrementMetric, recordMetric, warnLog } from './diagnostics'
@@ -1031,9 +1032,18 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
         }
       },
       (status) => {
-        if (status === 'open') {
-          sigRef.current?.send({ type: 'join', room, name, create: isOwner, clientId: localClientId(), replace: true })
-        }
+        if (status !== 'open') return
+        void readSession().then((stored) => {
+          sigRef.current?.send({
+            type: 'join',
+            room,
+            name,
+            create: isOwner,
+            clientId: localClientId(),
+            replace: true,
+            session: stored?.token,
+          })
+        })
       },
     )
 

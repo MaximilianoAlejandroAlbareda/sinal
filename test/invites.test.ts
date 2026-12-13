@@ -44,10 +44,11 @@ async function world() {
   return { store, presence, rooms, room, ana, beto }
 }
 
-const context = (w: { store: any; presence: any; rooms: any }) => ({
+const context = (w: { store: any; presence: any; rooms: any; fixedRooms?: Set<string> }) => ({
   store: w.store,
   presence: w.presence,
   rooms: w.rooms,
+  fixedRooms: w.fixedRooms ?? new Set<string>(),
 })
 
 async function invite(sock: { ws: any }, msg: Message, w: { store: any; presence: any; rooms: any }) {
@@ -225,6 +226,71 @@ describe('convite de sala', () => {
     await invite(a, { type: 'invite-send', id: 'p1', to: w.beto.id, room: 'ABCD' }, w)
 
     expect(last(a.sent, 'invite-result')).toMatchObject({ ok: true })
+  })
+
+  it('para sala de grupo, só convida quem já está no grupo', async () => {
+    const w = await world()
+    const group = await w.store.createGroup({
+      ownerId: w.ana.id,
+      name: 'Jogatina',
+      color: '#5865f2',
+      roomCode: 'GRP01',
+    })
+    const comGrupo = { ...w, fixedRooms: new Set(['GRP01']) }
+    const a = socket(w.ana.id)
+    const b = socket(w.beto.id)
+    w.presence.add(w.ana.id, a.ws)
+    w.presence.add(w.beto.id, b.ws)
+    w.rooms.delete('ABCD')
+    const sala = { code: 'GRP01', ownerId: 'p1', locked: false, peers: new Map<string, any>() }
+    sala.peers.set('p1', {
+      id: 'p1',
+      client: 'cli-ana',
+      name: 'Ana na sala',
+      live: false,
+      video: false,
+      screen: false,
+      ws: {},
+    })
+    w.rooms.set('GRP01', sala)
+    w.presence.setRoom(w.ana.id, 'GRP01', 'cli-ana')
+
+    await invite(a, { type: 'invite-send', id: 'g1', to: w.beto.id, room: 'GRP01' }, comGrupo)
+    expect(last(a.sent, 'invite-result')).toMatchObject({ ok: false })
+    expect(last(a.sent, 'invite-result')?.message).toContain('não está no grupo')
+    expect(last(b.sent, 'invite')).toBeUndefined()
+
+    await w.store.addGroupMember(group.id, w.beto.id)
+    await invite(a, { type: 'invite-send', id: 'g2', to: w.beto.id, room: 'GRP01' }, comGrupo)
+    expect(last(a.sent, 'invite-result')).toMatchObject({ ok: true, room: 'GRP01' })
+  })
+
+  it('convite antigo para sala de grupo não abre a sala para quem saiu do grupo', async () => {
+    const w = await world()
+    const group = await w.store.createGroup({
+      ownerId: w.ana.id,
+      name: 'Jogatina',
+      color: '#5865f2',
+      roomCode: 'GRP01',
+    })
+    const comGrupo = { ...w, fixedRooms: new Set(['GRP01']) }
+    const b = socket(w.beto.id)
+    w.presence.add(w.beto.id, b.ws)
+    const pendente = await w.store.createRoomInvite({
+      fromId: w.ana.id,
+      toId: w.beto.id,
+      fromName: 'Ana na sala',
+      roomCode: 'GRP01',
+      createdAt: new Date(),
+      expiresAt: new Date(Date.now() + 60_000),
+    })
+    expect(await w.store.isGroupMember(group.id, w.beto.id)).toBe(false)
+
+    await invite(b, { type: 'invite-accept', id: pendente.id }, comGrupo)
+
+    expect(last(b.sent, 'invite-result')).toMatchObject({ ok: false })
+    expect(last(b.sent, 'invite-result')?.message).toContain('Entre no grupo')
+    expect(await w.store.roomInviteById(pendente.id)).toBeNull()
   })
 
   it('sem conta não convida', async () => {

@@ -4,6 +4,7 @@ const http = require('node:http')
 const fs = require('node:fs')
 const path = require('node:path')
 const { WebSocketServer } = require('ws')
+const { sessionHash } = require('./auth')
 const { Presence, handlePresenceMessage } = require('./presence')
 
 const DIST = path.join(__dirname, '..', 'dist')
@@ -76,10 +77,10 @@ function leave(ws) {
   }
 
   broadcast(room, { type: 'peer-left', id: ws.id }, ws)
-  if (room.peers.size === 0) rooms.delete(room.code)
+  if (room.peers.size === 0 && !room.fixed) rooms.delete(room.code)
 }
 
-function handle(ws, msg) {
+async function handle(ws, msg) {
   if (!msg || typeof msg.type !== 'string') return
 
   switch (msg.type) {
@@ -100,10 +101,26 @@ function handle(ws, msg) {
         return
       }
 
+      const groupRoom = ws.store ? await ws.store.groupRoomByCode(code) : null
+      if (groupRoom) {
+        const account =
+          typeof msg.session === 'string' && msg.session ? await ws.store.sessionUser(sessionHash(msg.session)) : null
+        if (!account || !(await ws.store.isGroupMember(groupRoom.groupId, account.id))) {
+          send(ws, { type: 'error', message: 'Esta sala é de um grupo. Entre no grupo para entrar nela.' })
+          return
+        }
+      }
+
       let room = rooms.get(code)
 
       if (!room) {
-        room = { code, ownerId: null, locked: false, peers: new Map() }
+        room = {
+          code,
+          ownerId: null,
+          locked: false,
+          fixed: Boolean(groupRoom) || Boolean(ws.fixedRooms?.has(code)),
+          peers: new Map(),
+        }
         rooms.set(code, room)
       }
 
@@ -258,6 +275,7 @@ function startServer(options = {}) {
   const store = options.store || null
   const verifyIdToken = options.verifyIdToken || null
   const presence = new Presence()
+  const fixedRooms = options.fixedRooms || new Set()
 
   const server = http.createServer(serveStatic)
   const wss = new WebSocketServer({ noServer: true })
@@ -288,6 +306,9 @@ function startServer(options = {}) {
     ws.id = nextId()
     ws.isAlive = true
     ws.room = null
+    ws.store = store
+    ws.fixedRooms = fixedRooms
+    ws.queue = Promise.resolve()
     ws.on('pong', () => {
       ws.isAlive = true
     })
@@ -298,7 +319,9 @@ function startServer(options = {}) {
       } catch {
         return
       }
-      handle(ws, msg)
+      ws.queue = ws.queue
+        .then(() => handle(ws, msg))
+        .catch((err) => console.error('Falha no servidor de sinalização:', err.message))
     })
     ws.on('close', () => leave(ws))
     ws.on('error', () => leave(ws))
@@ -318,7 +341,7 @@ function startServer(options = {}) {
       } catch {
         return
       }
-      handlePresenceMessage(ws, msg, { store, verifyIdToken, presence, rooms }).catch((err) => {
+      handlePresenceMessage(ws, msg, { store, verifyIdToken, presence, rooms, fixedRooms }).catch((err) => {
         console.error('Falha no canal da conta:', err.message)
       })
     })
