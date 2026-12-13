@@ -37,15 +37,24 @@ const AUDIO_LABEL: Record<AudioDefault, string> = {
 
 type Props = {
   account?: Account | null
-  onSignIn?: () => Promise<unknown>
+  name?: string
+  onNameChange?: (name: string) => void
+  onSignIn?: () => Promise<Account>
   onSignOut?: () => Promise<void>
   embedded?: boolean
   onClose?: () => void
 }
 
-export default function Settings({ account = null, onSignIn, onSignOut, embedded, onClose }: Props) {
+export default function Settings({
+  account = null,
+  name = '',
+  onNameChange,
+  onSignIn,
+  onSignOut,
+  embedded,
+  onClose,
+}: Props) {
   const [settings, setSettings] = useState<Settings>(() => readSettings())
-  const [name, setName] = useState(() => localStorage.getItem('sinal:nome') ?? '')
   const [micId, setMicId] = useState(() => localStorage.getItem(MIC_KEY) ?? '')
   const [cameraId, setCameraId] = useState(() => localStorage.getItem(CAMERA_KEY) ?? '')
   const [micGain, setMicGain] = useState(() => {
@@ -65,7 +74,8 @@ export default function Settings({ account = null, onSignIn, onSignOut, embedded
   const [message, setMessage] = useState('')
   const [saved, setSaved] = useState(false)
   const savedTimer = useRef(0)
-  const [section, setSection] = useState<SectionId>('conta')
+  const [section, setSection] = useState<SectionId>(() => (account ? 'conta' : 'voz'))
+  const [draftName, setDraftName] = useState(name)
 
   const [testing, setTesting] = useState(false)
   const [level, setLevel] = useState(0)
@@ -144,6 +154,18 @@ export default function Settings({ account = null, onSignIn, onSignOut, embedded
     }
   }
 
+  function commitName() {
+    const clean = draftName.trim().slice(0, 24)
+    if (!clean) {
+      setDraftName(name)
+      return
+    }
+    setDraftName(clean)
+    if (clean === name) return
+    onNameChange?.(clean)
+    markSaved()
+  }
+
   function update(patch: Partial<Settings>) {
     const next = { ...settings, ...patch }
     setSettings(next)
@@ -154,16 +176,6 @@ export default function Settings({ account = null, onSignIn, onSignOut, embedded
 
   function updateSounds(patch: Partial<Settings['sounds']>) {
     update({ sounds: { ...settings.sounds, ...patch } })
-  }
-
-  function rememberName() {
-    const clean = name.trim().slice(0, 24)
-    if (!clean) {
-      setName(localStorage.getItem('sinal:nome') ?? '')
-      return
-    }
-    localStorage.setItem('sinal:nome', clean)
-    markSaved()
   }
 
   function chooseMic(value: string) {
@@ -268,10 +280,12 @@ export default function Settings({ account = null, onSignIn, onSignOut, embedded
     }
   }
 
+  const sections = SECTIONS
+
   const content = (
     <>
-      <nav className="settings-nav" aria-label="Seções das configurações">
-            {SECTIONS.map((item) => (
+                <nav className="settings-nav" aria-label="Seções das configurações">
+            {sections.map((item) => (
               <button
                 key={item.id}
                 type="button"
@@ -292,22 +306,26 @@ export default function Settings({ account = null, onSignIn, onSignOut, embedded
             </div>
 
             <section className="card settings-section" id="config-conta" hidden={section !== 'conta'}>
-              <h2>Conta</h2>
               <label className="field">
                 <span>Seu nome</span>
                 <input
-                  value={name}
-                  onChange={(event) => setName(event.target.value)}
-                  onBlur={rememberName}
-                  placeholder="como os outros vão te ver"
+                  value={draftName}
+                  onChange={(event) => setDraftName(event.target.value)}
+                  onBlur={commitName}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter') event.currentTarget.blur()
+                  }}
                   maxLength={24}
                 />
               </label>
-
-              {account ? (
+              {!account && onSignIn && (
+                <button type="button" className="button primary small" onClick={() => void signIn()} disabled={busy}>
+                  {busy ? 'Abrindo o navegador…' : 'Entrar com Google'}
+                </button>
+              )}
+              {account && (
                 <>
                   <div className="settings-row">
-                    <span className="account-name">{account.name}</span>
                     <button type="button" className="button ghost small" onClick={() => void signOut()} disabled={busy}>
                       Sair da conta
                     </button>
@@ -322,14 +340,6 @@ export default function Settings({ account = null, onSignIn, onSignOut, embedded
                     Este é o seu código de amigo. Quem receber pede amizade com ele, e o pedido aparece na tela inicial.
                   </p>
                 </>
-              ) : (
-                <>
-                  {onSignIn && (
-                    <button type="button" className="button primary small" onClick={() => void signIn()} disabled={busy}>
-                      {busy ? 'Abrindo o navegador…' : 'Entrar com o Google'}
-                    </button>
-                  )}
-                </>
               )}
               {authError && (
                 <p className="field-error" role="alert">
@@ -339,7 +349,6 @@ export default function Settings({ account = null, onSignIn, onSignOut, embedded
             </section>
 
             <section className="card settings-section" id="config-voz" hidden={section !== 'voz'}>
-              <h2>Voz e vídeo</h2>
               <label className="audio-pick">
                 <span>Microfone</span>
                 <select value={micId} onChange={(event) => chooseMic(event.target.value)}>
@@ -404,7 +413,6 @@ export default function Settings({ account = null, onSignIn, onSignOut, embedded
               id="config-transmissao"
               hidden={section !== 'transmissao'}
             >
-              <h2>Transmissão</h2>
               <label className="audio-pick">
                 <span>Qualidade</span>
                 <select
@@ -435,7 +443,6 @@ export default function Settings({ account = null, onSignIn, onSignOut, embedded
             </section>
 
             <section className="card settings-section" id="config-sistema" hidden={section !== 'sistema'}>
-              <h2>Sistema e avisos</h2>
               <label className="checkbox">
                 <input
                   type="checkbox"
@@ -480,7 +487,6 @@ export default function Settings({ account = null, onSignIn, onSignOut, embedded
 
 
             <section className="card settings-section" id="config-padroes" hidden={section !== 'padroes'}>
-              <h2>Padrões</h2>
               <p className="settings-note">
                 Restaurar volta ao padrão o microfone, a câmera, o ganho do microfone, a qualidade da transmissão
                 e os sons e avisos. Seu nome, sua conta e a sessão ficam como estão.

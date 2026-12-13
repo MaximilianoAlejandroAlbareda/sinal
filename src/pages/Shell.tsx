@@ -69,7 +69,9 @@ type Props = {
   route: Route
   room?: { code: string; host: boolean } | null
   account?: Account | null
-  onSignIn?: () => Promise<unknown>
+  name?: string
+  onNameChange?: (name: string) => void
+  onSignIn?: () => Promise<Account>
   onSignOut?: () => Promise<void>
   friends?: FriendsState
   groups?: GroupsState
@@ -96,6 +98,8 @@ export default function Shell({
   route,
   room = null,
   account = null,
+  name = '',
+  onNameChange,
   onSignIn,
   onSignOut,
   friends = EMPTY_FRIENDS,
@@ -118,10 +122,8 @@ export default function Shell({
   onAcceptGroupInvite,
   onDeclineGroupInvite,
 }: Props) {
-  const [name, setName] = useState(() => localStorage.getItem('sinal:nome') ?? '')
   const [code, setCode] = useState('')
   const [error, setError] = useState('')
-  const [nameError, setNameError] = useState('')
   const [notice, setNotice] = useState('')
   const [recent, setRecent] = useState<string[]>(readRecent)
   const [panelOpen, setPanelOpen] = useState(() => window.innerWidth > 1024)
@@ -134,7 +136,6 @@ export default function Shell({
   const [copiedLink, setCopiedLink] = useState(false)
   const [menuFor, setMenuFor] = useState<string | null>(null)
   const [confirm, setConfirm] = useState<{ id: string; action: 'remove' | 'block' } | null>(null)
-  const [authError, setAuthError] = useState('')
   const [busy, setBusy] = useState(false)
   const [selectedGroup, setSelectedGroup] = useState<string | null>(() => localStorage.getItem(GROUP_KEY))
   const [creatingGroup, setCreatingGroup] = useState(false)
@@ -146,6 +147,7 @@ export default function Shell({
 
   const activeCode = room?.code ?? null
   const activeGroup = groups.groups.find((group) => group.id === selectedGroup) ?? null
+  const displayName = name || account?.name || ''
 
   useEffect(() => {
     if (!notice) return
@@ -196,37 +198,15 @@ export default function Shell({
     return () => window.removeEventListener('keydown', onKey)
   }, [route, room])
 
-  useEffect(() => {
-    if (!account) return
-    const fallback = account.name.trim().slice(0, 24)
-    if (!fallback) return
-    setName((current) => (current.trim() ? current : fallback))
-    if (!localStorage.getItem('sinal:nome')) localStorage.setItem('sinal:nome', fallback)
-  }, [account])
-
-  function rememberName(value: string) {
-    const clean = value.trim().slice(0, 24)
-    if (!clean) {
-      setNameError('Digite seu nome para começar.')
-      return null
-    }
-    localStorage.setItem('sinal:nome', clean)
-    setName(clean)
-    setNameError('')
-    return clean
-  }
-
   function closeSheet() {
     location.hash = room ? `#/sala/${room.code}${room.host ? '?host=1' : ''}` : ''
   }
 
   function createRoom() {
-    if (!rememberName(name)) return
     location.hash = `#/sala/${randomCode()}?host=1`
   }
 
   function joinRoom(value = code) {
-    if (!rememberName(name)) return
     const parsed = extractCode(value)
     if (parsed.length < 4) {
       setError('Informe o código da sala ou cole o link recebido.')
@@ -237,23 +217,9 @@ export default function Shell({
     location.hash = `#/sala/${parsed}`
   }
 
-  async function signIn() {
-    if (!onSignIn) return
-    setBusy(true)
-    setAuthError('')
-    try {
-      await onSignIn()
-    } catch (err) {
-      setAuthError(err instanceof Error ? err.message : 'Não foi possível entrar.')
-    } finally {
-      setBusy(false)
-    }
-  }
-
   async function signOut() {
     if (!onSignOut) return
     setBusy(true)
-    setAuthError('')
     try {
       await onSignOut()
     } finally {
@@ -587,28 +553,11 @@ export default function Shell({
             </div>
           )}
 
-          <div>
-            <p className="p-label">Seu nome</p>
-            <input
-              className="p-name-input"
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              onBlur={() => rememberName(name)}
-              placeholder="como os outros vão te ver"
-              aria-label="Seu nome"
-              maxLength={24}
-            />
-            {!activeGroup && (
-              <button type="button" className="button primary p-create" onClick={createRoom}>
-                Criar uma sala
-              </button>
-            )}
-            {nameError && (
-              <p className="field-error" role="alert">
-                {nameError}
-              </p>
-            )}
-          </div>
+          {!activeGroup && (
+            <button type="button" className="button primary p-create" onClick={createRoom}>
+              Criar uma sala
+            </button>
+          )}
 
           <div>
             <p className="p-label">Entrar numa sala</p>
@@ -957,36 +906,16 @@ export default function Shell({
                 </button>
               </div>
             </div>
-          ) : onSignIn || authError ? (
-            <div>
-              <p className="p-label">Conta</p>
-              {onSignIn && (
-                <button
-                  type="button"
-                  className="button primary small"
-                  style={{ marginTop: 8, width: '100%' }}
-                  onClick={() => void signIn()}
-                  disabled={busy}
-                >
-                  {busy ? 'Abrindo o navegador…' : 'Entrar com Google'}
-                </button>
-              )}
-              {authError && (
-                <p className="field-error" role="alert">
-                  {authError}
-                </p>
-              )}
-            </div>
           ) : null}
         </div>
 
         <div className="p-panel-foot">
           <div className="p-me">
             <span className="p-avatar" aria-hidden="true">
-              {initials(name || account?.name || 'Você')}
+              {initials(displayName || 'Você')}
             </span>
             <span className="p-me-text">
-              <b>{account ? account.name : name.trim() || 'Sem conta'}</b>
+              <b>{displayName}</b>
               {account && <span>Online</span>}
             </span>
           </div>
@@ -1083,6 +1012,8 @@ export default function Shell({
             <Settings
               embedded
               account={account}
+              name={name}
+              onNameChange={onNameChange}
               onSignIn={onSignIn}
               onSignOut={onSignOut}
               onClose={closeSheet}

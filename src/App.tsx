@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import Shell from './pages/Shell'
+import Welcome from './pages/Welcome'
 import UpdateBanner from './components/UpdateBanner'
 import { parseHash, type Route } from './lib/roomRoute'
 import {
@@ -53,6 +54,8 @@ export default function App() {
   const [route, setRoute] = useState<Route>(() => parseHash(location.hash))
   const [prototype, setPrototype] = useState<Prototype>(() => prototypeRoute(location.hash))
   const [account, setAccount] = useState<Account | null>(null)
+  const [needsName, setNeedsName] = useState(() => !localStorage.getItem('sinal:nome'))
+  const [name, setName] = useState(() => localStorage.getItem('sinal:nome') ?? '')
   const [friends, setFriends] = useState<FriendsState>(EMPTY_FRIENDS)
   const [groups, setGroups] = useState<GroupsState>(EMPTY_GROUPS)
   const [friendInvite, setFriendInvite] = useState<string | null>(null)
@@ -100,7 +103,20 @@ export default function App() {
   const signIn = async () => {
     const client = presence.current
     if (!client) throw new Error('Entrar com o Google só funciona no app.')
-    await client.login()
+    return client.login()
+  }
+
+  const finishSetup = (value: string) => {
+    localStorage.setItem('sinal:nome', value)
+    setName(value)
+    setNeedsName(false)
+  }
+
+  const changeName = (value: string) => {
+    const clean = value.trim().slice(0, 24)
+    if (!clean) return
+    localStorage.setItem('sinal:nome', clean)
+    setName(clean)
   }
 
   const signOut = async () => {
@@ -153,11 +169,15 @@ export default function App() {
         <Suspense fallback={null}>
           <PrototypeRoom />
         </Suspense>
+      ) : needsName ? (
+        <Welcome onSignIn={window.sinal?.isDesktop ? signIn : undefined} onDone={finishSetup} />
       ) : (
         <Shell
           route={route}
           room={room}
           account={account}
+          name={name}
+          onNameChange={changeName}
           onSignIn={window.sinal?.isDesktop ? signIn : undefined}
           onSignOut={signOut}
           friends={friends}

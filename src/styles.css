@@ -1866,15 +1866,6 @@ input:focus {
   display: none;
 }
 
-.settings-section > h2 {
-  margin: 0;
-  font-size: var(--text-12);
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--muted);
-}
-
 .settings-row {
   display: flex;
   align-items: center;
