@@ -22,7 +22,7 @@ export type FriendsState = {
 
 export const EMPTY_FRIENDS: FriendsState = { friends: [], incoming: [], outgoing: [], blocked: [], invites: [] }
 
-export type GroupRoom = { code: string; name: string }
+export type GroupRoom = { code: string; name: string; people: number }
 
 export type Group = { id: string; name: string; color: string; owner: boolean; rooms: GroupRoom[] }
 
@@ -350,7 +350,10 @@ export class Presence {
   }
 
   private sendRoom() {
-    if (!this.room) return
+    if (!this.room) {
+      this.send({ type: 'room', code: '', client: '' })
+      return
+    }
     this.send({ type: 'room', code: this.room.code, client: this.room.client })
   }
 

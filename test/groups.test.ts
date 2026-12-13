@@ -124,6 +124,30 @@ describe('grupos', () => {
     expect(last(a.sent, 'group-result')?.message).toContain('pelo menos uma sala')
   })
 
+  it('mostra quantas pessoas há em cada sala', async () => {
+    const w = await world()
+    const a = online(w, socket(w.ana.id), w.ana.id)
+    const b = online(w, socket(w.beto.id), w.beto.id)
+    const id = await createGroup(w, a)
+    await w.store.addGroupMember(id, w.beto.id)
+    const geral = last(a.sent, 'groups')?.groups[0].rooms[0].code
+
+    await run(a, { type: 'groups' }, w)
+    expect(last(a.sent, 'groups')?.groups[0].rooms[0].people).toBe(0)
+
+    w.presence.setRoom(w.ana.id, geral, 'c1')
+    await run(b, { type: 'groups' }, w)
+    expect(last(b.sent, 'groups')?.groups[0].rooms[0].people).toBe(1)
+
+    w.presence.setRoom(w.beto.id, geral, 'c2')
+    await run(a, { type: 'groups' }, w)
+    expect(last(a.sent, 'groups')?.groups[0].rooms[0].people).toBe(2)
+
+    w.presence.setRoom(w.beto.id, '', 'c2')
+    await run(a, { type: 'groups' }, w)
+    expect(last(a.sent, 'groups')?.groups[0].rooms[0].people).toBe(1)
+  })
+
   it(`para no teto de ${ROOM_LIMIT} salas por grupo`, async () => {
     const w = await world()
     const a = online(w, socket(w.ana.id), w.ana.id)

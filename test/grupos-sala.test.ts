@@ -17,8 +17,8 @@ async function subir(store: any, fixedRooms: Set<string>) {
   throw new Error('nenhuma porta livre para o teste')
 }
 
-function connect(port: number) {
-  const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`)
+function connect(port: number, path = '/ws') {
+  const ws = new WebSocket(`ws://127.0.0.1:${port}${path}`)
   const queue: any[] = []
   const waiters: ((message: any) => void)[] = []
   ws.on('message', (raw) => {
@@ -48,6 +48,14 @@ function connect(port: number) {
       }),
     close: () => ws.close(),
   }
+}
+
+async function until(conn: ReturnType<typeof connect>, type: string) {
+  for (let tries = 0; tries < 20; tries += 1) {
+    const message = await conn.next()
+    if (message.type === type) return message
+  }
+  throw new Error(`nenhuma mensagem ${type} chegou`)
 }
 
 async function mundo() {
@@ -101,6 +109,40 @@ describe('sala de grupo', () => {
     expect(await dona.next()).toMatchObject({ type: 'joined' })
 
     dona.close()
+    await Bun.sleep(150)
+    await server.close()
+  })
+
+  it('mostra a ocupação da sala para os membros do grupo', async () => {
+    const w = await mundo()
+    await w.store.addGroupMember(w.group.id, w.beto.id)
+    const { port, server } = await subir(w.store, new Set(await w.store.listGroupRoomCodes()))
+
+    const ana = connect(port, '/presence')
+    await ana.opened
+    ana.send({ type: 'auth', session: w.tokens.ana })
+    expect(await until(ana, 'auth')).toMatchObject({ user: { name: 'Ana' } })
+    expect((await until(ana, 'groups')).groups[0].rooms[0]).toMatchObject({ code: 'GRP01', people: 0 })
+
+    const beto = connect(port)
+    await beto.opened
+    beto.send({ type: 'join', room: 'GRP01', name: 'Beto', clientId: 'p1', replace: true, session: w.tokens.beto })
+    expect(await beto.next()).toMatchObject({ type: 'joined' })
+
+    const presenca = connect(port, '/presence')
+    await presenca.opened
+    presenca.send({ type: 'auth', session: w.tokens.beto })
+    await until(presenca, 'auth')
+    presenca.send({ type: 'room', code: 'GRP01', client: 'p1' })
+
+    expect((await until(ana, 'groups')).groups[0].rooms[0].people).toBe(1)
+
+    presenca.send({ type: 'room', code: '', client: 'p1' })
+    expect((await until(ana, 'groups')).groups[0].rooms[0].people).toBe(0)
+
+    presenca.close()
+    beto.close()
+    ana.close()
     await Bun.sleep(150)
     await server.close()
   })

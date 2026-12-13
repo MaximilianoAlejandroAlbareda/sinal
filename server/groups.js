@@ -32,12 +32,13 @@ async function groupsSnapshot(store, presence, userId, now = Date.now()) {
   for (const id of await store.listGroupIds(userId)) {
     const group = await store.groupById(id)
     if (!group) continue
+    const rooms = await store.listGroupRooms(group.id)
     groups.push({
       id: String(group.id),
       name: group.name,
       color: group.color,
       owner: String(group.ownerId) === String(userId),
-      rooms: await store.listGroupRooms(group.id),
+      rooms: rooms.map((room) => ({ ...room, people: presence.occupants(room.code).length })),
     })
   }
 
@@ -66,6 +67,15 @@ async function pushGroups(store, presence, userId, now = Date.now()) {
 
 async function pushMembers(store, presence, group, now = Date.now()) {
   for (const id of await store.listGroupMemberIds(group.id)) await pushGroups(store, presence, id, now)
+}
+
+async function refreshRoomPresence(store, presence, code) {
+  if (!store || !presence || !code) return
+  const room = await store.groupRoomByCode(code)
+  if (!room) return
+  const group = await store.groupById(room.groupId)
+  if (!group) return
+  await pushMembers(store, presence, group)
 }
 
 async function freshRoomCode(store) {
@@ -302,4 +312,5 @@ module.exports = {
   groupsSnapshot,
   handleGroupMessage,
   pushGroups,
+  refreshRoomPresence,
 }

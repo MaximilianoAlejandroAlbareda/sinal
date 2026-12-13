@@ -65,6 +65,11 @@ async function pushSnapshot(store, presence, userId, now = Date.now()) {
   for (const ws of sockets) send(ws, payload)
 }
 
+async function pushToFriends(store, presence, userId) {
+  if (!store) return
+  for (const id of await store.listFriendIds(userId)) await pushSnapshot(store, presence, id)
+}
+
 async function addFriend(ws, msg, me, { store, presence }) {
   const code = normalizeCode(msg.code).slice(0, FRIEND_CODE_LENGTH)
   const target = code ? await store.userByCode(code) : null
@@ -239,4 +244,5 @@ module.exports = {
   friendsSnapshot,
   handleFriendMessage,
   pushSnapshot,
+  pushToFriends,
 }
