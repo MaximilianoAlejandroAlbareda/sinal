@@ -56,6 +56,9 @@ export default function App() {
   const [friends, setFriends] = useState<FriendsState>(EMPTY_FRIENDS)
   const [groups, setGroups] = useState<GroupsState>(EMPTY_GROUPS)
   const [friendInvite, setFriendInvite] = useState<string | null>(null)
+  const [room, setRoom] = useState<{ code: string; host: boolean } | null>(() =>
+    route.name === 'room' ? { code: route.code, host: route.host } : null,
+  )
   const presence = useRef<Presence | null>(null)
 
   useEffect(() => {
@@ -84,10 +87,15 @@ export default function App() {
   }, [])
 
   useEffect(() => {
+    if (route.name === 'room') setRoom({ code: route.code, host: route.host })
+    else if (route.name === 'home') setRoom(null)
+  }, [route])
+
+  useEffect(() => {
     const client = presence.current
     if (!client) return
-    client.setRoom(route.name === 'room' ? route.code : null, localClientId())
-  }, [route])
+    client.setRoom(room?.code ?? null, localClientId())
+  }, [room])
 
   const signIn = async () => {
     const client = presence.current
@@ -148,6 +156,7 @@ export default function App() {
       ) : (
         <Shell
           route={route}
+          room={room}
           account={account}
           onSignIn={window.sinal?.isDesktop ? signIn : undefined}
           onSignOut={signOut}

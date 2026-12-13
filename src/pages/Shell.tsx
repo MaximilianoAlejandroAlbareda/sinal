@@ -67,6 +67,7 @@ function GearIcon() {
 
 type Props = {
   route: Route
+  room?: { code: string; host: boolean } | null
   account?: Account | null
   onSignIn?: () => Promise<unknown>
   onSignOut?: () => Promise<void>
@@ -93,6 +94,7 @@ type Props = {
 
 export default function Shell({
   route,
+  room = null,
   account = null,
   onSignIn,
   onSignOut,
@@ -142,7 +144,7 @@ export default function Shell({
   const [groupError, setGroupError] = useState('')
   const [groupMessage, setGroupMessage] = useState('')
 
-  const activeCode = route.name === 'room' ? route.code : null
+  const activeCode = room?.code ?? null
   const activeGroup = groups.groups.find((group) => group.id === selectedGroup) ?? null
 
   useEffect(() => {
@@ -167,8 +169,8 @@ export default function Shell({
   }
 
   useEffect(() => {
-    if (route.name !== 'room') setImmersive(false)
-  }, [route])
+    if (!room) setImmersive(false)
+  }, [room])
 
   useEffect(() => {
     if (selectedGroup) localStorage.setItem(GROUP_KEY, selectedGroup)
@@ -185,14 +187,14 @@ export default function Shell({
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return
       if (route.name === 'settings') {
-        location.hash = ''
+        closeSheet()
         return
       }
       if (window.innerWidth <= 1024) setPanelOpen(false)
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [route])
+  }, [route, room])
 
   useEffect(() => {
     if (!account) return
@@ -212,6 +214,10 @@ export default function Shell({
     setName(clean)
     setNameError('')
     return clean
+  }
+
+  function closeSheet() {
+    location.hash = room ? `#/sala/${room.code}${room.host ? '?host=1' : ''}` : ''
   }
 
   function createRoom() {
@@ -293,7 +299,7 @@ export default function Shell({
     setCreatingGroup(false)
     setGroupError('')
     setGroupMessage('')
-    if (location.hash === '#/config') location.hash = ''
+    if (location.hash === '#/config') closeSheet()
     if (window.innerWidth <= 1024) setPanelOpen(true)
   }
 
@@ -409,7 +415,7 @@ export default function Shell({
           onClick={() => {
             setSelectedGroup(null)
             setCreatingGroup(false)
-            location.hash = ''
+            if (route.name === 'settings') location.hash = ''
             if (window.innerWidth <= 1024) setPanelOpen((open) => !open)
           }}
         >
@@ -432,7 +438,7 @@ export default function Shell({
               setCreatingGroup(false)
               setGroupError('')
               setGroupMessage('')
-              location.hash = ''
+              if (route.name === 'settings') location.hash = ''
               if (window.innerWidth <= 1024) setPanelOpen(true)
             }}
           >
@@ -453,7 +459,7 @@ export default function Shell({
             setCreatingGroup(true)
             setGroupError('')
             setGroupMessage('')
-            location.hash = ''
+            if (route.name === 'settings') location.hash = ''
             setPanelOpen(true)
           }}
         >
@@ -1027,12 +1033,12 @@ export default function Shell({
           </div>
         </header>
 
-        {route.name === 'room' ? (
+        {room ? (
           <div className="p-room">
             <Room
-              key={route.code}
-              code={route.code}
-              isOwner={route.host}
+              key={room.code}
+              code={room.code}
+              isOwner={room.host}
               friends={friends}
               onInvite={onInviteFriend}
               embedded
@@ -1072,18 +1078,14 @@ export default function Shell({
             <div
               className="p-sheet-backdrop"
               aria-hidden="true"
-              onClick={() => {
-                location.hash = ''
-              }}
+              onClick={() => closeSheet()}
             />
             <Settings
               embedded
               account={account}
               onSignIn={onSignIn}
               onSignOut={onSignOut}
-              onClose={() => {
-                location.hash = ''
-              }}
+              onClose={closeSheet}
             />
           </div>
         )}
