@@ -2141,6 +2141,11 @@ input:focus {
   padding: 20px;
 }
 
+.overlay.solid {
+  background: var(--bg);
+  backdrop-filter: none;
+}
+
 .sources {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));

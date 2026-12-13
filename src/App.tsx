@@ -2,7 +2,15 @@ import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import Shell from './pages/Shell'
 import UpdateBanner from './components/UpdateBanner'
 import { parseHash, type Route } from './lib/roomRoute'
-import { EMPTY_FRIENDS, Presence, type FriendsState, type PresenceState, type RoomInvite } from './lib/presence'
+import {
+  EMPTY_FRIENDS,
+  EMPTY_GROUPS,
+  Presence,
+  type FriendsState,
+  type GroupsState,
+  type PresenceState,
+  type RoomInvite,
+} from './lib/presence'
 import type { Account } from './lib/identity'
 import { localClientId } from './lib/signaling'
 import { playInvite } from './lib/sounds'
@@ -46,6 +54,7 @@ export default function App() {
   const [prototype, setPrototype] = useState<Prototype>(() => prototypeRoute(location.hash))
   const [account, setAccount] = useState<Account | null>(null)
   const [friends, setFriends] = useState<FriendsState>(EMPTY_FRIENDS)
+  const [groups, setGroups] = useState<GroupsState>(EMPTY_GROUPS)
   const [friendInvite, setFriendInvite] = useState<string | null>(null)
   const presence = useRef<Presence | null>(null)
 
@@ -63,9 +72,11 @@ export default function App() {
     const client = new Presence((state: PresenceState) => setAccount(state.account))
     presence.current = client
     const stopFriends = client.onFriends(setFriends)
+    const stopGroups = client.onGroups(setGroups)
     const stopInvites = client.onInvite(avisarConvite)
     return () => {
       stopInvites()
+      stopGroups()
       stopFriends()
       client.close()
       presence.current = null
@@ -141,6 +152,7 @@ export default function App() {
           onSignIn={window.sinal?.isDesktop ? signIn : undefined}
           onSignOut={signOut}
           friends={friends}
+          groups={groups}
           friendInvite={friendInvite}
           onFriendInviteDone={() => setFriendInvite(null)}
           onAddFriend={(code) => withPresence((client) => client.requestFriend(code))}
@@ -152,6 +164,12 @@ export default function App() {
           onAcceptInvite={acceptInvite}
           onDeclineInvite={declineInvite}
           onInviteFriend={(id) => withPresence((client) => client.inviteFriend(id)).then((result) => result.message)}
+          onCreateGroup={(name) => withPresence((client) => client.createGroup(name))}
+          onCreateGroupRoom={(group, name) => withPresence((client) => client.createGroupRoom(group, name))}
+          onDeleteGroupRoom={(group, room) => withPresence((client) => client.deleteGroupRoom(group, room))}
+          onInviteToGroup={(group, id) => withPresence((client) => client.inviteToGroup(group, id))}
+          onAcceptGroupInvite={(id) => withPresence((client) => client.acceptGroupInvite(id))}
+          onDeclineGroupInvite={(id) => withPresence((client) => client.declineGroupInvite(id))}
         />
       )}
     </>

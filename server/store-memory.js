@@ -14,8 +14,14 @@ function createMemoryStore() {
   const invites = new Map()
   const roomInviteSends = new Map()
   const roomInvites = new Map()
+  const groups = new Map()
+  const groupMembers = new Map()
+  const groupRooms = new Map()
+  const groupInvites = new Map()
   let requestSeq = 0
   let roomInviteSeq = 0
+  let groupSeq = 0
+  let groupInviteSeq = 0
 
   function freshCode() {
     for (;;) {
@@ -240,6 +246,129 @@ function createMemoryStore() {
 
     async pruneRoomInvites(now = Date.now()) {
       for (const [id, invite] of roomInvites) if (invite.expiresAt <= now) roomInvites.delete(id)
+    },
+
+    async createGroup({ ownerId, name, color, roomCode, createdAt = new Date() }) {
+      const group = {
+        id: `g${++groupSeq}`,
+        ownerId: key(ownerId),
+        name: String(name),
+        color: String(color),
+        createdAt: new Date(createdAt).getTime(),
+      }
+      groups.set(group.id, group)
+      groupMembers.set(group.id, new Set([key(ownerId)]))
+      groupRooms.set(group.id, [{ code: String(roomCode), name: 'Geral' }])
+      return group
+    },
+
+    async groupById(id) {
+      return groups.get(String(id)) ?? null
+    },
+
+    async listGroupIds(userId) {
+      const list = []
+      for (const [groupId, members] of groupMembers) {
+        if (members.has(key(userId))) list.push(groupId)
+      }
+      return list
+    },
+
+    async addGroupMember(groupId, userId) {
+      const members = groupMembers.get(String(groupId))
+      if (members) members.add(key(userId))
+    },
+
+    async isGroupMember(groupId, userId) {
+      return groupMembers.get(String(groupId))?.has(key(userId)) ?? false
+    },
+
+    async listGroupMemberIds(groupId) {
+      return [...(groupMembers.get(String(groupId)) ?? [])]
+    },
+
+    async createGroupRoom(groupId, code, name, createdAt = new Date()) {
+      const rooms = groupRooms.get(String(groupId))
+      if (!rooms) return null
+      const room = { code: String(code), name: String(name), createdAt: new Date(createdAt).getTime() }
+      rooms.push(room)
+      return room
+    },
+
+    async listGroupRooms(groupId) {
+      return [...(groupRooms.get(String(groupId)) ?? [])]
+    },
+
+    async groupRoomByCode(code) {
+      for (const [groupId, rooms] of groupRooms) {
+        const room = rooms.find((item) => item.code === String(code))
+        if (room) return { ...room, groupId }
+      }
+      return null
+    },
+
+    async deleteGroupRoom(groupId, code) {
+      const rooms = groupRooms.get(String(groupId))
+      if (!rooms) return
+      groupRooms.set(
+        String(groupId),
+        rooms.filter((item) => item.code !== String(code)),
+      )
+    },
+
+    async listGroupRoomCodes() {
+      const list = []
+      for (const rooms of groupRooms.values()) for (const room of rooms) list.push(room.code)
+      return list
+    },
+
+    async createGroupInvite({ groupId, fromId, toId, createdAt = new Date(), expiresAt }) {
+      for (const existing of groupInvites.values()) {
+        if (existing.groupId === key(groupId) && existing.toId === key(toId)) {
+          existing.fromId = key(fromId)
+          existing.createdAt = new Date(createdAt).getTime()
+          existing.expiresAt = new Date(expiresAt).getTime()
+          return existing
+        }
+      }
+      const invite = {
+        id: `gi${++groupInviteSeq}`,
+        groupId: key(groupId),
+        fromId: key(fromId),
+        toId: key(toId),
+        createdAt: new Date(createdAt).getTime(),
+        expiresAt: new Date(expiresAt).getTime(),
+      }
+      groupInvites.set(invite.id, invite)
+      return invite
+    },
+
+    async groupInviteById(id) {
+      return groupInvites.get(String(id)) ?? null
+    },
+
+    async deleteGroupInvite(id) {
+      groupInvites.delete(String(id))
+    },
+
+    async groupInviteBetween(groupId, toId) {
+      for (const invite of groupInvites.values()) {
+        if (invite.groupId === key(groupId) && invite.toId === key(toId)) return invite
+      }
+      return null
+    },
+
+    async incomingGroupInvites(userId, now = Date.now()) {
+      const list = []
+      for (const invite of groupInvites.values()) {
+        if (invite.toId !== key(userId) || invite.expiresAt <= now) continue
+        list.push({ ...invite, group: groups.get(invite.groupId) ?? null })
+      }
+      return list
+    },
+
+    async pruneGroupInvites(now = Date.now()) {
+      for (const [id, invite] of groupInvites) if (invite.expiresAt <= now) groupInvites.delete(id)
     },
 
     async isFriendBlocked(a, b) {

@@ -33,7 +33,7 @@ function roomNameOf(rooms, presence, userId) {
   return null
 }
 
-async function sendInvite(ws, msg, me, { store, presence, rooms }) {
+async function sendInvite(ws, msg, me, { store, presence, rooms, fixedRooms }) {
   const roomCode = clean(msg.room, 8).toUpperCase()
   const targetId = clean(msg.to, 40)
   if (!targetId) {
@@ -74,6 +74,14 @@ async function sendInvite(ws, msg, me, { store, presence, rooms }) {
     return
   }
 
+  if (fixedRooms?.has(inside.room)) {
+    const groupRoom = await store.groupRoomByCode(inside.room)
+    if (groupRoom && !(await store.isGroupMember(groupRoom.groupId, target.id))) {
+      result(ws, msg, false, `${target.name} não está no grupo desta sala. Convide para o grupo primeiro.`)
+      return
+    }
+  }
+
   const now = Date.now()
   const sent = await store.countRoomInvites(me.id, now - INVITE_WINDOW_MS)
   if (sent >= ROOM_INVITES_PER_HOUR) {
@@ -110,7 +118,7 @@ async function sendInvite(ws, msg, me, { store, presence, rooms }) {
   await pushSnapshot(store, presence, target.id, now)
 }
 
-async function acceptInvite(ws, msg, me, { store, presence, rooms }) {
+async function acceptInvite(ws, msg, me, { store, presence, rooms, fixedRooms }) {
   const now = Date.now()
   const invite = await store.roomInviteById(clean(msg.id, 40))
   if (!invite || String(invite.toId) !== String(me.id)) {
@@ -130,7 +138,15 @@ async function acceptInvite(ws, msg, me, { store, presence, rooms }) {
     return
   }
 
-  const room = rooms.get(invite.roomCode)
+  const groupRoom = fixedRooms?.has(invite.roomCode) ? await store.groupRoomByCode(invite.roomCode) : null
+  if (groupRoom && !(await store.isGroupMember(groupRoom.groupId, me.id))) {
+    await store.deleteRoomInvite(invite.id)
+    result(ws, msg, false, 'Esta sala é de um grupo. Entre no grupo para entrar nela.')
+    await pushSnapshot(store, presence, me.id, now)
+    return
+  }
+
+  const room = rooms.get(invite.roomCode) || Boolean(groupRoom) || fixedRooms?.has(invite.roomCode)
   await store.deleteRoomInvite(invite.id)
   if (!room) {
     result(ws, msg, false, 'A sala já foi encerrada.', { expired: true })

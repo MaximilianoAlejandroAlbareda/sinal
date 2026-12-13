@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import './shell.css'
 import Room from './Room'
 import Settings from './Settings'
@@ -7,11 +7,12 @@ import { ScreenIcon } from '../components/room/icons'
 import { Logo } from './Home'
 import { extractCode, randomCode, type Route } from '../lib/roomRoute'
 import { publicAppUrl } from '../lib/signaling'
-import { EMPTY_FRIENDS, type FriendsState } from '../lib/presence'
+import { EMPTY_FRIENDS, EMPTY_GROUPS, type FriendsState, type GroupResult, type GroupsState } from '../lib/presence'
 import type { Account } from '../lib/identity'
 
 const RECENT_KEY = 'sinal:salas-recentes'
 const RECENT_MAX = 4
+const GROUP_KEY = 'sinal:grupo'
 
 function readRecent(): string[] {
   try {
@@ -70,6 +71,7 @@ type Props = {
   onSignIn?: () => Promise<unknown>
   onSignOut?: () => Promise<void>
   friends?: FriendsState
+  groups?: GroupsState
   friendInvite?: string | null
   onFriendInviteDone?: () => void
   onAddFriend?: (code: string) => Promise<string>
@@ -81,6 +83,12 @@ type Props = {
   onAcceptInvite?: (id: string) => Promise<string>
   onDeclineInvite?: (id: string) => Promise<string>
   onInviteFriend?: (id: string) => Promise<string>
+  onCreateGroup?: (name: string) => Promise<GroupResult>
+  onCreateGroupRoom?: (group: string, name: string) => Promise<GroupResult>
+  onDeleteGroupRoom?: (group: string, room: string) => Promise<GroupResult>
+  onInviteToGroup?: (group: string, id: string) => Promise<GroupResult>
+  onAcceptGroupInvite?: (id: string) => Promise<GroupResult>
+  onDeclineGroupInvite?: (id: string) => Promise<GroupResult>
 }
 
 export default function Shell({
@@ -89,6 +97,7 @@ export default function Shell({
   onSignIn,
   onSignOut,
   friends = EMPTY_FRIENDS,
+  groups = EMPTY_GROUPS,
   friendInvite = null,
   onFriendInviteDone,
   onAddFriend,
@@ -100,6 +109,12 @@ export default function Shell({
   onAcceptInvite,
   onDeclineInvite,
   onInviteFriend,
+  onCreateGroup,
+  onCreateGroupRoom,
+  onDeleteGroupRoom,
+  onInviteToGroup,
+  onAcceptGroupInvite,
+  onDeclineGroupInvite,
 }: Props) {
   const [name, setName] = useState(() => localStorage.getItem('sinal:nome') ?? '')
   const [code, setCode] = useState('')
@@ -119,8 +134,16 @@ export default function Shell({
   const [confirm, setConfirm] = useState<{ id: string; action: 'remove' | 'block' } | null>(null)
   const [authError, setAuthError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [selectedGroup, setSelectedGroup] = useState<string | null>(() => localStorage.getItem(GROUP_KEY))
+  const [creatingGroup, setCreatingGroup] = useState(false)
+  const [groupName, setGroupName] = useState('')
+  const [roomName, setRoomName] = useState('')
+  const [groupBusy, setGroupBusy] = useState(false)
+  const [groupError, setGroupError] = useState('')
+  const [groupMessage, setGroupMessage] = useState('')
 
   const activeCode = route.name === 'room' ? route.code : null
+  const activeGroup = groups.groups.find((group) => group.id === selectedGroup) ?? null
 
   useEffect(() => {
     if (!notice) return
@@ -134,18 +157,29 @@ export default function Shell({
     return () => window.removeEventListener('resize', onResize)
   }, [])
 
-  useEffect(() => {
-    if (!activeCode) return
+  function rememberRecent(code: string) {
     setRecent((current) => {
-      const next = [activeCode, ...current.filter((item) => item !== activeCode)].slice(0, RECENT_MAX)
+      if (current[0] === code) return current
+      const next = [code, ...current.filter((item) => item !== code)].slice(0, RECENT_MAX)
       localStorage.setItem(RECENT_KEY, JSON.stringify(next))
       return next
     })
-  }, [activeCode])
+  }
 
   useEffect(() => {
     if (route.name !== 'room') setImmersive(false)
   }, [route])
+
+  useEffect(() => {
+    if (selectedGroup) localStorage.setItem(GROUP_KEY, selectedGroup)
+    else localStorage.removeItem(GROUP_KEY)
+  }, [selectedGroup])
+
+  useEffect(() => {
+    if (!selectedGroup || !groups.groups.length) return
+    if (groups.groups.some((group) => group.id === selectedGroup)) return
+    setSelectedGroup(groups.groups[0]?.id ?? null)
+  }, [groups, selectedGroup])
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -254,6 +288,64 @@ export default function Shell({
     return done
   }
 
+  function selectGroup(id: string | null) {
+    setSelectedGroup(id)
+    setCreatingGroup(false)
+    setGroupError('')
+    setGroupMessage('')
+    if (location.hash === '#/config') location.hash = ''
+    if (window.innerWidth <= 1024) setPanelOpen(true)
+  }
+
+  async function runGroupAction(action?: () => Promise<GroupResult>) {
+    if (!action) return null
+    setGroupBusy(true)
+    setGroupError('')
+    setGroupMessage('')
+    try {
+      const result = await action()
+      setGroupMessage(result.message)
+      return result
+    } catch (err) {
+      setGroupError(err instanceof Error ? err.message : 'Não foi possível concluir.')
+      return null
+    } finally {
+      setGroupBusy(false)
+    }
+  }
+
+  async function createGroup() {
+    const name = groupName.trim()
+    if (!name) {
+      setGroupError('Dê um nome ao grupo.')
+      return
+    }
+    const result = await runGroupAction(onCreateGroup ? () => onCreateGroup(name) : undefined)
+    if (!result) return
+    setGroupName('')
+    setCreatingGroup(false)
+    if (result.group) setSelectedGroup(result.group)
+  }
+
+  async function addRoom() {
+    const name = roomName.trim()
+    if (!activeGroup || !name) return
+    const result = await runGroupAction(
+      onCreateGroupRoom ? () => onCreateGroupRoom(activeGroup.id, name) : undefined,
+    )
+    if (result) setRoomName('')
+  }
+
+  async function removeRoom(code: string) {
+    if (!activeGroup) return
+    await runGroupAction(onDeleteGroupRoom ? () => onDeleteGroupRoom(activeGroup.id, code) : undefined)
+  }
+
+  async function acceptGroupInvite(id: string) {
+    const result = await runGroupAction(onAcceptGroupInvite ? () => onAcceptGroupInvite(id) : undefined)
+    if (result?.group) selectGroup(result.group)
+  }
+
   async function copyFriendCode() {
     if (!account) return
     try {
@@ -299,7 +391,8 @@ export default function Shell({
     friends.incoming.length === 0 &&
     friends.outgoing.length === 0 &&
     friends.blocked.length === 0 &&
-    friends.invites.length === 0
+    friends.invites.length === 0 &&
+    groups.incoming.length === 0
 
   return (
     <div className={`p-shell${immersive ? ' is-immersive' : ''}`}>
@@ -308,12 +401,14 @@ export default function Shell({
         <button
           type="button"
           className="p-rail-item"
-          aria-current="true"
+          aria-current={selectedGroup ? undefined : 'true'}
           title="Amigos"
           aria-label="Amigos"
           aria-expanded={panelOpen}
           aria-controls="p-panel"
           onClick={() => {
+            setSelectedGroup(null)
+            setCreatingGroup(false)
             location.hash = ''
             if (window.innerWidth <= 1024) setPanelOpen((open) => !open)
           }}
@@ -321,12 +416,46 @@ export default function Shell({
           <PeopleIcon />
         </button>
         <span className="p-rail-sep" aria-hidden="true" />
+        {groups.groups.map((group) => (
+          <button
+            key={group.id}
+            type="button"
+            className="p-rail-item p-rail-group"
+            style={{ '--group': group.color } as CSSProperties}
+            aria-current={selectedGroup === group.id ? 'true' : undefined}
+            title={group.name}
+            aria-label={group.name}
+            aria-expanded={selectedGroup === group.id && panelOpen}
+            aria-controls="p-panel"
+            onClick={() => {
+              setSelectedGroup(group.id)
+              setCreatingGroup(false)
+              setGroupError('')
+              setGroupMessage('')
+              location.hash = ''
+              if (window.innerWidth <= 1024) setPanelOpen(true)
+            }}
+          >
+            {group.name.trim().charAt(0).toUpperCase()}
+          </button>
+        ))}
         <button
           type="button"
           className="p-rail-item p-rail-add"
-          title="Criar grupo (fase 2)"
-          aria-label="Criar grupo (fase 2)"
-          onClick={() => setNotice('Grupos chegam na fase 2. Aqui o rail já tem o lugar.')}
+          title="Criar grupo"
+          aria-label="Criar grupo"
+          onClick={() => {
+            if (!account) {
+              setNotice('Entre na sua conta para criar grupos.')
+              return
+            }
+            setSelectedGroup(null)
+            setCreatingGroup(true)
+            setGroupError('')
+            setGroupMessage('')
+            location.hash = ''
+            setPanelOpen(true)
+          }}
         >
           <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
             <path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
@@ -336,15 +465,117 @@ export default function Shell({
 
       <aside id="p-panel" className={panelOpen ? 'p-panel is-open' : 'p-panel'} aria-label="Painel">
         <div className="p-panel-head">
-          {account && (
+          {activeGroup ? (
             <>
-              <span className="p-panel-title">Amigos</span>
-              <span className="p-note">{onlineCount} online</span>
+              <span className="p-panel-title">{activeGroup.name}</span>
+              <span className="p-note">{activeGroup.owner ? 'dono' : 'membro'}</span>
             </>
+          ) : creatingGroup ? (
+            <span className="p-panel-title">Novo grupo</span>
+          ) : (
+            account && (
+              <>
+                <span className="p-panel-title">Amigos</span>
+                <span className="p-note">{onlineCount} online</span>
+              </>
+            )
           )}
         </div>
 
         <div className="p-panel-body">
+          {activeGroup && (
+            <div>
+              <p className="p-label">Salas</p>
+              <ul className="p-list" style={{ marginTop: 6 }}>
+                {activeGroup.rooms.map((room) => (
+                  <li key={room.code} className="p-item p-item-row">
+                    <button
+                      type="button"
+                      className="p-row p-row-flat"
+                      aria-current={activeCode === room.code}
+                      onClick={() => joinRoom(room.code)}
+                    >
+                      <span className={activeCode === room.code ? 'p-dot is-online' : 'p-dot'} aria-hidden="true" />
+                      <span className="p-row-name">{room.name}</span>
+                    </button>
+                    {activeGroup.owner && activeGroup.rooms.length > 1 && (
+                      <button
+                        type="button"
+                        className="p-more"
+                        aria-label={`Apagar ${room.name}`}
+                        title="Apagar sala"
+                        disabled={groupBusy}
+                        onClick={() => void removeRoom(room.code)}
+                      >
+                        ×
+                      </button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+
+              {activeGroup.owner && (
+                <div style={{ marginTop: 8 }}>
+                  <input
+                    className="p-name-input"
+                    value={roomName}
+                    onChange={(event) => setRoomName(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter') void addRoom()
+                    }}
+                    placeholder="Nova sala"
+                    aria-label="Nova sala"
+                    maxLength={20}
+                  />
+                  <button
+                    type="button"
+                    className="button primary p-create"
+                    disabled={groupBusy || !roomName.trim()}
+                    onClick={() => void addRoom()}
+                  >
+                    Criar sala
+                  </button>
+                </div>
+              )}
+
+              {groupError && (
+                <p className="field-error" role="alert">
+                  {groupError}
+                </p>
+              )}
+              {groupMessage && <p className="p-note">{groupMessage}</p>}
+            </div>
+          )}
+
+          {creatingGroup && (
+            <div>
+              <input
+                className="p-name-input"
+                value={groupName}
+                onChange={(event) => setGroupName(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter') void createGroup()
+                }}
+                placeholder="Nome do grupo"
+                aria-label="Nome do grupo"
+                maxLength={24}
+              />
+              <button
+                type="button"
+                className="button primary p-create"
+                disabled={groupBusy || !groupName.trim()}
+                onClick={() => void createGroup()}
+              >
+                Criar grupo
+              </button>
+              {groupError && (
+                <p className="field-error" role="alert">
+                  {groupError}
+                </p>
+              )}
+            </div>
+          )}
+
           <div>
             <p className="p-label">Seu nome</p>
             <input
@@ -356,9 +587,11 @@ export default function Shell({
               aria-label="Seu nome"
               maxLength={24}
             />
-            <button type="button" className="button primary p-create" onClick={createRoom}>
-              Criar uma sala
-            </button>
+            {!activeGroup && (
+              <button type="button" className="button primary p-create" onClick={createRoom}>
+                Criar uma sala
+              </button>
+            )}
             {nameError && (
               <p className="field-error" role="alert">
                 {nameError}
@@ -390,7 +623,7 @@ export default function Shell({
             )}
           </div>
 
-          {recent.length > 0 && (
+          {!activeGroup && recent.length > 0 && (
             <div>
               <p className="p-label">Salas recentes</p>
               <ul className="p-list" style={{ marginTop: 6 }}>
@@ -472,6 +705,48 @@ export default function Shell({
                   ))}
                 </ul>
               )}
+
+              {groups.incoming.length > 0 && (
+                <ul className="p-list" style={{ marginTop: 6 }}>
+                  {groups.incoming.map((invite) => (
+                    <li key={invite.id} className="p-item">
+                      <span className="p-item-text">
+                        <b>{invite.from.name}</b>
+                        <span className="p-note">convidou você para o grupo {invite.groupName}</span>
+                      </span>
+                      <span className="p-item-actions">
+                        <button
+                          type="button"
+                          className="button small"
+                          disabled={groupBusy}
+                          onClick={() => void acceptGroupInvite(invite.id)}
+                        >
+                          Entrar
+                        </button>
+                        <button
+                          type="button"
+                          className="button ghost small"
+                          disabled={groupBusy}
+                          onClick={() =>
+                            void runGroupAction(
+                              onDeclineGroupInvite ? () => onDeclineGroupInvite(invite.id) : undefined,
+                            )
+                          }
+                        >
+                          Recusar
+                        </button>
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+
+              {groupError && !activeGroup && (
+                <p className="field-error" role="alert">
+                  {groupError}
+                </p>
+              )}
+              {groupMessage && !activeGroup && <p className="p-note">{groupMessage}</p>}
 
               {friends.incoming.length > 0 && (
                 <ul className="p-list" style={{ marginTop: 6 }}>
@@ -570,6 +845,24 @@ export default function Shell({
                             >
                               Convidar
                             </button>
+                            {activeGroup?.owner && (
+                              <button
+                                type="button"
+                                role="menuitem"
+                                className="p-row"
+                                disabled={!onInviteToGroup || groupBusy}
+                                onClick={() => {
+                                  const id = person.id
+                                  const group = activeGroup.id
+                                  setMenuFor(null)
+                                  void runFriendAction(() =>
+                                    onInviteToGroup?.(group, id).then((result) => result.message),
+                                  )
+                                }}
+                              >
+                                Convidar para o grupo
+                              </button>
+                            )}
                             <button
                               type="button"
                               role="menuitem"
@@ -739,6 +1032,7 @@ export default function Shell({
               onInvite={onInviteFriend}
               embedded
               onImmersiveChange={setImmersive}
+              onJoined={rememberRecent}
             />
           </div>
         ) : (

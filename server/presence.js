@@ -2,6 +2,7 @@
 
 const { newSessionToken, sessionExpiry, sessionHash } = require('./auth')
 const { friendsSnapshot, handleFriendMessage } = require('./friends')
+const { groupsSnapshot, handleGroupMessage } = require('./groups')
 const { handleInviteMessage } = require('./invites')
 const { toPublicUser } = require('./store')
 
@@ -76,7 +77,10 @@ async function authenticate(ws, user, token, store, presence) {
 
   send(ws, token ? { type: 'auth', user: toPublicUser(user), session: token } : { type: 'auth', user: toPublicUser(user) })
 
-  if (store) send(ws, await friendsSnapshot(store, presence, user.id))
+  if (store) {
+    send(ws, await friendsSnapshot(store, presence, user.id))
+    send(ws, await groupsSnapshot(store, presence, user.id))
+  }
 }
 
 async function handlePresenceMessage(ws, msg, context) {
@@ -106,6 +110,11 @@ async function handlePresenceMessage(ws, msg, context) {
 
   if (msg.type === 'friends' || msg.type.startsWith('friend-')) {
     await handleFriendMessage(ws, msg, context)
+    return
+  }
+
+  if (msg.type === 'groups' || msg.type.startsWith('group-')) {
+    await handleGroupMessage(ws, msg, context)
     return
   }
 

@@ -68,6 +68,38 @@ CREATE TABLE IF NOT EXISTS room_invite_sends (
 );
 CREATE INDEX IF NOT EXISTS room_invite_sends_por_hora ON room_invite_sends (user_id, created_at);
 CREATE INDEX IF NOT EXISTS friend_requests_por_destino ON friend_requests (to_user_id, expires_at);
+CREATE TABLE IF NOT EXISTS groups (
+  id bigserial PRIMARY KEY,
+  owner_id bigint NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name text NOT NULL,
+  color text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS group_members (
+  group_id bigint NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
+  user_id bigint NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (group_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS group_members_por_usuario ON group_members (user_id);
+CREATE TABLE IF NOT EXISTS group_rooms (
+  code text PRIMARY KEY,
+  group_id bigint NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
+  name text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS group_rooms_por_grupo ON group_rooms (group_id, created_at);
+CREATE TABLE IF NOT EXISTS group_invites (
+  id bigserial PRIMARY KEY,
+  group_id bigint NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
+  from_user_id bigint NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  to_user_id bigint NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  expires_at timestamptz NOT NULL,
+  UNIQUE (group_id, to_user_id),
+  CONSTRAINT group_invites_nao_e_voce CHECK (from_user_id <> to_user_id)
+);
+CREATE INDEX IF NOT EXISTS group_invites_por_destino ON group_invites (to_user_id, expires_at);
 `
 
 function sslFor(connectionString) {
@@ -105,6 +137,19 @@ function toRoomInvite(row) {
 }
 
 const INVITE_COLUMNS = 'id, from_user_id, to_user_id, from_name, room_code, created_at, expires_at'
+
+function toGroupInvite(row) {
+  return {
+    id: String(row.id),
+    groupId: String(row.group_id),
+    fromId: String(row.from_user_id),
+    toId: String(row.to_user_id),
+    createdAt: row.created_at.getTime(),
+    expiresAt: row.expires_at.getTime(),
+  }
+}
+
+const GROUP_INVITE_COLUMNS = 'id, group_id, from_user_id, to_user_id, created_at, expires_at'
 
 function createPgStore(options = {}) {
   const pool = options.pool || createPool(options.connectionString)
@@ -346,6 +391,159 @@ function createPgStore(options = {}) {
     await pool.query('DELETE FROM room_invites WHERE expires_at <= $1', [new Date(now)])
   }
 
+  async function createGroup({ ownerId, name, color, roomCode, createdAt = new Date() }) {
+    const { rows } = await pool.query(
+      `INSERT INTO groups (owner_id, name, color, created_at) VALUES ($1, $2, $3, $4)
+       RETURNING id, owner_id, name, color, created_at`,
+      [ownerId, name, color, createdAt],
+    )
+    const row = rows[0]
+    await pool.query('INSERT INTO group_members (group_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [
+      row.id,
+      ownerId,
+    ])
+    await pool.query('INSERT INTO group_rooms (code, group_id, name) VALUES ($1, $2, $3)', [roomCode, row.id, 'Geral'])
+    return {
+      id: String(row.id),
+      ownerId: String(row.owner_id),
+      name: row.name,
+      color: row.color,
+      createdAt: row.created_at.getTime(),
+    }
+  }
+
+  async function groupById(id) {
+    const { rows } = await pool.query(
+      'SELECT id, owner_id, name, color, created_at FROM groups WHERE id = $1',
+      [id],
+    )
+    const row = rows[0]
+    if (!row) return null
+    return {
+      id: String(row.id),
+      ownerId: String(row.owner_id),
+      name: row.name,
+      color: row.color,
+      createdAt: row.created_at.getTime(),
+    }
+  }
+
+  async function listGroupIds(userId) {
+    const { rows } = await pool.query(
+      'SELECT group_id FROM group_members WHERE user_id = $1 ORDER BY created_at, group_id',
+      [userId],
+    )
+    return rows.map((row) => String(row.group_id))
+  }
+
+  async function addGroupMember(groupId, userId) {
+    await pool.query('INSERT INTO group_members (group_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [
+      groupId,
+      userId,
+    ])
+  }
+
+  async function isGroupMember(groupId, userId) {
+    const { rows } = await pool.query('SELECT 1 FROM group_members WHERE group_id = $1 AND user_id = $2', [
+      groupId,
+      userId,
+    ])
+    return rows.length > 0
+  }
+
+  async function listGroupMemberIds(groupId) {
+    const { rows } = await pool.query(
+      'SELECT user_id FROM group_members WHERE group_id = $1 ORDER BY created_at, user_id',
+      [groupId],
+    )
+    return rows.map((row) => String(row.user_id))
+  }
+
+  async function createGroupRoom(groupId, code, name, createdAt = new Date()) {
+    const { rows } = await pool.query(
+      `INSERT INTO group_rooms (code, group_id, name, created_at) VALUES ($1, $2, $3, $4)
+       RETURNING code, name, created_at`,
+      [code, groupId, name, createdAt],
+    )
+    return { code: rows[0].code, name: rows[0].name, createdAt: rows[0].created_at.getTime() }
+  }
+
+  async function listGroupRooms(groupId) {
+    const { rows } = await pool.query(
+      'SELECT code, name FROM group_rooms WHERE group_id = $1 ORDER BY created_at, code',
+      [groupId],
+    )
+    return rows.map((row) => ({ code: row.code, name: row.name }))
+  }
+
+  async function groupRoomByCode(code) {
+    const { rows } = await pool.query('SELECT code, name, group_id FROM group_rooms WHERE code = $1', [code])
+    if (!rows[0]) return null
+    return { code: rows[0].code, name: rows[0].name, groupId: String(rows[0].group_id) }
+  }
+
+  async function deleteGroupRoom(groupId, code) {
+    await pool.query('DELETE FROM group_rooms WHERE group_id = $1 AND code = $2', [groupId, code])
+  }
+
+  async function listGroupRoomCodes() {
+    const { rows } = await pool.query('SELECT code FROM group_rooms')
+    return rows.map((row) => row.code)
+  }
+
+  async function createGroupInvite({ groupId, fromId, toId, createdAt = new Date(), expiresAt }) {
+    const { rows } = await pool.query(
+      `INSERT INTO group_invites (group_id, from_user_id, to_user_id, created_at, expires_at)
+       VALUES ($1, $2, $3, $4, $5)
+       ON CONFLICT (group_id, to_user_id) DO UPDATE
+         SET from_user_id = EXCLUDED.from_user_id, created_at = EXCLUDED.created_at, expires_at = EXCLUDED.expires_at
+       RETURNING ${GROUP_INVITE_COLUMNS}`,
+      [groupId, fromId, toId, createdAt, expiresAt],
+    )
+    return toGroupInvite(rows[0])
+  }
+
+  async function groupInviteById(id) {
+    const { rows } = await pool.query(`SELECT ${GROUP_INVITE_COLUMNS} FROM group_invites WHERE id = $1`, [id])
+    return rows[0] ? toGroupInvite(rows[0]) : null
+  }
+
+  async function deleteGroupInvite(id) {
+    await pool.query('DELETE FROM group_invites WHERE id = $1', [id])
+  }
+
+  async function groupInviteBetween(groupId, toId) {
+    const { rows } = await pool.query(
+      `SELECT ${GROUP_INVITE_COLUMNS} FROM group_invites WHERE group_id = $1 AND to_user_id = $2`,
+      [groupId, toId],
+    )
+    return rows[0] ? toGroupInvite(rows[0]) : null
+  }
+
+  async function incomingGroupInvites(userId, now = Date.now()) {
+    const { rows } = await pool.query(
+      `SELECT i.id, i.group_id, i.from_user_id, i.to_user_id, i.created_at, i.expires_at,
+              g.name AS group_name, g.color AS group_color, g.owner_id AS group_owner_id
+       FROM group_invites i JOIN groups g ON g.id = i.group_id
+       WHERE i.to_user_id = $1 AND i.expires_at > $2
+       ORDER BY i.created_at, i.id`,
+      [userId, new Date(now)],
+    )
+    return rows.map((row) => ({
+      ...toGroupInvite(row),
+      group: {
+        id: String(row.group_id),
+        name: row.group_name,
+        color: row.group_color,
+        ownerId: String(row.group_owner_id),
+      },
+    }))
+  }
+
+  async function pruneGroupInvites(now = Date.now()) {
+    await pool.query('DELETE FROM group_invites WHERE expires_at <= $1', [new Date(now)])
+  }
+
   async function isFriendBlocked(a, b) {
     const { rows } = await pool.query(
       `SELECT 1 FROM friend_blocks
@@ -399,6 +597,23 @@ function createPgStore(options = {}) {
     addFriendBlock,
     removeFriendBlock,
     listBlockedIds,
+    createGroup,
+    groupById,
+    listGroupIds,
+    addGroupMember,
+    isGroupMember,
+    listGroupMemberIds,
+    createGroupRoom,
+    listGroupRooms,
+    groupRoomByCode,
+    deleteGroupRoom,
+    listGroupRoomCodes,
+    createGroupInvite,
+    groupInviteById,
+    deleteGroupInvite,
+    groupInviteBetween,
+    incomingGroupInvites,
+    pruneGroupInvites,
     createRoomInvite,
     roomInviteById,
     deleteRoomInvite,

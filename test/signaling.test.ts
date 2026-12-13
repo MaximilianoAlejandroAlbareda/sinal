@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import WebSocket from 'ws'
-import { startServer } from '../server/signaling.js'
+import { rooms, startServer } from '../server/signaling.js'
 import { createMemoryStore } from '../server/store-memory.js'
 import { rolesFromLive } from '../src/lib/signaling'
 
@@ -52,6 +52,7 @@ beforeAll(async () => {
         port,
         host: '127.0.0.1',
         store: createMemoryStore(),
+        fixedRooms: new Set(['FIXA1']),
         verifyIdToken: async (token: string) => {
           if (token === 'token-bom') return { sub: 'google-teste', email: 'ana@exemplo.com', name: 'Ana' }
           const many = /^conta-([a-z0-9]+)$/.exec(token)
@@ -321,9 +322,11 @@ describe('canal da conta', () => {
     first.send({ type: 'auth', idToken: 'conta-f1' })
     const ana = await first.next()
     expect(await first.next()).toMatchObject({ type: 'friends', friends: [], incoming: [] })
+    expect(await first.next()).toMatchObject({ type: 'groups', groups: [], incoming: [] })
 
     second.send({ type: 'auth', idToken: 'conta-f2' })
     const bia = await second.next()
+    await second.next()
     await second.next()
 
     first.send({ type: 'friend-add', id: 'a1', code: bia.user.code })
@@ -379,6 +382,32 @@ describe('canal da conta', () => {
     b.send({ type: 'auth', session: ok.session })
     expect(await b.next()).toMatchObject({ type: 'auth-denied' })
     b.close()
+  })
+
+  it('sala fixa do grupo continua de pé quando todos saem', async () => {
+    const a = connect()
+    await a.opened
+    a.send({ type: 'join', room: 'FIXA1', name: 'Ana', clientId: 'f1', replace: true })
+    expect((await a.next()).type).toBe('joined')
+    expect(rooms.get('FIXA1')?.fixed).toBe(true)
+
+    a.close()
+    await Bun.sleep(150)
+
+    expect(rooms.has('FIXA1')).toBe(true)
+    expect(rooms.get('FIXA1')?.peers.size).toBe(0)
+  })
+
+  it('sala comum some quando todos saem', async () => {
+    const a = connect()
+    await a.opened
+    a.send({ type: 'join', room: 'EFEM', name: 'Ana', clientId: 'e1', replace: true })
+    expect((await a.next()).type).toBe('joined')
+
+    a.close()
+    await Bun.sleep(150)
+
+    expect(rooms.has('EFEM')).toBe(false)
   })
 
   it('a sala continua sem conta: join, live e chat sem auth', async () => {

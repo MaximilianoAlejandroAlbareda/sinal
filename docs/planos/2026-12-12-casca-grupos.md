@@ -27,8 +27,9 @@ código).
 4. **Painel recolhível**: abaixo de 1024 px o painel do meio some e abre por um botão. A
    janela mínima continua em 880 px.
 5. **Grupo pede conta**; entrar pelo código do link continua **sem conta**.
-6. **Qualquer pessoa com o código entra** na sala, mesmo sem ser do grupo. Só o grupo
-   vê a sala na lista.
+6. **Sala avulsa:** qualquer pessoa com o código entra. **Sala de grupo:** só quem está
+   no grupo entra; sem grupo, a sala recusa a entrada e não vai para as recentes. Só o
+   grupo vê a sala na lista.
 7. Abrir a sala **conecta direto**, com microfone mudo e nada transmitindo.
 8. **Grupo entra só por convite** de um amigo, enviado pelo dono.
 9. **Nome e login ficam num só lugar**: a tela de configurações iniciais, na primeira
@@ -125,7 +126,7 @@ A fase 4 tira a repetição do nome e do login. O chat fica de fora, para depois
 | Fase | Estado |
 | --- | --- |
 | Plano | Aprovado; branch `integracao/casca-grupos` a partir da `main` |
-| 1. Casca | Na branch `feat/casca-fase-1`: `pages/Shell.tsx` com rail, painel, palco e Configurações em painel sobre o palco; a Home não é mais rota. Protótipo `#/proto/casca` removido. Esc e clique fora fecham Configurações e a gaveta do painel. Revisão de textos: sem conta o cabeçalho do painel fica vazio, o rodapé mostra só o nome, o texto de Padrões diz o que volta, e o ícone da engrenagem foi corrigido. O cartão de entrada saiu do palco: nome e "Criar uma sala" ficam no painel, e o palco vazio mostra a arte da transmissão em movimento, Abaixo de 1024 px o painel é gaveta e só o ícone do rail a abre e fecha (o botão "Painel" da topbar e o "Abrir painel" do palco saíram). Os textos explicativos marcados saíram do painel, do palco e de Configurações (Conta, Voz e vídeo, Transmissão, Sistema). Comentários removidos do código fora de `Shell.tsx`, `Settings.tsx` e `shell.css`. Tela cheia (F) conferida no app em dev: rail, painel e topbar somem e voltam no Esc. |
-| 2. Grupos e salas fixas | Não começou |
+| 1. Casca | Mergeada na `integracao/casca-grupos` pelo PR #28. Antes: `pages/Shell.tsx` com rail, painel, palco e Configurações em painel sobre o palco; a Home não é mais rota. Protótipo `#/proto/casca` removido. Esc e clique fora fecham Configurações e a gaveta do painel. Revisão de textos: sem conta o cabeçalho do painel fica vazio, o rodapé mostra só o nome, o texto de Padrões diz o que volta, e o ícone da engrenagem foi corrigido. O cartão de entrada saiu do palco: nome e "Criar uma sala" ficam no painel, e o palco vazio mostra a arte da transmissão em movimento, Abaixo de 1024 px o painel é gaveta e só o ícone do rail a abre e fecha (o botão "Painel" da topbar e o "Abrir painel" do palco saíram). Os textos explicativos marcados saíram do painel, do palco e de Configurações (Conta, Voz e vídeo, Transmissão, Sistema). Comentários removidos do código fora de `Shell.tsx`, `Settings.tsx` e `shell.css`. Tela cheia (F) conferida no app em dev: rail, painel e topbar somem e voltam no Esc. |
+| 2. Grupos e salas fixas | Na branch `feat/casca-fase-2`: `server/groups.js` com criar grupo (teto de 5), sala "Geral", criar e apagar salas (teto de 10, só o dono), convite de grupo de 24 horas, aceitar e recusar. Tabelas `groups`, `group_members`, `group_rooms` e `group_invites` no Postgres e o mesmo no depósito de memória. Sala de grupo é fixa: o código fica no banco e a sala não some quando todos saem; `sinal://sala/CODE` e convite de sala continuam valendo. No app: rail com os grupos, painel do grupo com as salas, "Criar sala" para o dono, "Convidar para o grupo" no menu do amigo e convites recebidos na lista de amigos. O app reabre no último grupo. Entrar numa sala de grupo exige ser membro: o servidor confere a sessão e o grupo, e sem isso a entrada é recusada. Convite de sala para uma sala de grupo só vale para quem já está no grupo, e convite antigo de quem saiu não abre a sala. As recentes guardam a sala só depois de a entrada dar certo. Quando a entrada falha, o aviso cobre o palco inteiro. Testes do depósito Postgres para os grupos e teste de reinício do servidor com sala fixa em `test/grupos-sala.test.ts`. |
 | 3. Presença por sala | Não começou |
 | 4. Configurações iniciais | Anotada para depois das fases 2 e 3; depende da fase 1 |

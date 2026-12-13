@@ -68,6 +68,31 @@
   border: 1px dashed rgba(255, 255, 255, 0.16);
 }
 
+.p-rail-group {
+  border-color: color-mix(in srgb, var(--group) 45%, transparent);
+  color: var(--group);
+  font-size: var(--text-13);
+  font-weight: 700;
+}
+
+.p-rail-group:hover {
+  background: color-mix(in srgb, var(--group) 22%, transparent);
+  color: var(--text);
+}
+
+.p-rail-group[aria-current='true'] {
+  background: var(--group);
+  border-color: transparent;
+  color: #fff;
+}
+
+.p-row-flat {
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  padding: 0 4px;
+}
+
 .p-rail-sep {
   width: 24px;
   height: 1px;
