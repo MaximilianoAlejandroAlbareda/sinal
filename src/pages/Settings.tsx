@@ -283,7 +283,6 @@ export default function Settings({ account = null, onSignIn, onSignOut, embedded
             </div>
 
             <section className="card settings-section" id="config-conta" hidden={section !== 'conta'}>
-              <h2>Conta</h2>
               {!account && onSignIn && (
                 <button type="button" className="button primary small" onClick={() => void signIn()} disabled={busy}>
                   {busy ? 'Abrindo o navegador…' : 'Entrar com Google'}
@@ -316,7 +315,6 @@ export default function Settings({ account = null, onSignIn, onSignOut, embedded
             </section>
 
             <section className="card settings-section" id="config-voz" hidden={section !== 'voz'}>
-              <h2>Voz e vídeo</h2>
               <label className="audio-pick">
                 <span>Microfone</span>
                 <select value={micId} onChange={(event) => chooseMic(event.target.value)}>
@@ -381,7 +379,6 @@ export default function Settings({ account = null, onSignIn, onSignOut, embedded
               id="config-transmissao"
               hidden={section !== 'transmissao'}
             >
-              <h2>Transmissão</h2>
               <label className="audio-pick">
                 <span>Qualidade</span>
                 <select
@@ -412,7 +409,6 @@ export default function Settings({ account = null, onSignIn, onSignOut, embedded
             </section>
 
             <section className="card settings-section" id="config-sistema" hidden={section !== 'sistema'}>
-              <h2>Sistema e avisos</h2>
               <label className="checkbox">
                 <input
                   type="checkbox"
@@ -457,7 +453,6 @@ export default function Settings({ account = null, onSignIn, onSignOut, embedded
 
 
             <section className="card settings-section" id="config-padroes" hidden={section !== 'padroes'}>
-              <h2>Padrões</h2>
               <p className="settings-note">
                 Restaurar volta ao padrão o microfone, a câmera, o ganho do microfone, a qualidade da transmissão
                 e os sons e avisos. Seu nome, sua conta e a sessão ficam como estão.
