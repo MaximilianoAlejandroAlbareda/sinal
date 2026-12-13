@@ -15,19 +15,15 @@ contextBridge.exposeInMainWorld('sinal', {
   selectSource: (id, audio, name) => ipcRenderer.invoke('capture:select', { id, audio, name }),
   clearSource: () => ipcRenderer.invoke('capture:clear'),
   lanInfo: () => ipcRenderer.invoke('app:lan'),
-  /** Início com o sistema: o mesmo ajuste do menu da bandeja. */
   getAutoStart: () => ipcRenderer.invoke('app:autostart'),
   setAutoStart: (on) => ipcRenderer.invoke('app:set-autostart', on),
-  /** Sala de um link sinal:// que chegou antes de a página carregar (uma vez só). */
   takePendingRoom: () => ipcRenderer.invoke('app:take-room'),
   onOpenRoom: (callback) => {
     const handler = (_event, code) => callback(code)
     ipcRenderer.on('app:open-room', handler)
     return () => ipcRenderer.removeListener('app:open-room', handler)
   },
-  /** Convite de amigo sinal://amigo/CODE que chegou antes de a página carregar. */
   takePendingFriend: () => ipcRenderer.invoke('app:take-friend'),
-  /** Link sinal://amigo/CODE aberto com o app já em execução. */
   onAddFriend: (callback) => {
     const handler = (_event, code) => callback(code)
     ipcRenderer.on('app:add-friend', handler)
@@ -51,15 +47,8 @@ contextBridge.exposeInMainWorld('sinal', {
     ipcRenderer.on('audio:data', handler)
     return () => ipcRenderer.removeListener('audio:data', handler)
   },
-  /** Login com Google: abre o navegador e devolve o ID token (ou o erro). */
   googleIdToken: () => ipcRenderer.invoke('auth:google'),
-  /**
-   * Endereço do servidor de contas de teste (scripts/dev-contas.mjs). Só vem
-   * preenchido quando a variável é definida ao abrir o app pelo Electron fora do
-   * pacote; o app instalado nunca a recebe.
-   */
   devSignalingUrl: process.env.SINAL_DEV_SIGNALING_URL || '',
-  /** Sessão opaca guardada no disco (DPAPI); null quando não há. */
   readSession: () => ipcRenderer.invoke('auth:read'),
   saveSession: (token, user) => ipcRenderer.invoke('auth:save', token, user),
   clearSession: () => ipcRenderer.invoke('auth:clear'),

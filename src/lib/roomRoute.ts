@@ -1,12 +1,8 @@
-// Rotas por hash (#/sala/CODE?host=1) e o código da sala. Ficam aqui, longe da
-// renderização, porque são regras puras — e é o que os testes cobrem.
-
 export type Route =
   | { name: 'home' }
   | { name: 'settings' }
   | { name: 'room'; code: string; host: boolean }
 
-// Sem 0/O/1/I: o código vai ser lido em voz alta e digitado à mão.
 export const ROOM_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 
 export function parseHash(hash: string): Route {
@@ -28,7 +24,6 @@ export function randomCode(random: () => number = Math.random): string {
   return code
 }
 
-/** Aceita o código digitado ou um link colado ("...sala/ABCD"). */
 export function extractCode(value: string): string {
   const fromLink = value.match(/sala\/([A-Za-z0-9]{4,8})/i)
   const raw = (fromLink ? fromLink[1] : value.trim()).toUpperCase().replace(/[^A-Z0-9]/g, '')

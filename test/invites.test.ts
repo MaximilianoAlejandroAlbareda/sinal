@@ -4,10 +4,6 @@ import { Presence } from '../server/presence.js'
 import { INVITE_TTL_MS, ROOM_INVITES_PER_HOUR, handleInviteMessage } from '../server/invites.js'
 import { handleFriendMessage } from '../server/friends.js'
 
-// Convite de sala: mesma abordagem dos testes de amigos — entra a mensagem e sai o
-// resultado, o retrato e o aviso ao vivo. O mapa de salas é o de verdade (o mesmo que
-// server/signaling.js exporta), com um participante dentro.
-
 type Message = Record<string, any>
 
 function socket(userId: string | null = null) {
@@ -69,7 +65,6 @@ describe('convite de sala', () => {
     await invite(a, { type: 'invite-send', id: 'p1', to: w.beto.id, room: 'ABCD' }, w)
 
     expect(last(a.sent, 'invite-result')).toMatchObject({ ok: true, room: 'ABCD' })
-    // O nome vem da sala, não da conta: é o que o Beto já vê na transmissão.
     expect(last(b.sent, 'invite')?.invite).toMatchObject({ room: 'ABCD', fromName: 'Ana na sala' })
 
     const queued = last(b.sent, 'friends')?.invites[0]
@@ -96,7 +91,6 @@ describe('convite de sala', () => {
     const w = await world()
     const a = socket(w.ana.id)
     w.presence.add(w.ana.id, a.ws)
-    // Beto está na mesma sala por outra conexão: o convite não tem o que avisar.
     w.presence.setRoom(w.beto.id, 'ABCD', 'cli-beto')
 
     await invite(a, { type: 'invite-send', id: 'p1', to: w.beto.id, room: 'ABCD' }, w)
@@ -114,7 +108,6 @@ describe('convite de sala', () => {
 
     await invite(a, { type: 'invite-send', id: 'p1', to: w.beto.id, room: 'ABCD' }, w)
     const queuedId = last(b.sent, 'friends')?.invites[0].id
-    // O último participante saiu: o servidor apaga a sala na hora.
     w.rooms.delete('ABCD')
 
     await invite(b, { type: 'invite-accept', id: queuedId }, w)
@@ -178,7 +171,6 @@ describe('convite de sala', () => {
     expect(last(b.sent, 'invite-result')).toMatchObject({ ok: false })
     expect(last(b.sent, 'invite-result')?.message).toContain('venceu')
 
-    // O retrato que o app desenha também não traz o que já venceu.
     await handleFriendMessage(b.ws, { type: 'friends' }, context(w))
     expect(last(b.sent, 'friends')?.invites).toHaveLength(0)
   })

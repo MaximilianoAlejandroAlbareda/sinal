@@ -35,7 +35,6 @@ describe('parseQuality / parseAudioDefault', () => {
     expect(parseQuality('auto')).toBe('auto')
     expect(parseQuality('4k')).toBe('auto')
     expect(parseQuality(undefined)).toBe('auto')
-    // "smooth" (Fluidez) foi removido: valor antigo salvo cai no Automático.
     expect(parseQuality('smooth')).toBe('auto')
 
     expect(parseAudioDefault('system')).toBe('system')
@@ -126,7 +125,6 @@ describe('resetSettings', () => {
     expect(storage.data.has(CONFIG_KEY)).toBe(false)
     expect(storage.data.has(SOUNDS_KEY)).toBe(false)
     expect(storage.data.has(NOTIFY_KEY)).toBe(false)
-    // Nome não é preferência desta tela: continua salvo.
     expect(storage.data.get('sinal:nome')).toBe('Ana')
   })
 })

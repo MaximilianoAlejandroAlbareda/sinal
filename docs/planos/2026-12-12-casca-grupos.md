@@ -1,0 +1,131 @@
+# Casca de três colunas e grupos
+
+Data: 2026-12-12
+Origem: incômodo com a Home separada da Sala e a referência de uso do Discord.
+Estado: proposta; aguardando aprovação para começar a fase 1.
+
+## Diagnóstico
+
+Hoje o app tem duas telas inteiras: a Home (criar ou entrar numa sala) e a Sala. Cada
+troca de uma para a outra parece que a pessoa saiu do lugar, e quem só quer reabrir a
+última sala repete o caminho inteiro: nome, código, entrar.
+
+No Discord, a sala de voz é um lugar: a casca fica parada (rail de servidores, lista de
+canais, palco) e só o palco muda. A Home não existe como tela. O print de referência
+mostra a sala vazia com "Ninguém está em voz aqui" e um botão para entrar.
+
+O que já está pronto e serve: o palco com tiles, o dock flutuante, o código de amigo, a
+lista de amigos, os convites e o link `sinal://sala/CODE`. O que não existe: grupo,
+membro de grupo e sala permanente (o servidor guarda amigos, convites e salas por
+código).
+
+## Decisões fechadas
+
+1. O rail da esquerda é de **grupos**, com "Amigos" no topo. Máximo de **5 grupos**.
+2. A sala é **fixa**: tem código que não expira e continua existindo quando todos saem.
+3. **Não há chat de texto** nesta evolução. Só voz e tela.
+4. **Painel recolhível**: abaixo de 1024 px o painel do meio some e abre por um botão. A
+   janela mínima continua em 880 px.
+5. **Grupo pede conta**; entrar pelo código do link continua **sem conta**.
+6. **Qualquer pessoa com o código entra** na sala, mesmo sem ser do grupo. Só o grupo
+   vê a sala na lista.
+7. Abrir a sala **conecta direto**, com microfone mudo e nada transmitindo.
+8. **Grupo entra só por convite** de um amigo, enviado pelo dono.
+9. **Nome e login ficam num só lugar**: a tela de configurações iniciais, na primeira
+   execução. O painel e Configurações deixam de repetir o campo e o botão do Google.
+
+## A casca
+
+```
+┌────┬────────────────┬──────────────────────────────┐
+│ ◉  │ Grupo Tal  ⋯   │  palco: tiles dos participantes│
+│ G1 │  ▸ Voz         │                              │
+│ G2 │    Geral       │                              │
+│ ＋ │    Jogatina    │                              │
+│    │  ▸ Amigos      │                              │
+│    │                ├──────────────────────────────┤
+│    │ [seu nome] ⚙   │  dock: mic · câmera · tela · sair│
+└────┴────────────────┴──────────────────────────────┘
+```
+
+- **Rail (56 px):** "Amigos" no topo, os grupos abaixo, "＋" no fim. Grupo é uma letra
+  com cor; nada de emoji como ícone.
+- **Painel (240 px):** cabeçalho do grupo, salas, depois amigos. No pé, o seu nome, o
+  código de amigo e o atalho de Configurações.
+- **Palco:** os tiles atuais, com o dock fixo na base.
+- **Configurações:** painel sobre o palco, em vez de tela inteira.
+
+O painel de 240 px é mais estreito que a barra atual de 340 px. As linhas de amigo com
+"Remover" e "Bloquear" não cabem lado a lado: as ações passam para um menu "⋯" na linha,
+e o nome e o estado ficam à vista.
+
+## Estados da tela
+
+1. **Sem conta e sem sala:** painel com nome, "Entrar por código" e salas recentes;
+   palco com o cartão de entrada; rail só com "Amigos".
+2. **Sem conta, na sala:** palco com a sala; painel com "Convidar" e o código.
+3. **Com conta, sem grupo:** rail com "Amigos" e "＋"; painel com a lista de amigos,
+   "Entrar por código" e salas recentes.
+4. **Grupo aberto:** painel com as salas do grupo e a ocupação de cada uma.
+5. **Sala vazia:** palco com "Ninguém nesta sala ainda", "Copiar link" e "Convidar amigo".
+6. **Sala com gente:** tiles e dock.
+
+## O que falta no servidor
+
+- **Grupo:** id, nome, cor, dono, membros, convites pendentes. Teto de 5 por pessoa.
+- **Sala fixa:** código que pertence a um grupo e não expira; o dono pode criar e apagar.
+- **Presença por sala:** quem está em cada sala, para o painel mostrar a ocupação.
+- **Convite de grupo:** aceitar entrando; o pedido usa o mesmo canal de presença.
+- **Compatibilidade:** código que não pertence a grupo se comporta como hoje, e
+  `sinal://sala/CODE` continua abrindo a sala.
+
+## Fases
+
+| Fase | Escopo | O que muda para quem usa |
+| --- | --- | --- |
+| 1 | Casca de três colunas, sem grupo: rail com Amigos, painel com nome, entrar por código e salas recentes, palco com a sala, Configurações como painel | A Home deixa de existir; abrir a sala conecta direto, microfone mudo |
+| 2 | Grupos e salas fixas no servidor: criar grupo, sala "Geral", lista de salas, convite de grupo | Salas duram; o app abre no último grupo |
+| 3 | Presença por sala, ocupação no painel, convite de amigo de dentro do grupo | Dá para ver quem está em cada sala antes de entrar |
+| 4 | Configurações iniciais na primeira execução: nome e conta Google num só lugar | Quem abre o app pela primeira vez escolhe o nome e, se quiser, entra na conta |
+| 5 | Chat de texto (avaliar depois) | Fora do escopo agora |
+
+A fase 1 resolve o incômodo do vai e vem. As fases 2 e 3 são o que aproxima do Discord.
+A fase 4 tira a repetição do nome e do login. O chat fica de fora, para depois.
+
+## Riscos
+
+- **Largura:** em 880 px, rail (56) + painel (240) deixam 584 px para o palco. Testar a
+  grade de tiles nessa largura antes de fechar a fase 1.
+- **Perda da Home como cartão de venda:** a frase "Compartilhe sua tela. Jogue junto."
+  sai da tela inicial e passa a viver no estado vazio, para não virar app sem porta.
+- **Mudança de comportamento:** abrir a sala passa a conectar na hora. Quem abre uma
+  sala sem querer precisa de "Sair" óbvio e sem som de entrada.
+- **Migração:** contas e amigos continuam iguais; só entram tabelas novas. Nada de
+  reescrever o que existe.
+- **Um clique a menos nem sempre é melhor:** conectar direto precisa deixar claro o
+  estado (mudo, não transmitindo) sem texto comprido.
+
+## Ordem de trabalho da fase 1
+
+1. Componente de casca (rail, painel, conteúdo) e tokens de largura das colunas.
+2. Painel com nome, entrar por código, salas recentes (local) e amigos.
+3. Palco reaproveitado da sala atual; sala vazia só com a arte e as ações no painel.
+4. Configurações como painel sobre o palco.
+5. Protótipo em `#/proto` para revisão antes de trocar a rota de produção.
+
+## Verificação
+
+- `bun run typecheck` 0 e `bun test` verde antes de cada commit.
+- Conferir em 880, 1024 e 1280 px, com e sem conta, com e sem janela transmitida.
+- Teclado: rail, painel e dock alcançáveis por Tab, com foco visível.
+- O link `sinal://sala/CODE` continua abrindo a sala.
+
+## Situação
+
+| Fase | Estado |
+| --- | --- |
+| Plano | Aprovado; branch `integracao/casca-grupos` a partir da `main` |
+| 1. Casca | Na branch `feat/casca-fase-1`: `pages/Shell.tsx` com rail, painel, palco e Configurações em painel sobre o palco; a Home não é mais rota. Protótipo `#/proto/casca` removido. Esc e clique fora fecham Configurações e a gaveta do painel. Revisão de textos: sem conta o cabeçalho do painel fica vazio, o rodapé mostra só o nome, o texto de Padrões diz o que volta, e o ícone da engrenagem foi corrigido. O cartão de entrada saiu do palco: nome e "Criar uma sala" ficam no painel, e o palco vazio mostra a arte da transmissão em movimento, Abaixo de 1024 px o painel é gaveta e só o ícone do rail a abre e fecha (o botão "Painel" da topbar e o "Abrir painel" do palco saíram). Os textos explicativos marcados saíram do painel, do palco e de Configurações (Conta, Voz e vídeo, Transmissão, Sistema). Comentários removidos do código fora de `Shell.tsx`, `Settings.tsx` e `shell.css`. Tela cheia (F) conferida no app em dev: rail, painel e topbar somem e voltam no Esc. |
+| 2. Grupos e salas fixas | Não começou |
+| 3. Presença por sala | Não começou |
+| 4. Configurações iniciais | Anotada para depois das fases 2 e 3; depende da fase 1 |

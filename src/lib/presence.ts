@@ -2,31 +2,14 @@ import { debugLog, warnLog } from './diagnostics'
 import { clearSession, googleIdToken, readSession, saveSession, type Account } from './identity'
 import { signalingUrl } from './signaling'
 
-/**
- * Presença (conta) numa conexão própria, separada da sala: entrar na conta não
- * pode derrubar a transmissão, e cair da sala não pode apagar quem está online.
- *
- * O servidor responde `auth` com a conta e, no login, com a sessão opaca. O
- * cliente reenvia a sessão a cada reconexão; `auth-denied` de uma sessão guardada
- * significa sessão vencida e ela é apagada do disco (no login não: ali o pedido
- * é do usuário e a mensagem aparece na tela).
- */
-
 export type PresenceState = { status: 'open' | 'closed'; account: Account | null }
 
-/** Amigo na lista: `online` é a presença na hora em que o retrato foi montado. */
 export type Friend = { id: string; name: string; code: string; online: boolean }
 
-/** Convite na fila de 24 horas: o retrato já traz o nome de quem pediu/espera. */
 export type FriendRequestView = { id: string; expiresAt: number; user: Friend }
 
-/**
- * Convite de sala na fila: `fromName` é o nome que quem convidou tinha na sala, e
- * `room` é o código para entrar. O convite só existe enquanto a sala existir.
- */
 export type RoomInvite = { id: string; room: string; fromName: string; expiresAt: number; from: Friend }
 
-/** Resposta de uma ação de convite: `room` diz para onde ir ao aceitar. */
 export type InviteResult = { message: string; room?: string; expired?: boolean }
 
 export type FriendsState = {
@@ -56,7 +39,6 @@ type PresenceMessage =
   | { type: 'invite-result'; id: string; ok: boolean; message: string; room?: string; expired?: boolean }
   | { type: 'pong' }
 
-/** Mesma origem do servidor da sala, no canal separado da conta. */
 export function presenceUrl(): string {
   const base = signalingUrl()
   if (base.endsWith('/ws')) return `${base.slice(0, -3)}/presence`
@@ -79,7 +61,6 @@ export class Presence {
   private inviteActions = new Map<string, { resolve: (result: InviteResult) => void; reject: (error: Error) => void; timer: number }>()
   private inviteSeq = 0
   private inviteListeners = new Set<(invite: RoomInvite) => void>()
-  /** Sala em que o app está agora: é daqui que o servidor tira o convite. */
   private room: { code: string; client: string } | null = null
 
   constructor(private onChange: (state: PresenceState) => void) {
@@ -115,11 +96,7 @@ export class Presence {
       debugLog('presence', 'conectado', { url: presenceUrl() })
       this.emit('open')
       this.keepAlive()
-      // A sessão guardada volta sozinha: a pessoa não entra de novo a cada
-      // abertura do app nem a cada queda de rede.
       if (this.token) this.send({ type: 'auth', session: this.token })
-      // A sala é reenviada junto: depois de uma reconexão o servidor não sabe mais
-      // onde a pessoa está, e o convite deixaria de sair até ela trocar de sala.
       this.sendRoom()
     }
     ws.onmessage = (event) => {
@@ -177,13 +154,10 @@ export class Presence {
       }
       this.emit('open')
       this.settle(message.user, null)
-      // O login confirma a identidade: só agora a sala conhecida vale para o servidor.
       this.sendRoom()
       return
     }
     if (message.type === 'auth-denied') {
-      // A recusa de um login feito agora é do usuário (a mensagem aparece); a de
-      // uma sessão guardada é sessão vencida, e a guardada sai do disco.
       if (this.pending) {
         this.settle(null, new Error(message.message))
         return
@@ -215,8 +189,6 @@ export class Presence {
     this.beat = null
   }
 
-  // Mesmo backoff do sinal da sala (1 s dobrando até 15 s): o servidor pode
-  // reiniciar (deploy, hibernação do Render) e derrubar a conta junto.
   private reconnect() {
     this.ws = null
     this.stopBeat()
@@ -236,7 +208,6 @@ export class Presence {
     for (const listener of this.friendListeners) listener(state)
   }
 
-  /** Lista de amigos: entrega o retrato atual e cada mudança; devolve como cancelar. */
   onFriends(listener: (state: FriendsState) => void): () => void {
     this.friendListeners.add(listener)
     listener(this.friends)
@@ -245,17 +216,9 @@ export class Presence {
     }
   }
 
-  /**
-   * Ação de amizade com resposta do servidor: cada pedido leva um id e o servidor
-   * responde no mesmo id, então uma recusa aparece na tela em vez de sumir calada.
-   */
   private action(type: string, payload: Record<string, unknown>): Promise<string> {
     if (this.ws?.readyState !== WebSocket.OPEN) return Promise.reject(new Error('Sem conexão com o servidor da conta.'))
     if (!this.token) return Promise.reject(new Error('Entre na sua conta para usar os amigos.'))
-    // O id do convite/pessoa vem no payload e é o mesmo que o servidor devolve: quem
-    // só gera um id novo aqui manda um id que o servidor não conhece, e o aceite vira
-    // "convite não existe mais". O gerado serve só para o pedido que não tem alvo
-    // (`friend-add`, que leva o código no lugar).
     const id = typeof payload.id === 'string' && payload.id ? payload.id : `a${(this.actionSeq += 1)}`
     return new Promise<string>((resolve, reject) => {
       const timer = window.setTimeout(() => {
@@ -267,7 +230,6 @@ export class Presence {
     })
   }
 
-  /** Convite pelo código do amigo; resolve com a mensagem do servidor. */
   requestFriend(code: string): Promise<string> {
     return this.action('friend-add', { code })
   }
@@ -280,7 +242,6 @@ export class Presence {
     return this.action('friend-decline', { id })
   }
 
-  /** Tira a pessoa dos amigos sem bloquear: dá para convidar de novo depois. */
   removeFriend(id: string): Promise<string> {
     return this.action('friend-remove', { id })
   }
@@ -293,7 +254,6 @@ export class Presence {
     return this.action('friend-unblock', { id })
   }
 
-  /** Sala em que o app está agora (null ao sair): é ela que o convite carrega. */
   setRoom(code: string | null, client: string) {
     this.room = code ? { code: code.toUpperCase(), client } : null
     this.sendRoom()
@@ -304,7 +264,6 @@ export class Presence {
     this.send({ type: 'room', code: this.room.code, client: this.room.client })
   }
 
-  /** Convite ao vivo: som e aviso na hora, além do cartão no retrato da lista. */
   onInvite(listener: (invite: RoomInvite) => void): () => void {
     this.inviteListeners.add(listener)
     return () => {
@@ -312,7 +271,6 @@ export class Presence {
     }
   }
 
-  /** Convida um amigo para a sala em que o app está; o servidor devolve a sala. */
   inviteFriend(to: string): Promise<InviteResult> {
     return this.inviteAction('invite-send', { to })
   }
@@ -328,8 +286,6 @@ export class Presence {
   private inviteAction(type: string, payload: Record<string, unknown>): Promise<InviteResult> {
     if (this.ws?.readyState !== WebSocket.OPEN) return Promise.reject(new Error('Sem conexão com o servidor da conta.'))
     if (!this.token) return Promise.reject(new Error('Entre na sua conta para convidar amigos.'))
-    // Mesma regra dos amigos: aceitar/recusar levam o id do convite, e é ele que o
-    // servidor precisa receber (e devolve). Só o `invite-send` gera um id próprio.
     const id = typeof payload.id === 'string' && payload.id ? payload.id : `c${(this.inviteSeq += 1)}`
     return new Promise<InviteResult>((resolve, reject) => {
       const timer = window.setTimeout(() => {
@@ -349,7 +305,6 @@ export class Presence {
     if (message.type !== 'ping') debugLog('presence', 'mensagem descartada: socket fechado', { type: message.type })
   }
 
-  /** Login pelo navegador do sistema; resolve com a conta que o servidor confirmou. */
   async login(): Promise<Account> {
     if (this.ws?.readyState !== WebSocket.OPEN) throw new Error('Sem conexão com o servidor da conta.')
     if (this.pending) throw new Error('Já existe um login em andamento.')
@@ -365,7 +320,6 @@ export class Presence {
     return attempt
   }
 
-  /** Sai da conta e apaga a sessão do disco (o servidor também a encerra). */
   async logout(): Promise<void> {
     const token = this.token
     this.token = null

@@ -43,21 +43,21 @@ import {
 import { Logo } from './Home'
 import type { FriendsState } from '../lib/presence'
 
-type Props = { code: string; isOwner: boolean; friends?: FriendsState; onInvite?: (id: string) => Promise<string> }
+type Props = {
+  code: string
+  isOwner: boolean
+  friends?: FriendsState
+  onInvite?: (id: string) => Promise<string>
+  embedded?: boolean
+  onImmersiveChange?: (immersive: boolean) => void
+}
 
-/**
- * Convidar amigos de dentro da sala. O convite carrega o nome que a pessoa tem aqui
- * dentro, e o servidor recusa se ela não estiver na sala — por isso o menu só existe
- * na sala e só lista quem está na lista de amigos.
- */
 function InviteFriendsMenu({ friends, onInvite }: { friends: FriendsState; onInvite: (id: string) => Promise<string> }) {
   const [open, setOpen] = useState(false)
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState<string | null>(null)
   const menuRef = useRef<HTMLDivElement>(null)
 
-  // Clicar fora ou apertar Esc fecha o menu. O `mousedown` é o mesmo evento dos
-  // outros menus da sala: o menu some antes de a página reagir ao clique.
   useEffect(() => {
     if (!open) return
     const onPointer = (event: MouseEvent) => {
@@ -114,65 +114,47 @@ function InviteFriendsMenu({ friends, onInvite }: { friends: FriendsState; onInv
   )
 }
 
-// Uma tentativa de abrir o app por aba: a sala web funciona, e levar para o sinal:// a
-// cada visita tiraria a escolha de quem quer assistir pelo navegador.
 const APP_LAUNCH_TRIED = 'sinal:tentouApp'
 
-// Decisão explícita de seguir no navegador. Enquanto ela não existe, a página é só o
-// porteiro do convite: entrar na sala e ainda chamar o app deixava a mesma pessoa
-// duas vezes na sala, uma pelo navegador e outra pelo app.
 const STAY_IN_WEB = 'sinal:segueNoNavegador'
 
-// A página só entra na sala depois de a pessoa escolher o navegador. No app desktop
-// não há porteiro: a página já é o app.
 function isGateway() {
   if (window.sinal) return false
   try {
     return !sessionStorage.getItem(STAY_IN_WEB)
   } catch {
-    // sem sessionStorage a escolha não sobrevive: a página entra como antes
     return false
   }
 }
 
-export default function Room({ code, isOwner, friends, onInvite }: Props) {
+export default function Room({ code, isOwner, friends, onInvite, embedded, onImmersiveChange }: Props) {
   const [name, setName] = useState(() => localStorage.getItem('sinal:nome') ?? '')
   const [draft, setDraft] = useState('')
   const [gateway, setGateway] = useState(isGateway)
 
-  // Porteiro do convite https: o link que circula é o da página, e quem tem o app é
-  // levado para ele. Sem gesto do usuário o navegador costuma ignorar o sinal:// — por
-  // isso o botão na sala é o caminho garantido. No desktop a página já é o app.
   useEffect(() => {
     if (!gateway) return
     try {
       if (sessionStorage.getItem(APP_LAUNCH_TRIED)) return
       sessionStorage.setItem(APP_LAUNCH_TRIED, '1')
     } catch {
-      // sem sessionStorage não dá para garantir a tentativa única: não tenta
       return
     }
     location.href = appInviteLink(code)
   }, [code, gateway])
 
-  // Seguir no navegador é a decisão desta aba: daqui em diante ela entra na sala e o
-  // convite não a manda mais para o app.
   function continueInWeb() {
     try {
       sessionStorage.setItem(STAY_IN_WEB, '1')
     } catch {
-      // sem storage a escolha vale só enquanto a página estiver aberta
     }
     setGateway(false)
   }
 
-  // Chamar o app tira a página da sala antes: quem continuasse ligado apareceria duas
-  // vezes, uma por cada conexão.
   function openInApp() {
     try {
       sessionStorage.removeItem(STAY_IN_WEB)
     } catch {
-      // sem storage a tela de espera ainda sai da sala
     }
     setGateway(true)
   }
@@ -181,7 +163,7 @@ export default function Room({ code, isOwner, friends, onInvite }: Props) {
     return (
       <div className="home">
         <div className="home-bg" aria-hidden="true" />
-        <div className="home-drag" aria-hidden="true" />
+        {!embedded && <div className="home-drag" aria-hidden="true" />}
         <div className="card gate">
           <Logo />
           <h2>Abrindo o Sinal…</h2>
@@ -203,8 +185,8 @@ export default function Room({ code, isOwner, friends, onInvite }: Props) {
     return (
       <div className="home">
         <div className="home-bg" aria-hidden="true" />
-        {/* Mesma faixa de arrasto da tela inicial: aqui ainda não há topbar. */}
-        <div className="home-drag" aria-hidden="true" />
+
+        {!embedded && <div className="home-drag" aria-hidden="true" />}
         <div className="card gate">
           <Logo />
           <h2>Entrando na sala {code}</h2>
@@ -241,12 +223,19 @@ export default function Room({ code, isOwner, friends, onInvite }: Props) {
   }
 
   return (
-    <RoomView code={code} name={name} isOwner={isOwner} onOpenInApp={openInApp} friends={friends} onInvite={onInvite} />
+    <RoomView
+      code={code}
+      name={name}
+      isOwner={isOwner}
+      onOpenInApp={openInApp}
+      friends={friends}
+      onInvite={onInvite}
+      embedded={embedded}
+      onImmersiveChange={onImmersiveChange}
+    />
   )
 }
 
-// isOwner aqui é o criador da sala (a URL dele leva ?host=1); quem está transmitindo
-// agora é outra coisa: qualquer pessoa pode estar, e mais de uma ao mesmo tempo.
 function RoomView({
   code,
   name,
@@ -254,6 +243,8 @@ function RoomView({
   onOpenInApp,
   friends,
   onInvite,
+  embedded,
+  onImmersiveChange,
 }: {
   code: string
   name: string
@@ -261,6 +252,8 @@ function RoomView({
   onOpenInApp: () => void
   friends?: FriendsState
   onInvite?: (id: string) => Promise<string>
+  embedded?: boolean
+  onImmersiveChange?: (immersive: boolean) => void
 }) {
   const {
     state,
@@ -288,85 +281,50 @@ function RoomView({
   } = useRoom(code, name, isOwner)
 
   const [picker, setPicker] = useState<CaptureSource[] | null>(null)
-  // Menu do botão de transmissão: trocar de janela ou encerrar, sem parar o vídeo.
   const [shareMenu, setShareMenu] = useState(false)
-  // O padrão vem das configurações; o seletor da sala continua mandando depois disso.
   const [prefs] = useState(readSettings)
   const [includeAudio, setIncludeAudio] = useState(prefs.audioDefault !== 'none')
   const [frozen, setFrozen] = useState(false)
   const [shareError, setShareError] = useState('')
-  // Qual transmissão ocupa o palco (null = grade). Não persiste: recarregar ou
-  // reconectar volta para a grade, como antes.
   const [focusedId, setFocusedId] = useState<string | null>(null)
-  // O dock é sobreposto ao vídeo; a alça deixa escondê-lo para ver a imagem inteira.
   const [dockHidden, setDockHidden] = useState(false)
-  // O próprio preview ocupa espaço de quem transmite. Esconder é escolha de quem usa
-  // (fica salva) e não mexe na transmissão: os outros seguem vendo a tela normalmente.
   const [hideSelf, setHideSelf] = useState(() => localStorage.getItem('sinal:ocultar-preview') === '1')
-  // Modo imersivo: a janela toda em tela cheia, só vídeo e dock. No desktop quem
-  // comanda é a janela do Electron; no navegador, a Fullscreen API.
   const [immersive, setImmersive] = useState(false)
   const [maximized, setMaximized] = useState(false)
   const [toast, setToast] = useState<{ title: string; link?: string } | null>(null)
-  // O retorno da cópia fica na própria pill, ao lado de onde a pessoa clicou; o toast
-  // do topo continuava longe demais para confirmar a ação.
   const [copied, setCopied] = useState(false)
-  // Volume por transmissão: vive aqui para sobreviver ao remount do tile.
   const [volumes, setVolumes] = useState<Volumes>(readVolumes)
-  // Ganho do microfone de cada pessoa: separado do volume da transmissão, porque a
-  // voz e o som do app viajam em tracks diferentes.
   const [gains, setGains] = useState<Gains>(readGains)
-  // Ganho do próprio microfone: é um ajuste do aparelho, então fica no localStorage.
   const [micGain, setMicGain] = useState(() => {
     const stored = localStorage.getItem('sinal:mic-gain')
     return stored === null ? 1 : (readGain(Number(stored)) ?? 1)
   })
-  // Menu de volume do microfone no dock: a pessoa clicada com o botão direito.
-  // Guarda também onde ancorar o cartão (coordenadas da tela): ele é desenhado fora
-  // do dock, porque a lista de pessoas rola na horizontal e cortaria o cartão.
   const [gainMenu, setGainMenu] = useState<{ key: string; left: number; top: number } | null>(null)
   const [lan, setLan] = useState<{ host: string; port: number } | null>(null)
   const [audioApps, setAudioApps] = useState<AudioProcess[]>([])
   const [audioChoice, setAudioChoice] = useState<string>(prefs.audioDefault)
-  // Câmera: lista de dispositivos e a preferência salva (o deviceId sobrevive à
-  // recarga; se a câmera sumir, o sistema escolhe a padrão).
   const [cameras, setCameras] = useState<MediaDeviceInfo[]>([])
   const [cameraId, setCameraId] = useState(() => localStorage.getItem('sinal:camera') ?? '')
   const [cameraError, setCameraError] = useState('')
-  // Microfone: mesmo desenho da câmera — lista de dispositivos e a preferência salva.
   const [mics, setMics] = useState<MediaDeviceInfo[]>([])
   const [micId, setMicId] = useState(() => localStorage.getItem('sinal:mic') ?? '')
   const [micError, setMicError] = useState('')
-  // Um só menu do dock abre as listas de câmera e microfone, para cima.
   const [devicesMenu, setDevicesMenu] = useState(false)
   const [debugOpen, setDebugOpen] = useState(() => new URLSearchParams(location.search).has('debug'))
   const toastTimer = useRef(0)
   const copiedTimer = useRef(0)
   const shareMenuRef = useRef<HTMLDivElement>(null)
   const devicesMenuRef = useRef<HTMLDivElement>(null)
-  // Medição da folga dos controles do tile sobre o dock (ver o efeito do --lift).
   const stageRef = useRef<HTMLElement>(null)
   const dockRef = useRef<HTMLElement>(null)
-  // Tela cheia da janela pedida e ainda não confirmada. Enquanto a janela não avisa,
-  // o clique seguinte parte do pedido — e não do estado antigo —, senão dois cliques
-  // seguidos pediriam a mesma coisa e a janela ficaria do lado errado.
   const fsPending = useRef<boolean | null>(null)
-  // Versão atual do toggle de tela cheia, para o atalho de teclado não depender de
-  // uma função recriada a cada render.
   const toggleImmersiveRef = useRef<() => void>(() => {})
 
   const videoRef = useRef<HTMLVideoElement>(null)
   const sourceIdRef = useRef<string | null>(null)
   const sourceNameRef = useRef('')
-  // Proporção do último frame mostrado no preview. A referência é SÓ o elemento de
-  // vídeo: getSettings() descreve a track, que nem sempre coincide com o que o preview
-  // enxerga (janela cujo track diz 1920×1080 e o elemento entrega 1920×1012). Misturar
-  // as duas medidas fazia a comparação acusar uma mudança que não existia.
   const geometryRef = useRef('')
   const lastRefitRef = useRef(0)
-  // Recaptura em andamento. O cooldown abaixo mede o intervalo entre pedidos, não o
-  // tempo que a recaptura leva; sem esta trava, um pedido que chegasse no meio da
-  // anterior disputava a mesma track.
   const refitBusyRef = useRef(false)
   const refitRef = useRef<() => void>(() => {})
   const sentRef = useRef({ frames: -1, changedAt: 0, peers: 0 })
@@ -375,21 +333,12 @@ function RoomView({
   const audio = useAudioCapture({ includeAudio, audioChoice, audioApps, quality: prefs.quality })
   const audioWarning = audio.warning
 
-  // Cada transmissor na sala vira um tile: o seu preview e o de cada pessoa no ar.
-  // Quando os bytes de um deles param de chegar, só o tile dele sai — a transmissão
-  // (e a conexão) dos outros continua.
   const sharing = Boolean(localStream || localCameraStream)
 
-  // O menu do topo é da tela: "alterar janela" e "encerrar transmissão" não existem
-  // quando só a câmera está no ar (ela tem o próprio controle no dock).
   useEffect(() => {
     if (!localStream) setShareMenu(false)
   }, [localStream])
   const youAreOwner = selfId !== null && ownerId === selfId
-  // O tile é por transmissor: quem tem tela e câmera aparece uma vez, com a câmera
-  // como PiP. A câmera vira o vídeo principal quando não há tela. A decisão mora em
-  // lib/stage (com testes): track remota "viva" não é imagem, e é o que entregou
-  // bytes que diz qual vídeo ocupa o palco.
   const tiles = planStageTiles<MediaStream>({
     self:
       localStream || localCameraStream
@@ -400,47 +349,26 @@ function RoomView({
     delivered,
   })
 
-  // Modo foco: uma transmissão ocupa o palco inteiro e as demais somem (e emudecem,
-  // porque o <video> delas sai da árvore). `focused` deriva de `tiles`: se o tile
-  // sair, a pessoa parar de transmitir ou parar de entregar imagem, o palco volta à
-  // grade no mesmo render.
   const focused = focusedId && tiles.some((tile) => tile.id === focusedId) ? focusedId : null
   const focusMode = focused !== null && tiles.length > 1
-  // Sem tile próprio não há preview para esconder (e o filtro precisaria do próprio
-  // tile para saber disso).
   const hideOwn = hideSelf && tiles.some((tile) => tile.self)
   const stagedTiles = focusMode ? tiles.filter((tile) => tile.id === focused) : tiles
   const visibleTiles = hideOwn ? stagedTiles.filter((tile) => !tile.self) : stagedTiles
-  // Um PiP aparece quando chega a câmera de algum tile: o --lift é medido também
-  // nessa hora, porque o PiP pode nascer sob o dock.
   const hasPip = tiles.some((tile) => Boolean(tile.camera))
 
-  // O layout já cai para a grade sozinho, mas o estado precisa ser limpo: sem isso o
-  // foco voltaria sozinho se aquele mesmo tile reaparecesse na sala.
   useEffect(() => {
     if (!focusedId) return
-    // Esconder o próprio preview com ele em foco deixaria o palco vazio.
     if (hideSelf && focusedId === 'self') setFocusedId(null)
     if (tiles.length < 2 || !tiles.some((tile) => tile.id === focusedId)) setFocusedId(null)
   }, [focusedId, tiles, hideSelf])
 
-  // Esc sai do foco e também do modo imersivo quando não há tela cheia nativa para
-  // o navegador fechar (é o caso do layout imersivo que assumimos no lugar dela).
-  // Com tela cheia nativa, o Esc é dela e o evento de estado sincroniza o layout.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return
-      // O alvo de um teclado é sempre um elemento, mas o handler não deve quebrar se
-      // o evento vier de outro lugar (window, por exemplo).
       const target = event.target
       if (target instanceof HTMLElement && target.closest('input, textarea, select, [contenteditable="true"]')) return
       setFocusedId(null)
-      // Tela cheia nativa já pedida (a página inteira): o navegador cuida do Esc
-      // sozinho e o evento de estado sincroniza o layout.
       if (document.fullscreenElement) return
-      // Na janela do desktop, o Esc não desfaz o setFullScreen por conta própria —
-      // sem isto a janela ficava em tela cheia com a topbar de volta. Quem devolve a
-      // topbar é o evento 'window:state', quando a janela realmente sair da tela cheia.
       if (window.sinal?.setWindowFullscreen) {
         fsPending.current = false
         void window.sinal.setWindowFullscreen(false).catch(() => {
@@ -454,8 +382,6 @@ function RoomView({
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
-  // F alterna a tela cheia do app — o mesmo caminho do botão do dock. Ignora os
-  // campos de texto para não roubar a letra de quem está digitando.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.ctrlKey || event.metaKey || event.altKey) return
@@ -469,8 +395,6 @@ function RoomView({
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
-  // Atalho do painel de diagnóstico: Ctrl+Shift+D não colide com nada do app e
-  // funciona igual no navegador e na janela do Electron.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (!event.ctrlKey || !event.shiftKey) return
@@ -482,19 +406,14 @@ function RoomView({
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
-  // A topbar precisa saber o estado da janela (maximizada/tela cheia) para desenhar
-  // o ícone certo e esconder o cromo no modo imersivo.
   useEffect(() => {
     if (window.sinal?.onWindowState) {
       return window.sinal.onWindowState((next) => {
         setMaximized(next.maximized)
-        // A janela confirmou o estado real: o modo imersivo sai daqui, nunca do
-        // retorno do pedido.
         setImmersive(next.fullscreen)
         fsPending.current = null
       })
     }
-    // A tela cheia de um tile é outra coisa: só sincroniza quando é a da janela.
     const onChange = () => {
       if (document.fullscreenElement === document.documentElement) setImmersive(true)
       else if (!document.fullscreenElement) setImmersive(false)
@@ -503,9 +422,10 @@ function RoomView({
     return () => document.removeEventListener('fullscreenchange', onChange)
   }, [])
 
-  // A lista de janelas do Windows muda com o seletor aberto: janela minimizada sai
-  // da lista e só volta quando é restaurada/repintada. Atualiza sozinha para o
-  // usuário não precisar fechar e abrir o seletor de novo.
+  useEffect(() => {
+    onImmersiveChange?.(immersive)
+  }, [immersive, onImmersiveChange])
+
   const pickerOpen = picker !== null
   useEffect(() => {
     if (!pickerOpen) return
@@ -531,7 +451,6 @@ function RoomView({
           return same ? current : next
         })
       } catch {
-        // a próxima atualização tenta de novo
       }
     }
     const timer = window.setInterval(refresh, 1500)
@@ -541,34 +460,20 @@ function RoomView({
     }
   }, [pickerOpen])
 
-  // Se a fonte mudar de formato no meio da transmissão (tela cheia, rotação), recaptura e
-  // troca a track para o enquadramento voltar ao normal. Só a PROPORÇÃO importa: um jogo
-  // que troca de resolução mantendo 16:9 continua enquadrado, e recapturar ali custava um
-  // engasgo (troca de track + novo keyframe) sem corrigir nada. A proporção vem apenas do
-  // elemento de vídeo do preview — nunca de getSettings() da track.
   useEffect(() => {
     const element = videoRef.current
     if (!element || !localStream || !window.sinal) return
 
-    // A captura nova pode chegar com outro formato, e a referência da captura anterior
-    // não vale mais para ela: a primeira medida do preview desta captura é que vira
-    // referência. Só o elemento de vídeo é medido — getSettings() descreve a track, que
-    // nem sempre coincide com o que o preview enxerga.
     const adopt = () => {
-      // Sem os metadados da captura atual o elemento ainda pode estar descrevendo a anterior.
       if (element.readyState < 1) return
       if (!element.videoWidth || !element.videoHeight) return
       geometryRef.current = String(element.videoWidth / element.videoHeight)
     }
 
     const check = () => {
-      // Medir antes dos metadados da captura atual adotaria o formato da anterior como
-      // referência, e a captura já correta seria recapturada logo em seguida.
       if (element.readyState < 1) return
       if (!element.videoWidth || !element.videoHeight) return
       const aspect = element.videoWidth / element.videoHeight
-      // Antes de comparar, a referência passa a ser esta mesma medida: enquanto o
-      // preview entregar o mesmo formato, a diferença é zero e não há recaptura.
       const previous = Number(geometryRef.current)
       geometryRef.current = String(aspect)
       if (previous && Math.abs(aspect - previous) / previous > 0.02) {
@@ -580,8 +485,6 @@ function RoomView({
       }
     }
 
-    // Espera a janela parar de mudar de tamanho: entrar/sair da tela cheia mexe no tamanho
-    // em vários passos e cada recaptura no meio do caminho reiniciava o vídeo.
     let timer = 0
     const onResize = () => {
       window.clearTimeout(timer)
@@ -589,8 +492,6 @@ function RoomView({
     }
 
     element.addEventListener('resize', onResize)
-    // Stream novo = metadados novos: refaz a referência com o formato que o preview passou
-    // a mostrar, sem passar por getSettings().
     element.addEventListener('loadedmetadata', adopt)
     adopt()
     check()
@@ -602,23 +503,10 @@ function RoomView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [localStream])
 
-  // A captura de janela no Windows (Windows Graphics Capture) só enxerga o que o DWM
-  // compõe. Um jogo em tela cheia exclusiva apresenta direto no monitor, então a track
-  // continua "ao vivo" mas sem frames novos: quem assiste vê a última imagem congelada.
-  // Nenhuma API de usuário resolve isso (nem OBS nem Discord capturam FSE sem injetar
-  // código no jogo) — o que dá é avisar e voltar sozinho quando o jogo sair do modo.
-  //
-  // O teste é sobre os frames do ENCODER (framesEncoded dos senders), não sobre o preview:
-  // com a janela do Sinal atrás do jogo o navegador para de compor o <video> e ele parece
-  // parado mesmo com o espectador recebendo imagem normalmente — isso dava alarme falso.
   useEffect(() => {
     const current = sentRef.current
-    // Espectador entrou ou saiu: recomeça a contagem para não acusar congelamento no
-    // primeiro segundo de quem acabou de conectar.
     if (stats.connectedPeers !== current.peers) current.changedAt = performance.now()
     current.peers = stats.connectedPeers
-    // Com tela no ar é ela que decide o congelamento: o PiP da câmera pode seguir
-    // andando sem esconder uma tela parada.
     const frames = localStream ? stats.screenFrames : stats.sentFrames
     if (frames !== current.frames) {
       current.frames = frames
@@ -635,7 +523,6 @@ function RoomView({
 
     const timer = window.setInterval(() => {
       const current = sentRef.current
-      // Sem espectador conectado não há frames para contar: não é congelamento.
       const isStalled = current.peers > 0 && performance.now() - current.changedAt > 4000
       if (isStalled) incrementMetric('capture.frozenSamples')
       setFrozen((previous) => (previous === isStalled ? previous : isStalled))
@@ -647,8 +534,6 @@ function RoomView({
     }
   }, [sharing])
 
-  // Quem abre o link está em outra máquina: o endereço tem que ser o IPv4 da rede
-  // local, senão o convidado recebe um 127.0.0.1 que só existe no PC do anfitrião.
   useEffect(() => {
     if (!youAreOwner || !window.sinal?.lanInfo) return
     let cancelled = false
@@ -664,37 +549,26 @@ function RoomView({
     }
   }, [youAreOwner])
 
-  // Com a sinalização publicada configurada, o convite é a página do Render — serve
-  // para qualquer rede. O link da LAN fica como atalho para quem está no mesmo Wi-Fi.
   const publicUrl = publicAppUrl()
   const lanLink = lan ? `http://${lan.host}:${lan.port}${location.pathname}#/sala/${code}` : null
   const viewerLink = publicUrl
     ? `${publicUrl}/#/sala/${code}`
     : (lanLink ?? `${location.origin}${location.pathname}#/sala/${code}`)
 
-  // Microfone de cada peer que está no ar: uma track própria, com o volume do seu
-  // controle no dock (sem ele, a voz chegaria e ninguém acharia onde ajustar).
   const peerMics = new Map<string, { stream: MediaStream; client: string }>()
   for (const peer of peers) {
     if (!peer.live) continue
     const remote = remoteStreams.get(peer.id)
-    // Track viva não é microfone aberto: quando a pessoa desliga o mic, a m-line
-    // continua de pé e só o `muted` diz que não chega voz. Sem esta checagem o
-    // ponto ao lado do nome ficava verde com o microfone fechado.
     if (!remote || !hasAudibleAudio(remote.mic)) continue
     peerMics.set(peer.id, { stream: remote.mic, client: peer.client ?? peer.name })
   }
 
-  // Faixa "Na sala": você e todo mundo na sala, com o estado do microfone. O nome é
-  // também o controle do volume da voz de cada pessoa.
   const members = [
     {
       key: 'self',
       name,
       self: true,
       micClient: 'self',
-      // O ganho do próprio mic vale mesmo desligado: é uma preferência salva e passa a
-      // valer quando ele abrir.
       micAvailable: true,
       micOn: audio.micOn,
     },
@@ -708,21 +582,15 @@ function RoomView({
     })),
   ]
 
-  // Quem está com o cartão de ganho aberto (só existe um, fora da lista do dock).
   const gainMember = gainMenu ? (members.find((member) => member.key === gainMenu.key) ?? null) : null
   const gainValue = gainMember ? (gainMember.self ? micGain : (gains[gainMember.micClient]?.gain ?? 1)) : 1
 
-  // O cartão abre logo abaixo do nome clicado. Como ele vive no body, as coordenadas
-  // são de tela: dentro do dock a rolagem horizontal da lista o cortava (aparecia só
-  // uma barra de rolagem no lugar do controle).
   function openGainMenu(element: HTMLElement, key: string) {
     const rect = element.getBoundingClientRect()
     const left = Math.min(Math.max(8, rect.left), Math.max(8, window.innerWidth - 198))
     setGainMenu((open) => (open?.key === key ? null : { key, left, top: rect.bottom + 10 }))
   }
 
-  // O volume muda no botão de mudo e no slider: os dois passam por aqui, que é o
-  // único lugar que grava. A chave é o client de quem transmite.
   function changeVolume(key: string, volume: number, last: number) {
     setVolumes((current) => {
       const next = { ...current, [key]: { volume, last } }
@@ -731,8 +599,6 @@ function RoomView({
     })
   }
 
-  // Ganho do microfone de outra pessoa: a chave é a mesma do volume, o armazenamento é
-  // outro — silenciar a transmissão não pode mexer na voz.
   function changeGain(key: string, gain: number) {
     setGains((current) => {
       const next = { ...current, [key]: { gain } }
@@ -741,22 +607,17 @@ function RoomView({
     })
   }
 
-  // Ganho do próprio microfone: muda o que os outros ouvem e fica salvo no aparelho.
   function changeMyMicGain(gain: number) {
     setMicGain(gain)
     localStorage.setItem('sinal:mic-gain', String(gain))
   }
 
-  // Aviso passageiro no topo. O do link fica mais tempo e mostra o endereço quando o
-  // clipboard é negado, para ainda dar para copiar na mão.
   function showToast(title: string, link?: string, ms = 2200) {
     window.clearTimeout(toastTimer.current)
     setToast({ title, link })
     toastTimer.current = window.setTimeout(() => setToast(null), ms)
   }
 
-  // O convíte é o link https, o único que circula: quem não tem o app cai na sala web,
-  // e quem tem é levado ao app pela própria página.
   async function copyInvite(link: string) {
     try {
       await navigator.clipboard.writeText(link)
@@ -768,8 +629,6 @@ function RoomView({
     }
   }
 
-  // Esconder/mostrar o próprio preview. Com ele fora, o foco também sai: o palco
-  // ficaria sem a transmissão em foco.
   function toggleSelfPreview() {
     const next = !hideSelf
     setHideSelf(next)
@@ -777,16 +636,8 @@ function RoomView({
     if (next) setFocusedId(null)
   }
 
-  // Modo imersivo: no desktop a janela do Electron vai para tela cheia de verdade. No
-  // navegador tentamos a Fullscreen API, mas ela pode ser recusada (painel embutido,
-  // permissão negada, iframe sem allowfullscreen). Nesse caso o layout imersivo entra
-  // mesmo assim — some a topbar e o palco ocupa a janela — e o toast avisa que foi só
-  // o layout, para não parecer que o botão não fez nada.
   async function toggleImmersive() {
     if (window.sinal?.setWindowFullscreen) {
-      // Desktop: só pede. O layout imersivo (topbar some, dock fica) entra quando a
-      // janela avisa que entrou em tela cheia — o retorno do pedido chega antes da
-      // transição no Windows e deixava a topbar desencontrada da janela.
       const next = !(fsPending.current ?? immersive)
       fsPending.current = next
       try {
@@ -804,18 +655,13 @@ function RoomView({
       try {
         if (document.fullscreenElement) await document.exitFullscreen()
       } catch {
-        // a janela já pode ter saído da tela cheia por conta própria
       }
       setImmersive(false)
       return
     }
 
-    // O layout não depende de permissão nenhuma: ele entra na hora, antes de pedir a
-    // tela cheia. Assim o botão nunca fica sem resposta.
     setImmersive(true)
 
-    // A promessa do requestFullscreen pode ser recusada — e em navegador embutido ela
-    // às vezes nem resolve. O prazo evita ficar esperando para sempre.
     let native = false
     try {
       const attempt = document.documentElement.requestFullscreen()
@@ -829,8 +675,6 @@ function RoomView({
       native = false
     }
 
-    // Sem a tela cheia do navegador o layout imersivo continua valendo: o aviso é para
-    // a janela não parecer quebrada, e não para desfazer o que já funcionou.
     if (!native) {
       showToast(
         'Este navegador não liberou a tela cheia — o vídeo e o dock ocupam a janela. Esc volta.',
@@ -840,10 +684,6 @@ function RoomView({
     }
   }
 
-  // Os controles do tile e o PiP ficam a 10px do canto. Quando o dock cobre essa
-  // área, eles sobem só o necessário (`--lift`), com 8px de folga. A medida roda
-  // ao abrir/fechar o dock, ao ocultá-lo, ao mudar o que está no palco e depois da
-  // animação de entrada do tile (700ms).
   useEffect(() => {
     const stage = stageRef.current
     if (!stage) return
@@ -869,8 +709,6 @@ function RoomView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dockHidden, visibleTiles.length, focusMode, immersive, hasPip])
 
-  // O atalho de F lê o toggle do render atual (o estado `immersive` muda a cada
-  // render e a janela avisa por evento).
   useEffect(() => {
     toggleImmersiveRef.current = () => void toggleImmersive()
   })
@@ -880,19 +718,15 @@ function RoomView({
     try {
       setMaximized(Boolean(await window.sinal.toggleMaximizeWindow()))
     } catch {
-      // sem a ponte com a janela, a topbar só não muda o ícone
     }
   }
 
-  // A lista de dispositivos só traz rótulos depois que a permissão foi dada; por isso
-  // é atualizada ao abrir cada menu e depois de ligar a câmera ou o microfone.
   async function refreshDevices() {
     try {
       const devices = await navigator.mediaDevices.enumerateDevices()
       setCameras(devices.filter((device) => device.kind === 'videoinput'))
       setMics(devices.filter((device) => device.kind === 'audioinput'))
     } catch {
-      // sem lista: os menus mostram só o padrão do sistema
     }
   }
 
@@ -919,7 +753,6 @@ function RoomView({
       const failure = describeError(err)
       warnLog('capture', 'falha ao ligar a câmera', failure)
       incrementMetric('capture.cameraFailures')
-      // A câmera não derruba a tela: o erro vira aviso no palco.
       setCameraError(
         failure.name === 'NotAllowedError'
           ? 'A câmera foi negada. Libere o acesso nas permissões do app e tente de novo.'
@@ -935,22 +768,17 @@ function RoomView({
     stopCamera()
   }
 
-  // Trocar de câmera com a transmissão no ar: o sender recebe a track nova sem
-  // renegociar, então quem assiste não vê o vídeo parar.
   function changeCamera(id: string) {
     setCameraId(id)
     localStorage.setItem('sinal:camera', id)
     if (cameraOn) void startMyCamera(id)
   }
 
-  // Abrir um dos menus é a hora de atualizar a lista de dispositivos.
   useEffect(() => {
     if (shareMenu || devicesMenu) void refreshDevices()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shareMenu, devicesMenu])
 
-  // O microfone é uma captura própria: entra na mistura e pode ir ao ar sem tela nem
-  // câmera, então ligar e desligar não passa pelo menu de transmissão.
   async function startMyMic(id = micId) {
     setMicError('')
     if (!navigator.mediaDevices?.getUserMedia) {
@@ -989,33 +817,24 @@ function RoomView({
     audio.stopMic()
   }
 
-  // Trocar de microfone com ele aberto: a mistura recebe a track nova e quem assiste
-  // não ouve interrupção.
   function changeMic(id: string) {
     setMicId(id)
     localStorage.setItem('sinal:mic', id)
     if (audio.micOn) void startMyMic(id)
   }
 
-  // O som da transmissão é o áudio capturado da janela. O microfone vai numa track
-  // própria: no espectador, os dois têm volume separado.
   useEffect(() => {
     setAudio(localStream?.getAudioTracks()[0] ?? null)
   }, [localStream, setAudio])
 
-  // O microfone entra e sai do ar sozinho, sem depender de tela ou câmera.
   useEffect(() => {
     setMic(audio.micOn ? audio.micTrack() : null)
   }, [audio.micOn, audio.micTrack, setMic])
 
-  // O ganho escolhido vale para o que os outros ouvem; pode ser ajustado antes de o
-  // microfone ser ligado, quando ele é aplicado na abertura.
   useEffect(() => {
     audio.setMicGain(micGain)
   }, [audio.setMicGain, micGain])
 
-  // Publicação recusada pelo servidor (cadeado ou teto de vídeo): o microfone sai do
-  // ar junto, para o ícone não ficar aceso sem nada publicado, e o aviso explica por quê.
   useEffect(() => {
     if (!denied || !audio.micOn) return
     audio.stopMic()
@@ -1063,9 +882,6 @@ function RoomView({
   async function confirmSource(source: CaptureSource) {
     setPicker(null)
     if (!window.sinal) return
-    // Já transmitindo: a escolha troca a fonte que está no ar em vez de publicar
-    // de novo. replaceCapture acerta os senders sem renegociar, então quem assiste
-    // não vê o vídeo parar.
     const changing = sharing
     try {
       const stream = await audio.captureSelection(source.id, source.name)
@@ -1086,15 +902,10 @@ function RoomView({
       const failure = describeError(err)
       incrementMetric('capture.failures')
       if (failure.name !== 'NotAllowedError') setShareError(`Não foi possível capturar a tela: ${failure.message}`)
-      // A captura nova libera a cadeia de áudio antiga antes de abrir; se ela falhar,
-      // o vídeo continua mas o som pode ter ficado para trás. Volta para a fonte que
-      // estava no ar, sem interromper a transmissão.
       if (changing) void restoreSource()
     }
   }
 
-  // Reabre a captura da fonte atual. Usada quando a troca de janela falhou depois de
-  // já ter descartado o áudio da transmissão em andamento.
   async function restoreSource() {
     const sourceId = sourceIdRef.current
     const sourceName = sourceNameRef.current
@@ -1108,12 +919,9 @@ function RoomView({
     }
   }
 
-  // "Alterar janela": abre o mesmo seletor. No desktop a troca mantém a transmissão
-  // (e os espectadores) no ar; no navegador, o seletor é o do próprio navegador.
   async function openSourcePickerForChange() {
     setShareMenu(false)
     setShareError('')
-    // Uma recaptura de reenquadramento em andamento disputaria a mesma track.
     if (refitBusyRef.current) {
       showToast('Aguarde um instante: a captura está sendo reenquadrada.')
       return
@@ -1159,14 +967,9 @@ function RoomView({
   async function refit() {
     const sourceId = sourceIdRef.current
     if (!sourceId || !window.sinal?.isDesktop) return
-    // Uma recaptura por vez: a track é trocada no fim, então duas em paralelo deixavam
-    // a segunda sobrescrevendo a primeira e quem assistia via a imagem parar por segundos.
     if (refitBusyRef.current) return
     const now = Date.now()
     if (now - lastRefitRef.current < 1500) return
-    // Recapturar reinicia a track (e pede keyframe novo). Se a fonte oscilar de formato,
-    // isso viraria uma cascata de engasgos: depois de 3 recapturas em 10 s, para de tentar
-    // até o formato ficar estável.
     const recent = refitsRef.current.filter((at) => now - at < 10_000)
     if (recent.length >= 3) {
       warnLog('capture', 'recapturas demais em 10 s; aguardando a fonte estabilizar')
@@ -1176,17 +979,11 @@ function RoomView({
     refitsRef.current = recent
     lastRefitRef.current = now
     incrementMetric('capture.refits')
-    // A janela mudou de formato, mas o áudio do aplicativo não depende disso:
-    // recapturar só o vídeo mantém o som no ar. Refazer o caminho completo aqui
-    // reiniciava a captura do processo e cortava o áudio de quem está assistindo.
     const audioTrack = localStream?.getAudioTracks()[0]
     const keepAudio = audio.modeRef.current.kind === 'app' && audioTrack?.readyState === 'live' ? audioTrack : null
-    // Marca antes do primeiro await: daqui até o finally, qualquer pedido novo cai aqui.
     refitBusyRef.current = true
     try {
       if (keepAudio) {
-        // O nome vai junto: o id de uma janela deixa de existir quando o app recria o
-        // próprio HWND (alternar de janela), e sem ele a recaptura perdia a fonte.
         await window.sinal?.selectSource(sourceId, false, sourceNameRef.current)
         const video = await navigator.mediaDevices.getDisplayMedia({ video: captureVideoFor(prefs.quality), audio: false })
         const videoTrack = video.getVideoTracks()[0]
@@ -1205,8 +1002,6 @@ function RoomView({
     }
   }
 
-  // A janela compartilhada mudou de formato: o processo principal avisa para
-  // recapturar antes que a imagem chegue cortada em quem está assistindo.
   useEffect(() => {
     refitRef.current = () => {
       void refit()
@@ -1218,9 +1013,6 @@ function RoomView({
     return window.sinal.onRefit(() => refitRef.current())
   }, [])
 
-  // "Encerrar transmissão" com a câmera ligada encerra só a tela: a câmera é uma
-  // captura própria e continua no ar (para desligá-la há o item dela no mesmo menu).
-  // Sem tela no ar, o mesmo botão encerra a transmissão inteira.
   function stopSharing() {
     setShareMenu(false)
     infoLog('capture', 'transmissão encerrada pelo usuário', { screen: Boolean(localStream), camera: cameraOn })
@@ -1250,8 +1042,6 @@ function RoomView({
     [],
   )
 
-  // Fecha os menus do dock ao clicar fora ou apertar Esc. O clique é capturado no
-  // mousedown para o menu sumir antes de qualquer ação da página.
   useEffect(() => {
     if (!shareMenu && !devicesMenu && !gainMenu) return
     const onPointer = (event: MouseEvent) => {
@@ -1260,8 +1050,6 @@ function RoomView({
       if (shareMenu && shareMenuRef.current?.contains(target)) return
       if (devicesMenu && devicesMenuRef.current?.contains(target)) return
       if (gainMenu && target instanceof Element && target.closest('.dock-gain')) return
-      // Clique num nome da faixa: quem decide é o clique dele. Sem isso, o mousedown
-      // fecharia o cartão antes do clique poder alterná-lo.
       if (gainMenu && target instanceof Element && target.closest('.room-people')) return
       setShareMenu(false)
       setDevicesMenu(false)
@@ -1281,7 +1069,6 @@ function RoomView({
     }
   }, [shareMenu, devicesMenu, gainMenu])
 
-  // Métricas de saída: alimentam o painel e deixam o relatório com números reais.
   useEffect(() => {
     if (!sharing) return
     recordMetric('capture.viewers', stats.connectedPeers)
@@ -1290,8 +1077,6 @@ function RoomView({
   }, [sharing, stats])
 
   const overlays = state === 'error' || state === 'closed'
-  // Os dois avisos ocupam a tela inteira: o Tab fica dentro deles e o foco volta para
-  // onde estava quando fecham.
   const errorDialogRef = useRef<HTMLDivElement>(null)
   const pickerDialogRef = useRef<HTMLDivElement>(null)
   useDialogFocus(errorDialogRef, {
@@ -1302,15 +1087,16 @@ function RoomView({
   })
   useDialogFocus(pickerDialogRef, { open: Boolean(picker), onClose: () => setPicker(null) })
   const liveCount = tiles.length
-  // O "Padrão do sistema" fica marcado quando nenhuma câmera da lista é a salva
-  // (primeira vez ou dispositivo desconectado).
   const cameraIsDefault = !cameraId || cameras.every((device) => device.deviceId !== cameraId)
   const micIsDefault = !micId || mics.every((device) => device.deviceId !== micId)
 
   return (
-    // A classe do dock oculto desce os controles do vídeo, que ficam logo acima dele.
-    <div className={`room${immersive ? ' immersive' : ''}${dockHidden ? ' dock-hidden' : ''}`}>
-      {!immersive && (
+    <div
+      className={`room${immersive ? ' immersive' : ''}${dockHidden ? ' dock-hidden' : ''}${
+        embedded ? ' embedded' : ''
+      }`}
+    >
+      {!embedded && !immersive && (
         <header className="topbar">
           <div className="topbar-left">
             <Logo />
@@ -1403,19 +1189,15 @@ function RoomView({
         </header>
       )}
 
-      {/* O convite é um link só: a sala web atende quem não tem o app instalado, e o
-          botão é o caminho que o navegador não bloqueia (o clique é o gesto). */}
+
       {!window.sinal && !immersive && (
         <div className="app-hint">
           <span>Você está vendo pelo navegador.</span>
-          {/* Sair da sala ao chamar o app: a aba deixaria a mesma pessoa conectada duas
-              vezes, uma aqui e outra no app. */}
+
           <a
             className="button ghost small"
             href={appInviteLink(code)}
             onClick={(event) => {
-              // A navegação é disparada aqui e não pelo padrão do link: sair da sala
-              // desmonta este botão, e o clique cancelaria a abertura do app.
               event.preventDefault()
               onOpenInApp()
               location.href = appInviteLink(code)
@@ -1426,8 +1208,7 @@ function RoomView({
         </div>
       )}
 
-      {/* A faixa diz quem está na sala e quem tem microfone aberto; o dock fica só
-          com as ações. No modo imersivo ela sai, como a topbar. */}
+
       {!immersive && (
         <div className="room-people" aria-label="Pessoas na sala">
           <span className="room-people-label">Na sala</span>
@@ -1453,8 +1234,7 @@ function RoomView({
       )}
 
       <main className="stage" ref={stageRef}>
-        {/* A grade conta só o que aparece: com o preview próprio oculto, um tile não
-            pode ficar ocupando meia tela. */}
+
         <div
           className={`stage-grid${visibleTiles.length > 1 ? ' multi' : ''}${focusMode ? ' focused' : ''}${
             hideOwn && visibleTiles.length > 1 ? ' no-self' : ''
@@ -1485,7 +1265,7 @@ function RoomView({
             )
           })}
 
-          {/* Você transmite e o preview está oculto: a espera seria mentira. */}
+
           {tiles.length > 0 && visibleTiles.length === 0 && (
             <div className="waiting">
               <h2>Seu preview está oculto</h2>
@@ -1507,9 +1287,7 @@ function RoomView({
                     ? 'Mande o link para os amigos. Quando alguém transmitir, a tela aparece aqui.'
                     : 'Quando alguém começar a transmitir, a tela aparece aqui. Você também pode começar quando ninguém estiver no ar.'}
               </p>
-              {/* A sala vazia é o momento em que a pessoa precisa de uma ação, não de uma
-                  frase. O convite pelo link fica grande e o de amigo aparece quando há
-                  conta; sem nada no palco, um vazio preto não mostra o que fazer. */}
+
               {liveCount === 0 && youAreOwner && (
                 <div className="waiting-actions">
                   <button type="button" className="button primary large" onClick={() => void copyInvite(viewerLink)}>
@@ -1522,8 +1300,7 @@ function RoomView({
           )}
         </div>
 
-        {/* Com outras transmissões no palco, o caminho de volta fica no canto: o
-            botão de esconder vive no tile, que saiu da grade. */}
+
         {hideOwn && visibleTiles.length > 0 && (
           <button
             type="button"
@@ -1536,7 +1313,7 @@ function RoomView({
           </button>
         )}
 
-        {/* Avisos flutuam sobre a imagem: não roubam altura do palco. */}
+
         {(shareError || cameraError || micError || (sharing && (audioWarning || frozen))) && (
           <div className="stage-alerts">
             {shareError && <p className="stage-alert">{shareError}</p>}
@@ -1556,9 +1333,7 @@ function RoomView({
       </main>
 
       <footer className={`dock${dockHidden ? ' is-hidden' : ''}`} ref={dockRef}>
-        {/* Volume do microfone do nome clicado na faixa "Na sala" (inclusive o
-            próprio): muda o ganho da voz sem tocar no som da transmissão. Desenhado
-            no body e preso à tela para a faixa não cortar o cartão. */}
+
         {gainMenu &&
           gainMember &&
           createPortal(
@@ -1570,8 +1345,7 @@ function RoomView({
             >
               {gainMember.micAvailable ? (
                 <>
-                  {/* Uma linha só: microfone, slider e porcentagem. O nome fica no
-                      rótulo de acessibilidade, que o cartão já mostra no clique. */}
+
                   <span className="dock-gain-mic">
                     <MicIcon />
                   </span>
@@ -1610,8 +1384,7 @@ function RoomView({
           >
             <EyeIcon />
           </button>
-          {/* Câmera e microfone: cada ícone liga/desliga. O chevron único ao lado
-              abre as duas listas de dispositivos, para cima, por cima do vídeo. */}
+
           <button
             type="button"
             className={`dock-icon${cameraOn ? ' is-on' : ''}`}
@@ -1717,8 +1490,7 @@ function RoomView({
 
           <div className="dock-sep" />
 
-          {/* Transmitir mora no dock: o botão inicia e encerra a tela; o chevron
-              abre "Alterar janela" sem interromper a transmissão. */}
+
           <div className="dock-menu-wrap" ref={shareMenuRef}>
             <button
               type="button"
@@ -1799,8 +1571,7 @@ function RoomView({
         </div>
       </footer>
 
-      {/* A voz de cada pessoa toca fora do vídeo: o volume dela não se mistura com o
-          som da transmissão. */}
+
       {[...peerMics].map(([id, mic]) => (
         <RemoteAudio key={`mic-${id}`} stream={mic.stream} volume={gains[mic.client]?.gain ?? 1} />
       ))}

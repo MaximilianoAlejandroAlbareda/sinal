@@ -15,19 +15,10 @@ import { micConstraints } from '../lib/captureConfig'
 import { GAIN_MAX, readGain } from '../lib/volumes'
 import type { Account } from '../lib/identity'
 
-// As chaves dos dispositivos e do ganho do microfone são as mesmas que a sala lê: a
-// configuração só define o padrão com que ela nasce.
 const MIC_KEY = 'sinal:mic'
 const CAMERA_KEY = 'sinal:camera'
 const MIC_GAIN_KEY = 'sinal:mic-gain'
 
-const QUALITY_HINT: Record<Quality, string> = {
-  auto: '1080p a 60 fps, com o detalhe protegido e a banda ajustada à conexão de cada espectador.',
-  sharp: 'Prioriza texto, planilha e código, com a imagem mais firme. A conexão continua decidindo a banda e o frame rate.',
-}
-
-// Cada categoria é uma página própria; o índice troca o cartão à vista. O id fica no
-// painel para leitores de tela.
 const SECTIONS = [
   { id: 'conta', label: 'Conta' },
   { id: 'voz', label: 'Voz e vídeo' },
@@ -48,15 +39,11 @@ type Props = {
   account?: Account | null
   onSignIn?: () => Promise<unknown>
   onSignOut?: () => Promise<void>
+  embedded?: boolean
+  onClose?: () => void
 }
 
-/**
- * Configurações do aparelho (#/config), divididas por categoria: o índice troca o
- * painel, em vez de uma coluna longa em que as duas últimas seções caíam no mesmo
- * ponto do rolo. Nada aqui muda a transmissão que está no ar: o perfil vale para a
- * próxima, e os dispositivos são o padrão com que a sala começa.
- */
-export default function Settings({ account = null, onSignIn, onSignOut }: Props) {
+export default function Settings({ account = null, onSignIn, onSignOut, embedded, onClose }: Props) {
   const [settings, setSettings] = useState<Settings>(() => readSettings())
   const [name, setName] = useState(() => localStorage.getItem('sinal:nome') ?? '')
   const [micId, setMicId] = useState(() => localStorage.getItem(MIC_KEY) ?? '')
@@ -76,13 +63,10 @@ export default function Settings({ account = null, onSignIn, onSignOut }: Props)
   const [busy, setBusy] = useState(false)
   const [authError, setAuthError] = useState('')
   const [message, setMessage] = useState('')
-  // A tela salva sozinha; sem um aviso, não dava para saber se a escolha entrou.
   const [saved, setSaved] = useState(false)
   const savedTimer = useRef(0)
   const [section, setSection] = useState<SectionId>('conta')
 
-  // Teste do microfone: um medidor de nível solto, que não publica nada. Ele só
-  // existe enquanto esta tela estiver aberta.
   const [testing, setTesting] = useState(false)
   const [level, setLevel] = useState(0)
   const testRef = useRef<{ stream: MediaStream; ctx: AudioContext; timer: number } | null>(null)
@@ -100,12 +84,10 @@ export default function Settings({ account = null, onSignIn, onSignOut }: Props)
 
   useEffect(() => {
     void refreshDevices()
-    // Os avisos de erro do Windows só existem no app instalado.
     void window.sinal
       ?.getAutoStart?.()
       .then((on) => setAutoStart(Boolean(on)))
       .catch(() => setAutoStart(null))
-    // A versão vem do Velopack, que não existe rodando fora do pacote.
     void (window as any).velopackApi
       ?.getVersion?.()
       .then((value: unknown) => setVersion(String(value ?? '')))
@@ -143,8 +125,6 @@ export default function Settings({ account = null, onSignIn, onSignOut }: Props)
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: micConstraints(micId) })
       const ctx = new AudioContext()
-      // Sem resume o contexto pode nascer suspenso e o medidor leria zero, como se o
-      // microfone estivesse mudo.
       void ctx.resume()
       const analyser = ctx.createAnalyser()
       analyser.fftSize = 1024
@@ -158,7 +138,6 @@ export default function Settings({ account = null, onSignIn, onSignOut }: Props)
       }, 100)
       testRef.current = { stream, ctx, timer }
       setTesting(true)
-      // Com a permissão dada, os nomes dos aparelhos finalmente aparecem.
       await refreshDevices()
     } catch (err) {
       setMicError(err instanceof Error ? `Não foi possível abrir o microfone: ${err.message}` : 'Não foi possível abrir o microfone.')
@@ -191,7 +170,6 @@ export default function Settings({ account = null, onSignIn, onSignOut }: Props)
     setMicId(value)
     localStorage.setItem(MIC_KEY, value)
     markSaved()
-    // Um teste em andamento está preso ao aparelho antigo.
     if (testRef.current) {
       stopMicTest()
       setMicError('O teste parou porque você trocou de microfone. Abra de novo para ouvir este.')
@@ -215,7 +193,6 @@ export default function Settings({ account = null, onSignIn, onSignOut }: Props)
     if (!window.sinal?.setAutoStart) return
     setAutoStartError('')
     try {
-      // O valor que volta é o que vale de fato: o Windows pode recusar o pedido.
       const applied = await window.sinal.setAutoStart(on)
       setAutoStart(Boolean(applied))
       if (Boolean(applied) === on) markSaved()
@@ -260,7 +237,6 @@ export default function Settings({ account = null, onSignIn, onSignOut }: Props)
     }
   }
 
-  // Restaura só o que esta tela controla: nome, sessão e contas ficam de fora.
   async function restoreDefaults() {
     stopMicTest()
     setSettings({ ...DEFAULT_SETTINGS })
@@ -280,8 +256,6 @@ export default function Settings({ account = null, onSignIn, onSignOut }: Props)
     }
 
     try {
-      // O Windows pode recusar a mudança; mostrar o valor real e avisar sem desfazer
-      // as outras preferências já restauradas.
       const enabled = await window.sinal.setAutoStart(false)
       setAutoStart(Boolean(enabled))
       if (enabled) {
@@ -294,30 +268,9 @@ export default function Settings({ account = null, onSignIn, onSignOut }: Props)
     }
   }
 
-  return (
-    <div className="home">
-      <div className="home-bg" aria-hidden="true" />
-      <div className="home-drag" aria-hidden="true" />
-      <WindowControls className="home-controls" />
-
-      <div className="home-stage">
-        <header className="home-top">
-          <Logo />
-          <div className="home-top-actions">
-            <button
-              type="button"
-              className="button ghost small"
-              onClick={() => {
-                location.hash = '#/'
-              }}
-            >
-              Voltar
-            </button>
-          </div>
-        </header>
-
-        <main className="home-main settings-main">
-          <nav className="settings-nav" aria-label="Seções das configurações">
+  const content = (
+    <>
+      <nav className="settings-nav" aria-label="Seções das configurações">
             {SECTIONS.map((item) => (
               <button
                 key={item.id}
@@ -371,10 +324,6 @@ export default function Settings({ account = null, onSignIn, onSignOut }: Props)
                 </>
               ) : (
                 <>
-                  <p className="settings-note">
-                    Sem conta o Sinal continua funcionando: dá para criar e entrar em salas pelo código. A conta é o que
-                    sustenta a lista de amigos e os convites.
-                  </p>
                   {onSignIn && (
                     <button type="button" className="button primary small" onClick={() => void signIn()} disabled={busy}>
                       {busy ? 'Abrindo o navegador…' : 'Entrar com o Google'}
@@ -411,10 +360,6 @@ export default function Settings({ account = null, onSignIn, onSignOut }: Props)
                   <span style={{ width: `${Math.round(Math.min(1, level * 3) * 100)}%` }} />
                 </span>
               </div>
-              <p className="settings-note">
-                O teste só mede o nível, nada é transmitido. Os nomes dos aparelhos aparecem depois de o app usar o
-                microfone ou a câmera uma vez.
-              </p>
               {micError && (
                 <p className="field-error" role="alert">
                   {micError}
@@ -452,9 +397,6 @@ export default function Settings({ account = null, onSignIn, onSignOut }: Props)
                   {deviceError}
                 </p>
               )}
-              <p className="settings-note">
-                A sala lembra destes aparelhos e continua com o menu dela para trocar no meio de uma transmissão.
-              </p>
             </section>
 
             <section
@@ -476,7 +418,6 @@ export default function Settings({ account = null, onSignIn, onSignOut }: Props)
                   ))}
                 </select>
               </label>
-              <p className="settings-note">{QUALITY_HINT[settings.quality]}</p>
 
               <label className="audio-pick">
                 <span>Áudio</span>
@@ -491,10 +432,6 @@ export default function Settings({ account = null, onSignIn, onSignOut }: Props)
                   ))}
                 </select>
               </label>
-              <p className="settings-note">
-                Vale para a próxima transmissão: trocar aqui não mexe na que está no ar. A janela de compartilhar
-                continua com o seletor para mudar na hora.
-              </p>
             </section>
 
             <section className="card settings-section" id="config-sistema" hidden={section !== 'sistema'}>
@@ -514,10 +451,6 @@ export default function Settings({ account = null, onSignIn, onSignOut }: Props)
                   {autoStartError}
                 </p>
               )}
-              <p className="settings-note">
-                Fechar a janela não encerra o Sinal: ele continua na bandeja, com a transmissão no ar. Para sair de
-                verdade, use "Sair" no menu do ícone.
-              </p>
 
               <label className="checkbox">
                 <input
@@ -545,12 +478,12 @@ export default function Settings({ account = null, onSignIn, onSignOut }: Props)
               </label>
             </section>
 
-            {/* Restaurar mora longe da versão: é uma ação que apaga escolhas, não uma
-                informação do app. */}
+
             <section className="card settings-section" id="config-padroes" hidden={section !== 'padroes'}>
               <h2>Padrões</h2>
               <p className="settings-note">
-                Restaurar volta só as preferências desta tela: nome, conta e sessão ficam como estão.
+                Restaurar volta ao padrão o microfone, a câmera, o ganho do microfone, a qualidade da transmissão
+                e os sons e avisos. Seu nome, sua conta e a sessão ficam como estão.
               </p>
               <div className="settings-row">
                 <button type="button" className="button ghost small" onClick={restoreDefaults}>
@@ -565,8 +498,46 @@ export default function Settings({ account = null, onSignIn, onSignOut }: Props)
             </section>
 
             <p className="settings-version">Sinal {version || 'versão não informada'}</p>
+      </div>
+    </>
+  )
+
+  if (embedded) {
+    return (
+      <div className="settings-panel" role="dialog" aria-label="Configurações">
+        <div className="settings-panel-head">
+          <button type="button" className="button ghost small" onClick={onClose}>
+            Fechar
+          </button>
+        </div>
+        <div className="settings-panel-body">{content}</div>
+      </div>
+    )
+  }
+
+  return (
+    <div className="home">
+      <div className="home-bg" aria-hidden="true" />
+      <div className="home-drag" aria-hidden="true" />
+      <WindowControls className="home-controls" />
+
+      <div className="home-stage">
+        <header className="home-top">
+          <Logo />
+          <div className="home-top-actions">
+            <button
+              type="button"
+              className="button ghost small"
+              onClick={() => {
+                location.hash = '#/'
+              }}
+            >
+              Voltar
+            </button>
           </div>
-        </main>
+        </header>
+
+        <main className="home-main settings-main">{content}</main>
       </div>
     </div>
   )

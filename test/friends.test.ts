@@ -3,10 +3,6 @@ import { createMemoryStore } from '../server/store-memory.js'
 import { Presence } from '../server/presence.js'
 import { INVITES_PER_HOUR, REQUEST_TTL_MS, handleFriendMessage } from '../server/friends.js'
 
-// O canal da conta é testado pelo contrato: entra uma mensagem de amizade e sai o
-// resultado mais o retrato novo da lista. Sem servidor nem porta — as regras (limite,
-// fila, bloqueio) são o que interessa aqui.
-
 type Message = Record<string, any>
 
 function socket(userId: string | null = null) {
@@ -44,7 +40,6 @@ describe('convite por código', () => {
     presence.add(ana.id, a.ws)
     presence.add(beto.id, b.ws)
 
-    // Minúsculo e com espaço: o código é digitado à mão, e o servidor normaliza.
     await say(a, { type: 'friend-add', id: 'p1', code: ` ${beto.code.toLowerCase()} ` }, store, presence)
 
     expect(last(a.sent, 'friend-result')).toMatchObject({ ok: true })
@@ -192,7 +187,6 @@ describe('aceite e recusa', () => {
 })
 
 describe('remover amigo', () => {
-  /** Ana e Beto já amigos, com os dois sockets ligados para ver os dois retratos. */
   async function pair() {
     const world1 = await world()
     const a = socket(world1.ana.id)
@@ -214,7 +208,6 @@ describe('remover amigo', () => {
     expect(last(a.sent, 'friend-result')?.message).toContain('saiu da sua lista')
     expect(await store.areFriends(ana.id, beto.id)).toBe(false)
     expect(await store.areFriends(beto.id, ana.id)).toBe(false)
-    // Nada de bloqueio: a pessoa removida não entra na lista de bloqueados.
     expect(await store.isFriendBlocked(ana.id, beto.id)).toBe(false)
     expect(last(a.sent, 'friends')?.friends).toHaveLength(0)
     expect(last(a.sent, 'friends')?.blocked).toHaveLength(0)
@@ -261,7 +254,6 @@ describe('bloqueio', () => {
     expect(await store.areFriends(ana.id, beto.id)).toBe(false)
     expect(last(a.sent, 'friends')?.friends).toHaveLength(0)
     expect(last(b.sent, 'friends')?.friends).toHaveLength(0)
-    // A lista de bloqueados é o único lugar de onde dá para desfazer o bloqueio.
     expect(last(a.sent, 'friends')?.blocked[0]).toMatchObject({ name: 'Beto' })
   })
 

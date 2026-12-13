@@ -3,10 +3,6 @@ import { createPgStore, sslFor } from '../server/store-pg.js'
 
 type Reply = { rows?: any[]; error?: { code?: string; constraint?: string; message?: string } } | Error
 
-/**
- * Pool de mentira: cada query consome a próxima resposta da fila e fica registrada.
- * É o que permite ver o SQL e os parâmetros que o store monta sem banco de verdade.
- */
 function fakePool(replies: Reply[] = []) {
   const calls: { sql: string; params?: any[] }[] = []
   let ended = false

@@ -20,14 +20,6 @@ const LEVEL_COLOR: Record<LogEvent['level'], string> = {
 
 const time = (at: number) => new Date(at).toLocaleTimeString('pt-BR', { hour12: false })
 
-/**
- * Painel de depuração (Ctrl+Shift+D, ou abra a sala com ?debug=1). Mostra o que o
- * navegador realmente entregou da captura, o que o encoder está produzindo e o
- * histórico de eventos — sem abrir as ferramentas de desenvolvedor.
- *
- * Só o miolo rola: o cabeçalho e o rodapé (botão de copiar) ficam fixos, então o
- * botão não se desloca conforme os eventos chegam.
- */
 export default function DebugPanel({
   code,
   state,
@@ -54,10 +46,6 @@ export default function DebugPanel({
   const audio = describeAudioTracks(localStream)
   const metrics = Object.entries(readMetrics()).sort(([a], [b]) => a.localeCompare(b))
 
-  // O encoder é escolha do navegador, não do app: só o outbound-rtp diz se a
-  // codificação saiu em hardware (Media Foundation/NVENC) ou software (OpenH264).
-  // Sem espectador não existe outbound-rtp, então as linhas ficam vazias até alguém
-  // entrar na sala.
   const encoders = [...new Set(stats.peers.map((peer) => peer.encoderImplementation).filter(Boolean))]
   const hardware = [...new Set(stats.peers.map((peer) => peer.powerEfficientEncoder))]
   const acceleration =
@@ -71,7 +59,6 @@ export default function DebugPanel({
   const screenPeer = stats.peers.find((peer) => peer.role === 'screen') ?? stats.peers[0]
   const qpLimits = screenPeer ? qpThresholdsFor(screenPeer.codec) : null
 
-  // Mais novo embaixo, como um log de terminal: o acompanhamento é para baixo.
   useEffect(() => {
     const list = listRef.current
     if (list) list.scrollTop = list.scrollHeight

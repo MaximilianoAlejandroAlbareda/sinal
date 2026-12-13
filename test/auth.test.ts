@@ -5,8 +5,6 @@ import { Presence } from '../server/presence.js'
 import { createMemoryStore } from '../server/store-memory.js'
 import { FRIEND_CODE_LENGTH, normalizeCode, randomCode } from '../server/store.js'
 
-// Chave de teste no lugar da do Google: o verificador só vê o JWKS que recebe,
-// então dá para assinar um token de mentira com a mesma forma do de verdade.
 const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
 const kid = 'chave-de-teste'
 const CLIENT = 'cliente-de-teste'
@@ -43,7 +41,6 @@ describe('ID token do Google', () => {
     })
 
     expect(await verify(tokenFor())).toMatchObject({ sub: 'google-1', email: 'ana@exemplo.com', name: 'Ana' })
-    // A segunda vez usa a chave em cache: sem busca nova no JWKS a cada login.
     expect(await verify(tokenFor())).toMatchObject({ sub: 'google-1' })
     expect(fetches).toBe(1)
   })
@@ -81,7 +78,6 @@ describe('sessão opaca', () => {
     await store.deleteSession(sessionHash(token))
     expect(await store.sessionUser(sessionHash(token))).toBeNull()
 
-    // Vencida some sozinha na leitura, em vez de ficar para sempre na tabela.
     await store.createSession(user.id, sessionHash(token), new Date(Date.now() - 1000))
     expect(await store.sessionUser(sessionHash(token))).toBeNull()
 

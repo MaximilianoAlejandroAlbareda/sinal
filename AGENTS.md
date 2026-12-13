@@ -9,7 +9,11 @@ sessão neste repositório.
 - Mensagens de commit em português, no imperativo, no estilo do histórico
   ("Troca a janela transmitida...", "Mantém o app na bandeja...").
 - O corpo do commit explica **por que** a mudança foi feita, não o que o diff já mostra.
-- Comentários no código explicam a razão de uma decisão difícil; não narram o óbvio.
+- Sem comentários no código, nem para explicar uma decisão difícil.
+- Nada de texto explicativo na interface: rótulo, valor e estado bastam. A maioria das
+  coisas é autoexplicativa e não precisa de frase de apoio.
+- Não repita a mesma informação em dois lugares (nome, botão de login, código): escolha
+  um lugar e deixe os outros mostrarem só o estado.
 
 ## Autorização
 

@@ -1,11 +1,3 @@
-/**
- * Gera o ícone do app a partir da própria marca de dentro do app (as barras de
- * "onda de sinal" de src/pages/Home.tsx), para que o ícone do sistema, o atalho,
- * o instalador e a janela usem o mesmo desenho em vez do ícone padrão do Electron.
- *
- * Roda sem dependência externa: desenha em RGBA e escreve o PNG/ICO na mão.
- *   bun scripts/make-icon.mjs
- */
 import { deflateSync } from 'node:zlib'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -14,8 +6,6 @@ import { fileURLToPath } from 'node:url'
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const outDir = join(root, 'build')
 
-// Mesma marca do app: pares [x, altura] em uma caixa de 28x28, barras de largura 2
-// e cantos totalmente arredondados (rx = 1), centralizadas na vertical.
 const LOGO_SIZE = 28
 const BARS = [
   [1, 12],
@@ -29,15 +19,13 @@ const BARS = [
 const BAR_WIDTH = 2
 const CENTER_Y = LOGO_SIZE / 2
 
-const BG = [10, 12, 14] // --surface, quase preto como o app
-const FG = [245, 245, 247] // --text
+const BG = [10, 12, 14]
+const FG = [245, 245, 247]
 
-// A marca ocupa 22/28 do quadrado do ícone, deixando ar para o Windows desenhar
-// a moldura do atalho sem cortar as barras.
 const LOGO_SPAN = 22 / 28
-const CORNER_RADIUS = 0.22 // raio do quadrado de fundo, proporcional ao tamanho
+const CORNER_RADIUS = 0.22
 
-const SAMPLES = 4 // 4x4 amostras por pixel: antisserrilhado sem biblioteca
+const SAMPLES = 4
 
 function insideRoundRect(x, y, rx0, ry0, rx1, ry1, r) {
   if (x < rx0 || x > rx1 || y < ry0 || y > ry1) return false
@@ -48,7 +36,6 @@ function insideRoundRect(x, y, rx0, ry0, rx1, ry1, r) {
   return dx * dx + dy * dy <= r * r
 }
 
-/** Fração coberta pela marca na amostra (x, y) em unidades do quadrado 0..1. */
 function logoHit(x, y) {
   const scale = LOGO_SPAN
   const origin = (1 - scale) / 2
@@ -83,7 +70,6 @@ function render(size) {
       }
       const offset = (py * size + pxi) * 4
       if (bgHits === 0) continue
-      // Cor final: barras por cima do fundo, cada camada com sua própria cobertura.
       const fg = fgHits / total
       const bg = bgHits / total
       for (let c = 0; c < 3; c += 1) {
@@ -91,14 +77,11 @@ function render(size) {
         px[offset + c] = Math.round(mixed)
       }
       px[offset + 3] = Math.round(255 * bg)
-      // fg é usado só para deixar claro que a cobertura das barras já entrou na cor.
       void fg
     }
   }
   return px
 }
-
-// ---------- PNG ----------
 
 const CRC_TABLE = (() => {
   const table = new Uint32Array(256)
@@ -129,11 +112,11 @@ function encodePng(size, rgba) {
   const header = Buffer.alloc(13)
   header.writeUInt32BE(size, 0)
   header.writeUInt32BE(size, 4)
-  header[8] = 8 // bits por canal
-  header[9] = 6 // RGBA
+  header[8] = 8
+  header[9] = 6
   const raw = Buffer.alloc(size * (size * 4 + 1))
   for (let y = 0; y < size; y += 1) {
-    raw[y * (size * 4 + 1)] = 0 // filtro "none"
+    raw[y * (size * 4 + 1)] = 0
     Buffer.from(rgba.buffer, rgba.byteOffset + y * size * 4, size * 4).copy(raw, y * (size * 4 + 1) + 1)
   }
   return Buffer.concat([
@@ -144,14 +127,12 @@ function encodePng(size, rgba) {
   ])
 }
 
-// ---------- ICO ----------
-
 const ICO_SIZES = [16, 24, 32, 48, 64, 128, 256]
 
 function encodeIco(frames) {
   const header = Buffer.alloc(6)
   header.writeUInt16LE(0, 0)
-  header.writeUInt16LE(1, 2) // 1 = ícone
+  header.writeUInt16LE(1, 2)
   header.writeUInt16LE(frames.length, 4)
   const entries = []
   let offset = 6 + frames.length * 16
@@ -159,10 +140,10 @@ function encodeIco(frames) {
     const entry = Buffer.alloc(16)
     entry[0] = size >= 256 ? 0 : size
     entry[1] = size >= 256 ? 0 : size
-    entry[2] = 0 // paleta
+    entry[2] = 0
     entry[3] = 0
-    entry.writeUInt16LE(1, 4) // planos
-    entry.writeUInt16LE(32, 6) // bits por pixel
+    entry.writeUInt16LE(1, 4)
+    entry.writeUInt16LE(32, 6)
     entry.writeUInt32LE(png.length, 8)
     entry.writeUInt32LE(offset, 12)
     offset += png.length
