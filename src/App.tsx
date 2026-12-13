@@ -55,6 +55,7 @@ export default function App() {
   const [prototype, setPrototype] = useState<Prototype>(() => prototypeRoute(location.hash))
   const [account, setAccount] = useState<Account | null>(null)
   const [needsName, setNeedsName] = useState(() => !localStorage.getItem('sinal:nome'))
+  const [name, setName] = useState(() => localStorage.getItem('sinal:nome') ?? '')
   const [friends, setFriends] = useState<FriendsState>(EMPTY_FRIENDS)
   const [groups, setGroups] = useState<GroupsState>(EMPTY_GROUPS)
   const [friendInvite, setFriendInvite] = useState<string | null>(null)
@@ -105,9 +106,17 @@ export default function App() {
     return client.login()
   }
 
-  const finishSetup = (name: string) => {
-    localStorage.setItem('sinal:nome', name)
+  const finishSetup = (value: string) => {
+    localStorage.setItem('sinal:nome', value)
+    setName(value)
     setNeedsName(false)
+  }
+
+  const changeName = (value: string) => {
+    const clean = value.trim().slice(0, 24)
+    if (!clean) return
+    localStorage.setItem('sinal:nome', clean)
+    setName(clean)
   }
 
   const signOut = async () => {
@@ -167,6 +176,8 @@ export default function App() {
           route={route}
           room={room}
           account={account}
+          name={name}
+          onNameChange={changeName}
           onSignIn={window.sinal?.isDesktop ? signIn : undefined}
           onSignOut={signOut}
           friends={friends}

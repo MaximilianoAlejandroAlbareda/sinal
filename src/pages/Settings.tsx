@@ -37,13 +37,23 @@ const AUDIO_LABEL: Record<AudioDefault, string> = {
 
 type Props = {
   account?: Account | null
+  name?: string
+  onNameChange?: (name: string) => void
   onSignIn?: () => Promise<Account>
   onSignOut?: () => Promise<void>
   embedded?: boolean
   onClose?: () => void
 }
 
-export default function Settings({ account = null, onSignIn, onSignOut, embedded, onClose }: Props) {
+export default function Settings({
+  account = null,
+  name = '',
+  onNameChange,
+  onSignIn,
+  onSignOut,
+  embedded,
+  onClose,
+}: Props) {
   const [settings, setSettings] = useState<Settings>(() => readSettings())
   const [micId, setMicId] = useState(() => localStorage.getItem(MIC_KEY) ?? '')
   const [cameraId, setCameraId] = useState(() => localStorage.getItem(CAMERA_KEY) ?? '')
@@ -65,6 +75,7 @@ export default function Settings({ account = null, onSignIn, onSignOut, embedded
   const [saved, setSaved] = useState(false)
   const savedTimer = useRef(0)
   const [section, setSection] = useState<SectionId>(() => (account ? 'conta' : 'voz'))
+  const [draftName, setDraftName] = useState(name)
 
   const [testing, setTesting] = useState(false)
   const [level, setLevel] = useState(0)
@@ -141,6 +152,18 @@ export default function Settings({ account = null, onSignIn, onSignOut, embedded
     } catch (err) {
       setMicError(err instanceof Error ? `Não foi possível abrir o microfone: ${err.message}` : 'Não foi possível abrir o microfone.')
     }
+  }
+
+  function commitName() {
+    const clean = draftName.trim().slice(0, 24)
+    if (!clean) {
+      setDraftName(name)
+      return
+    }
+    setDraftName(clean)
+    if (clean === name) return
+    onNameChange?.(clean)
+    markSaved()
   }
 
   function update(patch: Partial<Settings>) {
@@ -283,6 +306,18 @@ export default function Settings({ account = null, onSignIn, onSignOut, embedded
             </div>
 
             <section className="card settings-section" id="config-conta" hidden={section !== 'conta'}>
+              <label className="field">
+                <span>Seu nome</span>
+                <input
+                  value={draftName}
+                  onChange={(event) => setDraftName(event.target.value)}
+                  onBlur={commitName}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter') event.currentTarget.blur()
+                  }}
+                  maxLength={24}
+                />
+              </label>
               {!account && onSignIn && (
                 <button type="button" className="button primary small" onClick={() => void signIn()} disabled={busy}>
                   {busy ? 'Abrindo o navegador…' : 'Entrar com Google'}
@@ -291,7 +326,6 @@ export default function Settings({ account = null, onSignIn, onSignOut, embedded
               {account && (
                 <>
                   <div className="settings-row">
-                    <span className="account-name">{account.name}</span>
                     <button type="button" className="button ghost small" onClick={() => void signOut()} disabled={busy}>
                       Sair da conta
                     </button>

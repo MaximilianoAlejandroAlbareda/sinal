@@ -69,6 +69,8 @@ type Props = {
   route: Route
   room?: { code: string; host: boolean } | null
   account?: Account | null
+  name?: string
+  onNameChange?: (name: string) => void
   onSignIn?: () => Promise<Account>
   onSignOut?: () => Promise<void>
   friends?: FriendsState
@@ -96,6 +98,8 @@ export default function Shell({
   route,
   room = null,
   account = null,
+  name = '',
+  onNameChange,
   onSignIn,
   onSignOut,
   friends = EMPTY_FRIENDS,
@@ -143,7 +147,7 @@ export default function Shell({
 
   const activeCode = room?.code ?? null
   const activeGroup = groups.groups.find((group) => group.id === selectedGroup) ?? null
-  const displayName = account?.name || localStorage.getItem('sinal:nome') || ''
+  const displayName = name || account?.name || ''
 
   useEffect(() => {
     if (!notice) return
@@ -1008,6 +1012,8 @@ export default function Shell({
             <Settings
               embedded
               account={account}
+              name={name}
+              onNameChange={onNameChange}
               onSignIn={onSignIn}
               onSignOut={onSignOut}
               onClose={closeSheet}
