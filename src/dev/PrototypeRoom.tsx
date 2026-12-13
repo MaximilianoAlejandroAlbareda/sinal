@@ -3,13 +3,6 @@ import StageTile from '../components/room/StageTile'
 import { CameraIcon, CollapseIcon, ExpandIcon, EyeIcon, MicIcon, ScreenIcon } from '../components/room/icons'
 import { Logo } from '../pages/Home'
 
-/**
- * Rota de desenvolvimento da sala (#/proto/palco): a moldura, o CSS e o StageTile
- * do app, com participantes e transmissões falsas. O vídeo sai de um canvas
- * animado — nada vem de rede nem de captura de tela. App.tsx importa este arquivo
- * só no modo de dev, então ele não entra no bundle de produção.
- */
-
 type Kind = 'screen' | 'camera'
 
 type Tile = {
@@ -25,7 +18,6 @@ type Tile = {
 const LINK_DA_SALA = 'sinal://sala/7K2Q'
 
 function initials(name: string): string {
-  // "Ana (você)" vira "A", sem o parêntese entrar no avatar.
   const parts = name.replace(/\([^)]*\)/g, ' ').trim().split(/\s+/).filter(Boolean)
   return `${(parts[0]?.[0] ?? '?').toUpperCase()}${(parts[1]?.[0] ?? '').toUpperCase()}`
 }
@@ -37,7 +29,6 @@ function fillRound(ctx: CanvasRenderingContext2D, x: number, y: number, w: numbe
   ctx.fill()
 }
 
-/** Janela de programa falsa: barra de título, blocos de conteúdo e uma barra que anda. */
 function paintScreen(ctx: CanvasRenderingContext2D, label: string, time: number) {
   const { width, height } = ctx.canvas
   const bg = ctx.createLinearGradient(0, 0, width, height)
@@ -81,7 +72,6 @@ function paintScreen(ctx: CanvasRenderingContext2D, label: string, time: number)
   ctx.fillText('transmissão de teste', pad + Math.round(winW * 0.07), height - pad - Math.round(winH * 0.1))
 }
 
-/** Câmera falsa: avatar de iniciais com um anel que pulsa, para a imagem se mexer. */
 function paintCamera(ctx: CanvasRenderingContext2D, label: string, time: number) {
   const { width, height } = ctx.canvas
   const bg = ctx.createRadialGradient(width / 2, height * 0.4, 20, width / 2, height / 2, width * 0.75)
@@ -109,11 +99,6 @@ function paintCamera(ctx: CanvasRenderingContext2D, label: string, time: number)
 
 let silentContext: AudioContext | null = null
 
-/**
- * Track de áudio sem som: com ela o tile mostra o controle de volume, como numa
- * transmissão real. Um contexto só por página; cada tile recebe uma cópia, para
- * parar a sua sem derrubar as outras.
- */
 function silentTrack(): MediaStreamTrack | null {
   try {
     silentContext ??= new AudioContext()
@@ -190,13 +175,10 @@ export default function PrototypeRoom() {
     return () => window.clearTimeout(timer)
   }, [toast])
 
-  // O menu mora no chevron, que só existe com a tela no ar: encerrar a transmissão
-  // fecha o menu junto, senão ele fica aberto sem âncora.
   useEffect(() => {
     if (!sharing) setShareMenu(false)
   }, [sharing])
 
-  // Esc e F fazem o que fazem no app: sair da tela cheia, fechar menu.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
@@ -227,8 +209,6 @@ export default function PrototypeRoom() {
   if (carlaScreen) tiles.push({ id: 'carla', name: 'Carla', self: false, stream: carlaScreen })
 
   const visible = focused ? tiles.filter((tile) => tile.id === focused) : tiles
-  // Mesma medição do RoomView: os controles e o PiP sobem só quando o dock cobre
-  // a área. Assim o protótipo mostra a folga real ao conferir a nota.
   const stageRef = useRef<HTMLElement>(null)
   const dockRef = useRef<HTMLElement>(null)
 
@@ -271,7 +251,6 @@ export default function PrototypeRoom() {
     try {
       await navigator.clipboard?.writeText(LINK_DA_SALA)
     } catch {
-      // Sem área de transferência no navegador: o aviso aparece de qualquer forma.
     }
     setToast('Link da sala copiado.')
   }

@@ -3,11 +3,6 @@
 const { Pool } = require('pg')
 const { FRIEND_CODE_LENGTH, randomCode } = require('./store')
 
-// Contas, sessões e amizades no mesmo CREATE TABLE IF NOT EXISTS do boot, sem
-// migração manual. `friends` guarda a amizade como duas linhas (uma por lado), o que
-// deixa a lista de cada conta ser um SELECT simples; `friend_requests` é a fila de 24
-// horas e `friend_invites` só registra envios, para o teto por hora não depender de
-// pedidos que já foram aceitos ou apagados.
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS users (
   id bigserial PRIMARY KEY,
@@ -75,12 +70,6 @@ CREATE INDEX IF NOT EXISTS room_invite_sends_por_hora ON room_invite_sends (user
 CREATE INDEX IF NOT EXISTS friend_requests_por_destino ON friend_requests (to_user_id, expires_at);
 `
 
-/**
- * A string do Supabase já traz sslmode, e passar `ssl` junto disso faz o pg recusar
- * a conexão. Sem sslmode na URL (outro Postgres) o TLS é explícito e a validação
- * fica desligada: o certificado do pooler não está nas raízes da máquina em todo
- * Windows.
- */
 function sslFor(connectionString) {
   return /sslmode=/i.test(connectionString) ? undefined : { rejectUnauthorized: false }
 }
@@ -93,7 +82,6 @@ function createPool(connectionString) {
 
 const USER_COLUMNS = 'id, code, name, email'
 
-/** Pedido de amigo no formato comum aos dois stores (datas em milissegundos). */
 function toRequest(row) {
   return {
     id: String(row.id),
@@ -104,7 +92,6 @@ function toRequest(row) {
   }
 }
 
-/** Convite de sala no formato comum aos dois stores (datas em milissegundos). */
 function toRoomInvite(row) {
   return {
     id: String(row.id),
@@ -119,11 +106,6 @@ function toRoomInvite(row) {
 
 const INVITE_COLUMNS = 'id, from_user_id, to_user_id, from_name, room_code, created_at, expires_at'
 
-/**
- * Postgres (o Supabase é o escolhido, mas serve qualquer Postgres free).
- * `pool` existe para o teste rodar o store contra um pool de mentira, sem banco.
- * @param {{connectionString?: string, pool?: {query: Function, end: Function}}} [options]
- */
 function createPgStore(options = {}) {
   const pool = options.pool || createPool(options.connectionString)
 
@@ -145,8 +127,6 @@ function createPgStore(options = {}) {
         )
         return rows[0]
       } catch (err) {
-        // 23505 em users_code_key: o código sorteado já é de outra conta; sorteia
-        // de novo. Qualquer outra violação é problema de verdade.
         if (err.code === '23505' && /code/.test(String(err.constraint || err.detail || ''))) continue
         throw err
       }
@@ -180,7 +160,6 @@ function createPgStore(options = {}) {
       [tokenHash],
     )
     if (!rows[0]) {
-      // Vencida: apaga na leitura para a tabela não crescer com sessões mortas.
       await pool.query('DELETE FROM sessions WHERE token_hash = $1 AND expires_at <= now()', [tokenHash])
       return null
     }
@@ -198,8 +177,6 @@ function createPgStore(options = {}) {
   }
 
   async function addFriendship(a, b) {
-    // As duas linhas numa ida só: amizade pela metade apareceria em uma lista e não
-    // na outra.
     await pool.query(
       `INSERT INTO friends (user_id, friend_id) VALUES ($1, $2), ($2, $1)
        ON CONFLICT (user_id, friend_id) DO NOTHING`,
@@ -320,8 +297,6 @@ function createPgStore(options = {}) {
   }
 
   async function createRoomInvite({ fromId, toId, fromName, roomCode, createdAt, expiresAt }) {
-    // A UNIQUE (from, to, room) é o que impede dois cartões iguais: convidar de novo
-    // renova o prazo do convite que já está na fila.
     const { rows } = await pool.query(
       `INSERT INTO room_invites (from_user_id, to_user_id, from_name, room_code, created_at, expires_at)
        VALUES ($1, $2, $3, $4, $5, $6)

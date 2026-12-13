@@ -13,8 +13,6 @@ function run(cmd) {
   execSync(cmd, { stdio: 'inherit', cwd: root })
 }
 
-// O .env é do Vite, que o lê sozinho no build; aqui ele também é lido à mão
-// porque o processo do Node não carrega o arquivo.
 function readEnvFile() {
   const out = {}
   let text
@@ -30,10 +28,6 @@ function readEnvFile() {
   return out
 }
 
-// A conta Google vai embutida no app: o ID e o secret do app "Desktop" são
-// escritos num arquivo dentro do pacote antes do build. O secret do app desktop
-// não é tratado como confidencial pela doc do Google (ele viaja no app de
-// qualquer forma), mas o arquivo não entra no git.
 function writeGoogleConfig() {
   const fileEnv = readEnvFile()
   const clientId = process.env.GOOGLE_CLIENT_ID || fileEnv.GOOGLE_CLIENT_ID || ''

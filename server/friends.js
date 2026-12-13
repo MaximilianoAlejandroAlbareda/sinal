@@ -2,10 +2,6 @@
 
 const { FRIEND_CODE_LENGTH, normalizeCode, toPublicUser } = require('./store')
 
-// Amizade é permanente e o convite é o único caminho até ela. O pedido fica na
-// fila por 24 horas para quem estava offline ainda encontrar o convite no dia
-// seguinte, e o teto por hora existe para o código de amigo (curto e legível, oito
-// caracteres) não servir de alvo para varrer contas alheias.
 const INVITES_PER_HOUR = 20
 const INVITE_WINDOW_MS = 60 * 60 * 1000
 const REQUEST_TTL_MS = 24 * 60 * 60 * 1000
@@ -24,11 +20,6 @@ function publicFriend(user, presence) {
   return { ...toPublicUser(user), online: presence ? presence.isOnline(user.id) : false }
 }
 
-/**
- * O retrato que o app usa para desenhar a lista: amigos (com presença), convites
- * recebidos e convites enviados ainda na fila. O que venceu sai na leitura — assim
- * ninguém precisa de um job limpando a tabela.
- */
 async function friendsSnapshot(store, presence, userId, now = Date.now()) {
   await store.pruneFriendRequests(now)
   await store.pruneRoomInvites(now)
@@ -50,16 +41,12 @@ async function friendsSnapshot(store, presence, userId, now = Date.now()) {
     user: publicFriend(request.to, presence),
   }))
 
-  // A lista de bloqueados vai junto porque é o único jeito de desfazer um bloqueio:
-  // quem está bloqueado não aparece em nenhuma outra lista.
   const blocked = []
   for (const id of await store.listBlockedIds(userId)) {
     const user = await store.userById(id)
     if (user) blocked.push(publicFriend(user, presence))
   }
 
-  // Convite de sala vem junto: é a fila que esperou a pessoa ficar online, e o
-  // cartão de aceitar/recusar é desenhado a partir daqui.
   const invites = (await store.incomingRoomInvites(userId, now)).map((invite) => ({
     id: String(invite.id),
     room: String(invite.roomCode),
@@ -71,7 +58,6 @@ async function friendsSnapshot(store, presence, userId, now = Date.now()) {
   return { type: 'friends', friends, incoming, outgoing, blocked, invites }
 }
 
-/** Manda o retrato novo para todas as janelas abertas da conta (se ela estiver online). */
 async function pushSnapshot(store, presence, userId, now = Date.now()) {
   const sockets = presence.socketsOf(userId)
   if (!sockets.length) return
@@ -109,8 +95,6 @@ async function addFriend(ws, msg, me, { store, presence }) {
     return
   }
 
-  // O limite conta envios, não aceites: quem já recebeu o convite continua podendo
-  // aceitar depois, mesmo que o remetente tenha batido o teto.
   const sent = await store.countFriendInvites(me.id, now - INVITE_WINDOW_MS)
   if (sent >= INVITES_PER_HOUR) {
     result(ws, msg, false, `Limite de ${INVITES_PER_HOUR} convites por hora. Tente de novo mais tarde.`)
@@ -174,8 +158,6 @@ async function removeFriend(ws, msg, me, { store, presence }) {
     return
   }
 
-  // Remover é só desfazer a amizade: diferente de bloquear, não cria impedimento
-  // para um convite novo, então o código da pessoa continua valendo.
   await store.removeFriendship(me.id, target.id)
   result(ws, msg, true, `${target.name} saiu da sua lista de amigos.`)
   await pushSnapshot(store, presence, me.id)
@@ -193,8 +175,6 @@ async function blockUser(ws, msg, me, { store, presence }) {
     return
   }
 
-  // Bloquear é mais que recusar: some a amizade e somem os convites pendentes dos
-  // dois lados. A conta bloqueada não fica sabendo (o retrato dela só perde você).
   await store.addFriendBlock(me.id, target.id)
   await store.removeFriendship(me.id, target.id)
   await store.deleteFriendRequestsBetween(me.id, target.id)
@@ -215,10 +195,6 @@ async function unblockUser(ws, msg, me, { store, presence }) {
   await pushSnapshot(store, presence, me.id)
 }
 
-/**
- * Mensagens de amizade no canal da conta. Só valem com conta confirmada: o código
- * de amigo identifica uma pessoa, e sem identidade não há a quem pedir.
- */
 async function handleFriendMessage(ws, msg, context) {
   const { store, presence } = context
   if (!store) {

@@ -1,11 +1,3 @@
-// Diagnóstico do app: um histórico curto de eventos, métricas de captura e um
-// relatório copiável. A ideia é que qualquer problema de transmissão ("a tela ficou
-// preta", "o áudio sumiu") chegue com contexto: o que foi capturado, quais tracks
-// abriram, o que o encoder produziu e onde o fluxo parou.
-//
-// Nada disso sai do computador: o histórico vive na memória (some ao fechar) e o
-// relatório só é montado quando o usuário pede para copiar no painel de depuração.
-
 export type LogLevel = 'debug' | 'info' | 'warn' | 'error'
 
 export type LogEvent = {
@@ -25,13 +17,9 @@ type MetricSample = {
   count: number
 }
 
-// Curto de propósito: o painel mostra os últimos eventos e o histórico não pode
-// crescer sem limite em uma sessão de horas.
 const MAX_EVENTS = 400
 
 let nextEventId = 1
-// A identidade do array só muda quando entra evento: é o snapshot que o painel lê
-// com useSyncExternalStore.
 let events: readonly LogEvent[] = []
 const listeners = new Set<() => void>()
 let metrics: Record<string, MetricSample> = {}
@@ -64,7 +52,6 @@ export const warnLog = (scope: string, message: string, data?: Record<string, un
 export const errorLog = (scope: string, message: string, data?: Record<string, unknown>) =>
   logEvent('error', scope, message, data)
 
-/** Normaliza erro de qualquer origem para algo que o log/report aceite. */
 export function describeError(error: unknown): { name: string; message: string } {
   if (error instanceof Error) return { name: error.name, message: error.message }
   if (error && typeof error === 'object' && 'message' in error) {
@@ -74,7 +61,6 @@ export function describeError(error: unknown): { name: string; message: string }
   return { name: 'Error', message: String(error) }
 }
 
-/** Métrica instantânea: guarda o último valor e o pior caso desde o início. */
 export function recordMetric(name: string, value: number) {
   if (!Number.isFinite(value)) return
   const previous = metrics[name]
@@ -92,7 +78,6 @@ export function recordMetric(name: string, value: number) {
   }
 }
 
-/** Contador monotônico (reconexões, recapturas, falhas). */
 export function incrementMetric(name: string, by = 1) {
   const previous = metrics[name]
   recordMetric(name, (previous?.value ?? 0) + by)
@@ -119,10 +104,6 @@ export function clearDiagnostics() {
   emit()
 }
 
-/**
- * Relatório em JSON para mandar junto com o relato do problema. `extra` é o estado
- * ao vivo que só quem chamou conhece (tracks, estatísticas do RTC, sala).
- */
 export function buildDiagnosticReport(extra: Record<string, unknown> = {}): string {
   const inBrowser = typeof navigator !== 'undefined' && typeof location !== 'undefined'
   return JSON.stringify(

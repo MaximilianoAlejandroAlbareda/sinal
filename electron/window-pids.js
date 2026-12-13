@@ -2,16 +2,6 @@
 
 const { execFile } = require('node:child_process')
 
-// Descobre de qual processo é uma janela capturada. O id do desktopCapturer é
-// "window:<HWND>:0" e o Windows sabe qual processo é dono daquele handle.
-//
-// Isso existe porque casar pelo nome não funciona: a sessão de áudio do Spotify se
-// chama "Spotify" e a janela se chama o nome da faixa; num jogo a janela mostra o
-// nome da cena e a sessão de áudio mostra o nome do executável. O pid acerta sempre.
-//
-// O áudio de navegadores sai de um processo filho (o serviço de áudio), por isso o
-// mapa de processos pai também vem junto: o pid da sessão pode não ser o dono da
-// janela, mas está na mesma árvore.
 const PS_CODE = `
 $ErrorActionPreference = 'Stop'
 Add-Type -TypeDefinition @'
@@ -89,7 +79,6 @@ function windowMap() {
   return inFlight
 }
 
-/** Aquece o mapa sem bloquear (chamado quando o seletor de tela abre). */
 function warmWindowMap() {
   if (process.platform !== 'win32') return
   void windowMap()
@@ -100,16 +89,6 @@ function windowHandle(sourceId) {
   return match ? Number(match[1]) : null
 }
 
-/**
- * Alvo de captura de áudio da janela escolhida: { pid, playing } ou null quando
- * não dá para saber de quem é a janela. `apps` é a lista de getProcessList().
- *
- * Prefere a sessão de áudio (num navegador ela costuma ser um processo filho do
- * dono da janela), mas NÃO exige que ela exista: a lista só traz sessões ativas,
- * e um app pausado some dela. Nesse caso o alvo é o processo dono da janela — o
- * loopback por processo só precisa que ele exista, e passa a entregar som quando
- * o app voltar a tocar. `playing: false` é o que permite avisar do pause na tela.
- */
 async function resolveSourceAudio(sourceId, apps) {
   if (process.platform !== 'win32') return null
   const hwnd = windowHandle(sourceId)

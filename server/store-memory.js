@@ -2,37 +2,17 @@
 
 const { FRIEND_CODE_LENGTH, randomCode } = require('./store')
 
-/**
- * Banco em memória: o padrão de desenvolvimento e dos testes (bun test não pode
- * depender de Postgres) e o que sobe quando o banco de verdade está fora do ar.
- * As contas somem no restart, mas as salas continuam funcionando.
- *
- * As amizades seguem aqui o mesmo contrato do Postgres (ver server/store.js): pedido
- * de amigo é um objeto com `expiresAt` em milissegundos, e amizade são duas linhas,
- * uma para cada lado.
- */
 function createMemoryStore() {
-  /** @type {Map<string, any>} */
   const bySub = new Map()
-  /** @type {Map<string, any>} */
   const byId = new Map()
-  /** @type {Map<string, any>} */
   const byCode = new Map()
-  /** @type {Set<string>} */
   const codes = new Set()
-  /** @type {Map<string, {userId: string, expiresAt: number}>} */
   const sessions = new Map()
-  /** @type {Map<string, Set<string>>} */
   const friendships = new Map()
-  /** @type {Map<string, Set<string>>} */
   const blocks = new Map()
-  /** @type {Map<string, {id: string, fromId: string, toId: string, createdAt: number, expiresAt: number}>} */
   const requests = new Map()
-  /** @type {Map<string, number[]>} */
   const invites = new Map()
-  /** @type {Map<string, number[]>} */
   const roomInviteSends = new Map()
-  /** @type {Map<string, {id: string, fromId: string, toId: string, fromName: string, roomCode: string, createdAt: number, expiresAt: number}>} */
   const roomInvites = new Map()
   let requestSeq = 0
   let roomInviteSeq = 0
@@ -179,8 +159,6 @@ function createMemoryStore() {
     },
 
     async recordFriendInvite(userId, at = new Date()) {
-      // Guarda o envio com a data que veio: a janela de uma hora é aplicada na
-      // contagem, e não no registro, para o teste poder olhar o limite de fora.
       const sentAt = invites.get(key(userId)) ?? []
       sentAt.push(new Date(at).getTime())
       invites.set(key(userId), sentAt)
@@ -192,8 +170,6 @@ function createMemoryStore() {
     },
 
     async recordRoomInvite(userId, at = new Date()) {
-      // Mesma regra do convite de amigo: guarda o envio cru, e a janela é aplicada
-      // na contagem.
       const sentAt = roomInviteSends.get(key(userId)) ?? []
       sentAt.push(new Date(at).getTime())
       roomInviteSends.set(key(userId), sentAt)
@@ -202,8 +178,6 @@ function createMemoryStore() {
     async createRoomInvite({ fromId, toId, fromName, roomCode, createdAt, expiresAt }) {
       const created = new Date(createdAt ?? Date.now()).getTime()
       const expires = new Date(expiresAt).getTime()
-      // Um convite por dupla e sala: convidar de novo renova o prazo em vez de empilhar
-      // dois cartões iguais na tela de quem recebe.
       for (const existing of roomInvites.values()) {
         if (
           existing.fromId === key(fromId) &&
@@ -287,7 +261,6 @@ function createMemoryStore() {
     },
 
     async close() {
-      // Nada aberto: a memória vai embora com o processo.
     },
   }
 }

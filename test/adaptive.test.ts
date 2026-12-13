@@ -49,7 +49,6 @@ describe('planAdaptive', () => {
     const plan = planAdaptive(sample(), state())
     expect(plan.action).toEqual({ kind: 'none', reason: 'ok' })
     expect(plan.state.highWaterKbps).toBe(6_000)
-    // Nenhuma ação existe para baixar o teto: era isso que prendia a qualidade.
     expect(Object.keys(plan.state)).not.toContain('capKbps')
   })
 
@@ -60,9 +59,6 @@ describe('planAdaptive', () => {
   })
 
   it('não cede resolução enquanto o alvo do encoder está subindo', () => {
-    // Alvo subindo do arranque: o QP alto vem do alvo baixo, não de pixels demais.
-    // Cortar nessa janela deixava a transmissão em metade dos pixels nos primeiros
-    // segundos, que é justamente o que se vê como pixelado.
     const first = planAdaptive(
       sample({ at: 10_000, targetKbps: 3_000, kbps: 2_900, qp: 40 }),
       state({ qpHighSince: 9_000 }),
@@ -76,8 +72,6 @@ describe('planAdaptive', () => {
   })
 
   it('devolve a nativa com QP alto quando o alvo paga muitos bits por pixel', () => {
-    // QP alto em tela de ruído não significa falta de bits: com 24 Mb/s em 1366×692
-    // sobram ~0,4 bit/px e o bloco não aparece. Exigir QP baixo prendia a metade.
     const plan = planAdaptive(
       sample({ at: 20_000, kbps: 20_000, targetKbps: 24_000, qp: 36, scale: 2, width: 683, height: 346 }),
       state({ scale: 2, lastScaleChangeAt: 0, qpLowSince: 20_000 - SCALE_RECOVER_MS }),
@@ -107,8 +101,6 @@ describe('planAdaptive', () => {
   })
 
   it('cede resolução quando o encoder não acompanha a fonte, mesmo com QP baixo', () => {
-    // Caso do 1080p60 com alvo pequeno e maintain-resolution: o Chromium derruba
-    // o frame rate em vez de subir o QP, e a imagem fica travada.
     const first = planAdaptive(sample({ fps: 24, qp: 20 }), state())
     expect(first.action.kind).toBe('none')
 
@@ -117,8 +109,6 @@ describe('planAdaptive', () => {
   })
 
   it('não cede resolução quando a máquina entrega um pouco menos que a fonte', () => {
-    // 55 de 60 fps era 92% da fonte e disparava a meia resolução: a imagem perdia
-    // metade dos pixels por um déficit que quase não se vê.
     let stateNow = state()
     for (let at = 10_000; at <= 14_000; at += 500) {
       const plan = planAdaptive(sample({ at, fps: 55, qp: 22 }), stateNow)
@@ -138,8 +128,6 @@ describe('planAdaptive', () => {
   })
 
   it('não volta quando o alvo não paga os pixels da resolução nativa', () => {
-    // Metade de 1280×720 a 50 fps com alvo de 1 Mb/s: a nativa ficaria em 0,006
-    // bit/px. Voltar ali só trocaria metade nítida por nativa blocosa.
     const plan = planAdaptive(
       sample({ at: 40_000, qp: 12, fps: 50, sourceFps: 50, width: 640, height: 360, kbps: 900, availableKbps: 1_200, targetKbps: 1_000 }),
       state({ scale: 2, qpLowSince: 0 }),
@@ -149,9 +137,6 @@ describe('planAdaptive', () => {
   })
 
   it('volta da metade quando a entrega já passa do alvo e a estimativa tem folga', () => {
-    // Preso em 960×540 com QP 42 e alvo em 3,1 Mb/s enquanto a conexão entregava
-    // 5,0 Mb/s e a estimativa marcava 5,8: o alvo era atraso, não orçamento. Devolver
-    // os pixels é o que faz o encoder pedir mais e a imagem sair do bloco.
     const plan = planAdaptive(
       sample({
         at: 40_000,
@@ -177,18 +162,15 @@ describe('planAdaptive', () => {
     )
     expect(restored.action).toEqual({ kind: 'scale', scale: 1, reason: 'folga' })
 
-    // A nativa não se sustenta depois do assentamento: queda registra a falha.
     const first = planAdaptive(sample({ at: 29_500, qp: 34, fps: 40 }), restored.state)
     const down = planAdaptive(sample({ at: 31_500, qp: 34, fps: 40 }), first.state)
     expect(down.action).toEqual({ kind: 'scale', scale: 2, reason: 'compressed' })
     expect(down.state.lastFailedRestoreAt).toBe(31_500)
 
-    // Com folga e poucos segundos depois, não tenta de novo.
     const held = planAdaptive(sample({ at: 40_000, qp: 14, fps: 60 }), down.state)
     expect(held.action.kind).toBe('none')
     expect(held.state.scale).toBe(2)
 
-    // A pausa curta libera a tentativa; a confirmação de 5 s segue valendo.
     const later = planAdaptive(
       sample({ at: 31_500 + FAILED_RESTORE_RETRY_MS + 500, qp: 14, fps: 60 }),
       down.state,
@@ -212,8 +194,6 @@ describe('planAdaptive', () => {
   })
 
   it('cede resolução com poucos bits por pixel e QP de compressão', () => {
-    // 2 Mb/s em 1350×760 a 60 fps = 0,032 bit/px; o HEVC ficou em QP 39 e borrado,
-    // abaixo do limite de 42. Menos pixels devolvem detalhe sem baixar o teto.
     const first = planAdaptive(
       sample({ at: 10_000, qp: 31, fps: 60, kbps: 2_000, width: 1350, height: 760 }),
       state(),
@@ -317,9 +297,6 @@ describe('planAdaptive', () => {
 
 describe('capacidade real do receptor', () => {
   it('não reduz só porque o fps do receptor cai (janela oculta ou minimizada)', () => {
-    // A janela oculta para de entregar quadros ao decodificador sem perda, sem
-    // descarte e sem congelamento. Era esse número que fazia a escala pular a cada
-    // 6 s numa sala real.
     let stateNow = state()
     for (let at = 20_000; at <= 26_000; at += 1_000) {
       const plan = planAdaptive(
@@ -349,8 +326,6 @@ describe('capacidade real do receptor', () => {
   })
 
   it('não reage a uma queda de uma única amostra do receptor', () => {
-    // Trocar de resolução reconfigura o decodificador e derruba o fps por uma
-    // amostra; isso derrubava a nativa de novo logo depois de voltar.
     const first = planAdaptive(
       sample({ at: 20_000, qp: 10, fps: 60, receiverFps: 45 }),
       state(),
@@ -365,9 +340,6 @@ describe('capacidade real do receptor', () => {
   })
 
   it('não reage a um congelamento isolado (redimensionar a janela do receptor)', () => {
-    // Fechar, mover ou redimensionar o painel do receptor reconfigura o
-    // decodificador e registra um congelamento curto. Isso não é problema de rede
-    // nem de decode e não pode custar metade da resolução.
     const first = planAdaptive(
       sample({ at: 18_000, qp: 25, fps: 60, receiverFps: 60, receiverFreezeMs: 400 }),
       state({ receiverFreezeMsSeen: 0 }),
@@ -408,8 +380,6 @@ describe('capacidade real do receptor', () => {
   })
 
   it('não trata tela parada como receptor fraco: compara com o fps do sender', () => {
-    // Desktop estático entrega 20 quadros dos dois lados. Com o piso fixo de 50, a
-    // sala real caía para 540p em 3 s e nunca voltava.
     const plan = planAdaptive(
       sample({ at: 20_000, qp: 12, fps: 20, sourceFps: 20, receiverFps: 18 }),
       state(),

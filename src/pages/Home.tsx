@@ -5,9 +5,6 @@ import { extractCode, randomCode } from '../lib/roomRoute'
 import type { Account } from '../lib/identity'
 import { EMPTY_FRIENDS, type FriendsState } from '../lib/presence'
 
-// Marca do app: barras de alturas diferentes, como uma onda de sinal, no lugar do
-// quadrado com ponto. Os pares são [x, altura] dentro de uma caixa de 28x28 e as
-// barras ficam centradas na vertical.
 export function Logo() {
   const bars: [number, number][] = [
     [1, 12],
@@ -32,14 +29,10 @@ export function Logo() {
 }
 
 type HomeProps = {
-  /** Conta do app desktop; null sem login (e no navegador não existe). */
   account?: Account | null
-  /** Login pelo navegador; undefined no navegador, onde não há conta. */
   onSignIn?: () => Promise<unknown>
   onSignOut?: () => Promise<void>
-  /** Lista de amigos, convites e bloqueados; vazia sem conta. */
   friends?: FriendsState
-  /** Código de um convite sinal://amigo/CODE que ainda não foi usado. */
   friendInvite?: string | null
   onFriendInviteDone?: () => void
   onAddFriend?: (code: string) => Promise<string>
@@ -48,10 +41,8 @@ type HomeProps = {
   onRemoveFriend?: (id: string) => Promise<string>
   onBlockFriend?: (id: string) => Promise<string>
   onUnblockFriend?: (id: string) => Promise<string>
-  /** Convite de sala: aceitar entra na sala do convite, recusar tira da fila. */
   onAcceptInvite?: (id: string) => Promise<string>
   onDeclineInvite?: (id: string) => Promise<string>
-  /** Só a rota de desenvolvimento passa isto: mostra o destino sem abrir a sala. */
   onEnterRoom?: (code: string) => void
 }
 
@@ -82,15 +73,9 @@ export default function Home({
   const [friendError, setFriendError] = useState('')
   const [friendMessage, setFriendMessage] = useState('')
   const [copied, setCopied] = useState(false)
-  // Bloquear derruba a amizade e os convites, e não tem desfazer automático: o
-  // primeiro clique só pede confirmação, na própria linha.
   const [confirmBlock, setConfirmBlock] = useState<string | null>(null)
-  // Remover também pede confirmação: desfaz a amizade (sem bloquear) e não tem
-  // como voltar atrás sem um convite novo.
   const [confirmRemove, setConfirmRemove] = useState<string | null>(null)
 
-  // Logado, o nome da conta só preenche o nome da sala quando ele ainda está
-  // vazio: quem já escolheu um nome não tem o dele trocado pela conta.
   useEffect(() => {
     if (!account) return
     const fallback = account.name.trim().slice(0, 24)
@@ -159,7 +144,6 @@ export default function Home({
     }
   }
 
-  /** Uma ação de amizade por vez: o botão fica travado e a resposta vai para a tela. */
   async function runFriendAction(action: (() => Promise<string> | undefined) | undefined) {
     if (!action) return false
     setFriendBusy(true)
@@ -167,8 +151,6 @@ export default function Home({
     setFriendMessage('')
     try {
       const message = await action()
-      // Sem a conta a ação não existe: a Home só chega aqui pelo clique, mas a
-      // barra pode continuar montada enquanto a sessão termina.
       if (!message) {
         setFriendError('Entre na sua conta para usar os amigos.')
         return false
@@ -205,9 +187,6 @@ export default function Home({
     setConfirmRemove(null)
   }
 
-  // O código, e não o link: `sinal://amigo/CODE` só é clicável onde o app está
-  // instalado e registrado, e colado num chat ele vira texto morto. O código de 8
-  // caracteres funciona em qualquer lugar e é o que a outra pessoa digita.
   async function copyFriendCode() {
     if (!account) return
     try {
@@ -219,8 +198,6 @@ export default function Home({
     }
   }
 
-  // Convite sinal://amigo/CODE: o código chega antes do login e fica no campo; com
-  // conta, o pedido sai sozinho — uma vez por link, para reabrir o app não repetir.
   const usedInvite = useRef<string | null>(null)
   useEffect(() => {
     const invited = friendInvite?.trim().toUpperCase()
@@ -241,13 +218,11 @@ export default function Home({
   return (
     <div className={account ? 'home' : 'home home-solo'}>
       <div className="home-bg" aria-hidden="true" />
-      {/* No desktop a janela não tem barra de título: sem esta faixa a tela inicial
-          não teria onde ser agarrada — só dava para arrastar o app dentro da sala. */}
+
       <div className="home-drag" aria-hidden="true" />
       <WindowControls className="home-controls" />
 
-      {/* Coluna da esquerda: faixa do topo + conteúdo centralizado na altura livre.
-          Ela rola sozinha; a barra de amigos fica inteira à direita. */}
+
       <div className="home-stage">
         <header className="home-top">
           <Logo />
@@ -365,8 +340,7 @@ export default function Home({
         </main>
       </div>
 
-      {/* Barra de amigos de altura inteira: a lista cresce sem empurrar o cartão da
-          sala, e o mesmo painel serve à sala na fase 3. */}
+
       {account && (
         <aside className="friends" aria-label="Amigos">
           <div className="friends-head">
@@ -410,8 +384,7 @@ export default function Home({
             </div>
           )}
 
-          {/* Convite de sala vem antes de tudo: é o único que tem prazo curto e uma
-              pessoa esperando do outro lado. */}
+
           {friends.invites.length > 0 && (
             <ul className="friend-list">
               {friends.invites.map((invite) => (

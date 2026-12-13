@@ -1,12 +1,3 @@
-// Abre o app com contas de teste, sem Google: um servidor local aceita os tokens
-// dev:ana / dev:beto no lugar dos tokens do Google, e cada janela sobe já logada na
-// sua conta (perfil próprio, ver DEV_ACCOUNT em electron/main.js).
-//
-//   bun scripts/dev-contas.mjs            -> janelas de Ana e Beto
-//   bun scripts/dev-contas.mjs ana duda   -> as contas pedidas
-//
-// A interface precisa estar compilada (bun run build). Ctrl+C fecha as janelas e o
-// servidor; as contas vivem só na memória deste processo.
 import { spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -37,8 +28,6 @@ if (!existsSync(path.join(ROOT, 'dist', 'index.html'))) {
 
 const port = Number(process.env.SINAL_DEV_PORT) || 8790
 
-// No lugar do Google: o token de teste já diz quem é a conta. O id é fixo por nome,
-// então amizade e bloqueio continuam valendo enquanto o servidor estiver de pé.
 const verifyIdToken = async (token) => {
   const conta = String(token || '').replace(/^dev:/, '')
   const nome = CONTAS[conta]

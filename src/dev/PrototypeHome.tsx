@@ -3,16 +3,9 @@ import Home from '../pages/Home'
 import { EMPTY_FRIENDS, type Friend, type FriendsState } from '../lib/presence'
 import type { Account } from '../lib/identity'
 
-/**
- * Rota de desenvolvimento da tela inicial: abre em `#/proto` e mostra a Home com
- * conta, amigos e cartão falsos, para conferir o desenho antes de mexer no app.
- * Nada aqui chega ao servidor. A rota e o carregamento ficam em `App.tsx`, que
- * importa este arquivo por import dinâmico só no modo de dev.
- */
 const DAY = 24 * 60 * 60 * 1000
 const ACCOUNT: Account = { id: 'proto-ana', name: 'Ana', code: 'A7QF2M4K' }
 
-/** Amigo falso: o código é só um rótulo de tela. */
 function friend(id: string, name: string, online: boolean): Friend {
   return { id, name, code: id.slice(2).toUpperCase().padEnd(8, '2'), online }
 }
@@ -42,7 +35,6 @@ export default function PrototypeHome() {
     return () => window.clearTimeout(timer)
   }, [notice])
 
-  // Cada ação muda a lista falsa e devolve a frase que a Home mostra, como a resposta do servidor.
   function run(change: (state: FriendsState) => FriendsState, message: string) {
     setFriends(change)
     return Promise.resolve(message)
@@ -126,7 +118,6 @@ export default function PrototypeHome() {
     setFriends(EMPTY_FRIENDS)
   }
 
-  // Criar e entrar na sala mostram o destino num aviso: o protótipo não abre sala.
   const enterRoom = (code: string) => setNotice(`Protótipo: no app, abriria a sala ${code}.`)
 
   return (
