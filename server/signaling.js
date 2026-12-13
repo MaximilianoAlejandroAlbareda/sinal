@@ -5,7 +5,7 @@ const fs = require('node:fs')
 const path = require('node:path')
 const { WebSocketServer } = require('ws')
 const { sessionHash } = require('./auth')
-const { Presence, handlePresenceMessage } = require('./presence')
+const { Presence, handlePresenceMessage, notifyFriends } = require('./presence')
 const { refreshRoomPresence } = require('./groups')
 
 const DIST = path.join(__dirname, '..', 'dist')
@@ -336,6 +336,12 @@ function startServer(options = {}) {
     ws.on('error', () => leave(ws))
   })
 
+  function dropPresence(ws) {
+    if (!ws.userId) return
+    const wentOffline = presence.remove(ws.userId, ws)
+    if (wentOffline) notifyFriends(store, presence, ws.userId)
+  }
+
   presenceWss.on('connection', (ws) => {
     ws.id = nextId()
     ws.isAlive = true
@@ -354,8 +360,8 @@ function startServer(options = {}) {
         console.error('Falha no canal da conta:', err.message)
       })
     })
-    ws.on('close', () => presence.remove(ws.userId, ws))
-    ws.on('error', () => presence.remove(ws.userId, ws))
+    ws.on('close', () => dropPresence(ws))
+    ws.on('error', () => dropPresence(ws))
   })
 
   const heartbeat = setInterval(() => {

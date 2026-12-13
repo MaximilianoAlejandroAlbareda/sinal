@@ -1,7 +1,7 @@
 'use strict'
 
 const { newSessionToken, sessionExpiry, sessionHash } = require('./auth')
-const { friendsSnapshot, handleFriendMessage } = require('./friends')
+const { friendsSnapshot, handleFriendMessage, pushToFriends } = require('./friends')
 const { groupsSnapshot, handleGroupMessage } = require('./groups')
 const { handleInviteMessage } = require('./invites')
 const { toPublicUser } = require('./store')
@@ -56,17 +56,17 @@ class Presence {
   }
 
   remove(userId, ws) {
-    if (!userId) return
+    if (!userId) return false
     const key = String(userId)
     const sockets = this.byUser.get(key)
-    if (!sockets) return
+    if (!sockets) return false
     sockets.delete(ws)
-    if (sockets.size === 0) {
-      this.byUser.delete(key)
-      const before = this.rooms.get(key)?.code ?? null
-      this.rooms.delete(key)
-      this.notifyRoom(before, null)
-    }
+    if (sockets.size > 0) return false
+    this.byUser.delete(key)
+    const before = this.rooms.get(key)?.code ?? null
+    this.rooms.delete(key)
+    this.notifyRoom(before, null)
+    return true
   }
 
   isOnline(userId) {
@@ -92,8 +92,15 @@ function deny(ws, message) {
   send(ws, { type: 'auth-denied', message })
 }
 
+function notifyFriends(store, presence, userId) {
+  pushToFriends(store, presence, userId).catch((err) =>
+    console.warn('Falha ao avisar os amigos:', err.message),
+  )
+}
+
 async function authenticate(ws, user, token, store, presence) {
   if (ws.userId && ws.userId !== String(user.id)) presence.remove(ws.userId, ws)
+  const wasOnline = presence.isOnline(user.id)
   ws.userId = String(user.id)
   presence.add(ws.userId, ws)
 
@@ -102,6 +109,7 @@ async function authenticate(ws, user, token, store, presence) {
   if (store) {
     send(ws, await friendsSnapshot(store, presence, user.id))
     send(ws, await groupsSnapshot(store, presence, user.id))
+    if (!wasOnline) notifyFriends(store, presence, user.id)
   }
 }
 
@@ -125,7 +133,10 @@ async function handlePresenceMessage(ws, msg, context) {
         console.error('Falha ao encerrar a sessão:', err.message)
       }
     }
-    if (ws.userId) presence.remove(ws.userId, ws)
+    if (ws.userId) {
+      const wentOffline = presence.remove(ws.userId, ws)
+      if (wentOffline) notifyFriends(store, presence, ws.userId)
+    }
     ws.userId = null
     return
   }
@@ -212,4 +223,4 @@ async function handlePresenceMessage(ws, msg, context) {
   await authenticate(ws, user, token, store, presence)
 }
 
-module.exports = { Presence, handlePresenceMessage }
+module.exports = { Presence, handlePresenceMessage, notifyFriends }
