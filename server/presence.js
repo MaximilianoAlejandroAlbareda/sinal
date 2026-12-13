@@ -10,15 +10,35 @@ class Presence {
   constructor() {
     this.byUser = new Map()
     this.rooms = new Map()
+    this.onRoomChange = null
   }
 
   setRoom(userId, code, client) {
     const key = String(userId)
+    const before = this.rooms.get(key)?.code ?? null
     if (!code) {
       this.rooms.delete(key)
-      return
+    } else {
+      this.rooms.set(key, { code: String(code).toUpperCase(), client: String(client || '') })
     }
-    this.rooms.set(key, { code: String(code).toUpperCase(), client: String(client || '') })
+    this.notifyRoom(before, this.rooms.get(key)?.code ?? null)
+  }
+
+  notifyRoom(from, to) {
+    if (from === to || !this.onRoomChange) return
+    try {
+      this.onRoomChange(from, to)
+    } catch (err) {
+      console.error('Falha ao avisar a troca de sala:', err.message)
+    }
+  }
+
+  occupants(code) {
+    const wanted = String(code || '').toUpperCase()
+    const users = []
+    if (!wanted) return users
+    for (const [userId, room] of this.rooms) if (room.code === wanted) users.push(userId)
+    return users
   }
 
   currentRoom(userId) {
@@ -43,7 +63,9 @@ class Presence {
     sockets.delete(ws)
     if (sockets.size === 0) {
       this.byUser.delete(key)
+      const before = this.rooms.get(key)?.code ?? null
       this.rooms.delete(key)
+      this.notifyRoom(before, null)
     }
   }
 

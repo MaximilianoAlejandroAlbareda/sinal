@@ -495,8 +495,13 @@ export default function Shell({
                       aria-current={activeCode === room.code}
                       onClick={() => joinRoom(room.code)}
                     >
-                      <span className={activeCode === room.code ? 'p-dot is-online' : 'p-dot'} aria-hidden="true" />
+                      <span className={room.people > 0 ? 'p-dot is-online' : 'p-dot'} aria-hidden="true" />
                       <span className="p-row-name">{room.name}</span>
+                      {room.people > 0 && (
+                        <span className="p-room-count" aria-label={`${room.people} na sala`}>
+                          {room.people}
+                        </span>
+                      )}
                     </button>
                     {activeGroup.owner && activeGroup.rooms.length > 1 && (
                       <button

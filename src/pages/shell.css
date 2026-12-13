@@ -217,6 +217,13 @@
   white-space: nowrap;
 }
 
+.p-room-count {
+  flex: none;
+  color: var(--muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
 .p-dot {
   width: 7px;
   height: 7px;

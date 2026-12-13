@@ -6,6 +6,7 @@ const path = require('node:path')
 const { WebSocketServer } = require('ws')
 const { sessionHash } = require('./auth')
 const { Presence, handlePresenceMessage } = require('./presence')
+const { refreshRoomPresence } = require('./groups')
 
 const DIST = path.join(__dirname, '..', 'dist')
 
@@ -276,6 +277,14 @@ function startServer(options = {}) {
   const verifyIdToken = options.verifyIdToken || null
   const presence = new Presence()
   const fixedRooms = options.fixedRooms || new Set()
+  presence.onRoomChange = (from, to) => {
+    for (const code of [from, to]) {
+      if (!code) continue
+      refreshRoomPresence(store, presence, code).catch((err) =>
+        console.error('Falha ao atualizar a ocupação da sala:', err.message),
+      )
+    }
+  }
 
   const server = http.createServer(serveStatic)
   const wss = new WebSocketServer({ noServer: true })
