@@ -1,0 +1,143 @@
+# Revisão do app: acessibilidade, coerência e mensagens
+
+Data: 2026-12-14
+Origem: revisão de código da `main` em `0322563`, depois do `git pull` da `origin`.
+Escopo: acessibilidade, coerência visual, coerência estrutural, duplicatas e mensagens
+que aparecem e não somem.
+
+## Diagnóstico
+
+O que já está bom: a casca de três colunas está de pé, o palco e o dock funcionam, o
+changelog tem fonte única em `src/lib/changelog.ts` e os erros de campo já usam
+`role="alert"` (Home, Settings, Welcome, Shell). A base é boa. O que incomoda está em
+três grupos: texto que aparece e não some, peça repetida em dois lugares e acessibilidade
+ponta solta.
+
+### P0 — o que quebra ou engana quem usa
+
+1. **"Novidades" não abre em produção.** O único `Changelog` está em `Home.tsx:239`, e a
+   Home só é usada pelo protótipo DEV (`src/dev/PrototypeHome.tsx`). Na casca, quem
+   instalou o app não tem caminho para o changelog. A versão só aparece em Configurações,
+   sem o histórico.
+2. **Erro de grupo repetido na tela.** `groupError` é renderizado em `Shell.tsx:567`,
+   `:597` e `:761`. Com `creatingGroup` ligado e sem grupo ativo, o mesmo erro aparece
+   duas vezes no mesmo painel.
+3. **O aviso de "copiado" some e leva o link junto.** Em `Shell.tsx` o `notice` some em
+   3,2 s e mostra um link de fallback que não pode ser clicado nem selecionado, porque
+   `.p-notice` tem `pointer-events: none` (`shell.css:723`). Na sala, o mesmo caso usa
+   toast de 8 s (`Room.tsx`). O texto muda de tempo e de lugar sem motivo.
+
+### P1 — mensagens que nunca somem e acessibilidade
+
+4. **Erros que ficam para sempre.** `Settings.tsx:67` (`micError`), `:69`
+   (`autoStartError`), o `message` da seção de conta e o `authError` só saem quando a
+   pessoa tenta de novo e dá certo. Saem da tela da mesma forma que entraram: não.
+5. **`note` do convite nunca limpa.** Em `InviteFriendsMenu` (`Room.tsx`), o texto de
+   retorno do convite fica no menu depois de fechar e reabrir.
+6. **Alertas da sala sem anúncio.** `stage-alerts` (`Room.tsx:1326`) mostra erro de tela,
+   câmera, microfone e áudio, mas não tem `role="alert"` nem `aria-live`. Quem usa leitor
+   de tela não fica sabendo. E o bloco não fecha sozinho nem tem botão de fechar.
+7. **Botão dentro de botão.** `StageTile.tsx:203` usa `div role="button" tabIndex={0}`
+   em volta de botões e de um `input[type=range]`. O teclado e o leitor de tela não sabem
+   qual ação é qual.
+8. **Menu "⋯" sem saída pelo teclado.** `menuFor` (`Shell.tsx:137`) abre com clique e não
+   fecha com Esc nem com clique fora. `role="menu"` sem setas para andar entre itens.
+9. **Configurações em painel sem foco preso.** O sheet (`Settings.tsx:481`) tem
+   `role="dialog"` mas não tem `aria-modal`, foco inicial nem armadilha de foco, mesmo com
+   `useDialogFocus` já pronto no projeto.
+10. **Alvos pequenos.** `.p-rail-item` 40×40 (`shell.css:31`), `.p-more` 26×26 (`:310`),
+    `.p-icon-btn` 30×30 (`:410`), controles de janela 34×28 (`styles.css:827`). Abaixo do
+    mínimo de 44×44, com mouse e com toque.
+11. **Foco apagado no campo.** `styles.css:87` faz `input:focus-visible { outline: none }`
+    e deixa só `box-shadow` em `:focus`. Quem anda por teclado perde a pista de onde está.
+12. **Rótulo repetido no ganho do microfone.** `aria-label` e `<label>` dizem a mesma
+    coisa; o leitor de tela lê duas vezes.
+
+### P2 — duplicatas e coerência
+
+13. **`Home.tsx` inteira é código morto em produção** (580 linhas), incluindo o cartão de
+    entrada e o `Logo` que Shell, Room, Settings e Welcome importam. `Logo` precisa de
+    casa própria antes de a Home sair.
+14. **Controles de janela escritos duas vezes.** `Room.tsx` reescreve à mão
+    (~`:1268-1320`) o que já existe em `components/WindowControls.tsx`.
+15. **Código de amigo em dois lugares** (`Shell.tsx:940` e `Settings.tsx:390`), e "Sair"
+    também (`Shell` e `Settings`). O AGENTS.md pede um lugar só.
+16. **Convidar amigo aparece no painel e na sala**, com `friendInvite` copiado
+    (`Home.tsx:71` e `Shell.tsx:325`).
+17. **Dois sistemas de CSS.** `.p-*` novo (`shell.css`) e `.home`/`.card`/`.friends`
+    legado (`styles.css`) convivem; o legado só serve à Home morta.
+18. **Cores fixas no lugar de tokens.** `#0f1112`, `#141618`, `#8f8f9a`, `#8a8a93`,
+    `#16181a` aparecem direto em `shell.css` (`:213`, `:262`, `:336`); o `:root` de
+    `styles.css:9` já tem os tokens.
+19. **Espaço no estilo em linha.** `style={{ marginTop: 8/12/6 }}` no `Shell.tsx` em vez
+    de classe.
+20. **Três estilos de aviso:** `.p-notice`, `.toast` e `.stage-alert`. Cada um some (ou
+    não some) de um jeito.
+21. **Ponto verde "online" em salas recentes** mesmo com o app offline: diz o que não é
+    verdade.
+22. **Fontes fora da escala:** 10,5 px e 11 px em `shell.css` (`:145`, `:235`, `:399`).
+
+### O que não foi verificado
+
+A revisão é de leitura de código e CSS. O app não foi executado, nenhuma tela foi aberta
+e nenhum leitor de tela foi usado. Contraste foi estimado por conta: `--muted` sobre
+`--surface` dá ~5,8:1 e `--danger` sobre `#0d0d0d` ~6,9:1, os dois passam; os `rgba` de
+alfa baixo não foram medidos.
+
+## Fases
+
+Cada fase é um PR pequeno, com uma mudança de cada vez. A ordem põe primeiro o que
+engana quem usa, depois a acessibilidade, depois a limpeza.
+
+| Fase | Escopo | O que muda para quem usa |
+| --- | --- | --- |
+| 0 | Plano aprovado neste arquivo | Nada na tela |
+| 1 | P0: changelog alcançável na casca (entrada em Configurações ou no rail); `groupError` num lugar só; aviso de cópia com um tempo e um comportamento só, clicável e selecionável | "Novidades" abre; o erro de grupo aparece uma vez; o link copiado dá tempo de ser usado |
+| 2 | Mensagens que somem: erros de Configurações com saída (some ao editar ou ao fechar), `note` do convite limpo ao fechar, `stage-alerts` com `aria-live` e botão de fechar | Nenhum aviso fica pendurado na tela |
+| 3 | Acessibilidade: `StageTile` sem botão dentro de botão, menu "⋯" com Esc e clique fora, foco preso no sheet de Configurações, foco visível em `input`, `aria-label` do ganho sem repetir o rótulo | Teclado e leitor de tela dão conta do app |
+| 4 | Alvos de toque: rail, "⋯", ícone e controles de janela em 44×44 (ou 36 no compacto), sem mudar o desenho | Clicar e tocar acerta de primeira |
+| 5 | Duplicatas: `Logo` sai da Home para `components/`, controles de janela só em `WindowControls.tsx`, um lugar para o código de amigo, um para "Sair", um para convidar amigo | Menos código para manter; nada muda na tela |
+| 6 | `Home.tsx` e o legado de CSS removidos; `friendInvite` num só lugar | Nada muda na tela; o bundle fica menor |
+| 7 | Coerência visual: cores fixas viram tokens, `marginTop` vira classe, avisos em dois estilos (toast e faixa), ponto de online só quando online, fontes na escala | A tela fica igual em todo lugar |
+
+A fase 7 é a única que mexe em cor e espaço; por isso vem no fim, para não misturar
+mudança de aparência com mudança de comportamento.
+
+## Ordem de trabalho
+
+1. Fase 1, em branch `fix/mensagens-e-changelog`: `git fetch`, `main` atualizada, branch
+   a partir dela.
+2. `bun run typecheck` e `bun test` antes de cada commit; conferir a tela no app em dev
+   para cada item de UI.
+3. PR por fase. O merge só depois de aprovação explícita.
+4. Atualizar a tabela "Situação" no fim de cada sessão.
+
+## Riscos
+
+- **Aviso de cópia:** se o link ficar parado na tela, tem de haver como fechar. Sem isso
+  a correção do P0 nº 3 vira o defeito da fase 2.
+- **Foco preso no sheet:** Configurações abre sobre o palco, e a sala continua atrás.
+  Presos o foco, o Esc precisa continuar fechando, senão a pessoa não sai.
+- **Fase 6:** `Home.tsx` exporta `Logo`. Mover antes de apagar, senão o app não compila.
+- **Fase 4:** alvos maiores no rail de 56 px pedem ajuste de espaçamento, não de largura.
+  Conferir em 880 px, a janela mínima.
+
+## Verificação
+
+- `bun run typecheck` 0 e `bun test` verde antes de cada commit.
+- Cada item de UI conferido no app em dev, em 880, 1024 e 1280 px.
+- Fases 2 e 3: conferir com Teclado (Tab, Esc, setas) e dizer o que não foi conferido.
+- Nenhuma fase roda `node scripts/package.mjs` sem pedido.
+
+## Situação
+
+| Fase | Estado |
+| --- | --- |
+| Plano | Aprovado; branch `fix/mensagens-e-changelog` a partir da `main` em `0322563` |
+| 1. P0 | Feito na branch `fix/mensagens-e-changelog`, sem commit. O `Changelog` entrou na barra do topo da casca, ao lado dos controles de janela, e não em Configurações: fica à vista em toda tela e o ponto de novidade aparece sem abrir o painel. `groupError` e `groupMessage` passaram a ser renderizados uma vez só, entre a lista de amigos e o seu código. O link copiado à mão agora usa o mesmo aviso da sala: 8 s, com o link em `code` selecionável e `pointer-events: auto` em `.p-notice.is-copy`. Conferido no navegador em dev: "Novidades" abre o histórico pela barra do topo e o aviso do link aparece com o texto selecionável. Não conferido: o erro de grupo na tela (precisa de conta e grupo). `bun run typecheck` 0 e `bun test` 264 passando. |
+| 2. Mensagens | Não começou |
+| 3. Acessibilidade | Não começou |
+| 4. Alvos de toque | Não começou |
+| 5. Duplicatas | Não começou |
+| 6. Remoção | Não começou |
+| 7. Coerência visual | Não começou |
