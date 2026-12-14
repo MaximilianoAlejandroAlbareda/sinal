@@ -1336,6 +1336,22 @@ function RoomView({
 
         {(shareError || cameraError || micError || (sharing && (audioWarning || frozen))) && (
           <div className="stage-alerts" role="alert">
+            <button
+              type="button"
+              className="stage-alerts-close"
+              onClick={dismissAlerts}
+              aria-label="Fechar avisos"
+            >
+              <svg viewBox="0 0 12 12" aria-hidden="true">
+                <path
+                  d="M3.4 3.4l5.2 5.2M8.6 3.4L3.4 8.6"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  fill="none"
+                />
+              </svg>
+            </button>
             {shareError && <p className="stage-alert">{shareError}</p>}
             {cameraError && <p className="stage-alert">{cameraError}</p>}
             {micError && <p className="stage-alert">{micError}</p>}
@@ -1348,9 +1364,6 @@ function RoomView({
                 a imagem volta sozinha; se não voltar, encerre e transmita de novo.
               </p>
             )}
-            <button type="button" className="stage-alerts-close" onClick={dismissAlerts}>
-              Fechar
-            </button>
           </div>
         )}
       </main>
