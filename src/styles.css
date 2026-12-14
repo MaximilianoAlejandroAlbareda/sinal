@@ -84,10 +84,6 @@ select {
   outline-offset: 2px;
 }
 
-input:not([type='checkbox']):not([type='range']):focus-visible {
-  outline: none;
-}
-
 .logo {
   display: inline-flex;
   align-items: center;
@@ -1074,6 +1070,21 @@ input:focus {
   border-color: rgba(196, 181, 253, 0.4);
 }
 
+.tile-focus {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  padding: 0;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  cursor: pointer;
+}
+
+.tile-focus:focus-visible {
+  outline-offset: -3px;
+}
+
 .video-frame video {
   position: absolute;
   inset: 0;
@@ -1116,6 +1127,7 @@ input:focus {
   left: 10px;
   bottom: 10px;
   z-index: 3;
+  pointer-events: none;
   display: flex;
   align-items: center;
   gap: 7px;
@@ -1162,6 +1174,7 @@ input:focus {
   background: none;
   color: var(--muted);
   cursor: pointer;
+  pointer-events: auto;
   transition: color 0.15s ease;
 }
 

@@ -156,23 +156,15 @@ export default function StageTile({
   }
 
   return (
-    <div
-      className={`video-frame is-live${focused ? ' is-focused' : ''}`}
-      role={focusable ? 'button' : undefined}
-      tabIndex={focusable ? 0 : undefined}
-      aria-label={focusable ? (focused ? 'Voltar à grade' : `Focar a transmissão de ${name}`) : undefined}
-      onClick={focusable ? activate : undefined}
-      onKeyDown={
-        focusable
-          ? (event) => {
-              if (event.target !== event.currentTarget) return
-              if (event.key !== 'Enter' && event.key !== ' ') return
-              event.preventDefault()
-              activate()
-            }
-          : undefined
-      }
-    >
+    <div className={`video-frame is-live${focused ? ' is-focused' : ''}`}>
+      {focusable && (
+        <button
+          type="button"
+          className="tile-focus"
+          onClick={activate}
+          aria-label={focused ? 'Voltar à grade' : `Focar a transmissão de ${name}`}
+        />
+      )}
 
       <video
         ref={elementRef}

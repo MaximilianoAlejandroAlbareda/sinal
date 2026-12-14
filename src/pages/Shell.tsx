@@ -176,6 +176,26 @@ export default function Shell({
     return () => window.removeEventListener('resize', onResize)
   }, [])
 
+  useEffect(() => {
+    if (!menuFor) return
+    const onDown = (event: PointerEvent) => {
+      const target = event.target
+      if (target instanceof Element && (target.closest('.p-menu') || target.closest('.p-more'))) return
+      setMenuFor(null)
+    }
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      event.stopPropagation()
+      setMenuFor(null)
+    }
+    document.addEventListener('pointerdown', onDown)
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('pointerdown', onDown)
+      document.removeEventListener('keydown', onKey)
+    }
+  }, [menuFor])
+
   function rememberRecent(code: string) {
     setRecent((current) => {
       if (current[0] === code) return current
