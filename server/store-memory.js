@@ -367,6 +367,15 @@ function createMemoryStore() {
       return list
     },
 
+    async outgoingGroupInvites(groupId, now = Date.now()) {
+      const list = []
+      for (const invite of groupInvites.values()) {
+        if (invite.groupId !== key(groupId) || invite.expiresAt <= now) continue
+        list.push({ ...invite })
+      }
+      return list
+    },
+
     async pruneGroupInvites(now = Date.now()) {
       for (const [id, invite] of groupInvites) if (invite.expiresAt <= now) groupInvites.delete(id)
     },

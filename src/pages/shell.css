@@ -137,6 +137,18 @@
   gap: 16px;
 }
 
+.p-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.p-divider {
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+}
+
 .p-label {
   margin: 0;
   font-size: 10.5px;
