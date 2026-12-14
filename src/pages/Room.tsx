@@ -59,15 +59,20 @@ function InviteFriendsMenu({ friends, onInvite }: { friends: FriendsState; onInv
   const [busy, setBusy] = useState<string | null>(null)
   const menuRef = useRef<HTMLDivElement>(null)
 
+  function close() {
+    setOpen(false)
+    setNote('')
+  }
+
   useEffect(() => {
     if (!open) return
     const onPointer = (event: MouseEvent) => {
       const target = event.target
       if (target instanceof Node && menuRef.current?.contains(target)) return
-      setOpen(false)
+      close()
     }
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setOpen(false)
+      if (event.key === 'Escape') close()
     }
     window.addEventListener('mousedown', onPointer)
     window.addEventListener('keydown', onKey)
@@ -94,7 +99,7 @@ function InviteFriendsMenu({ friends, onInvite }: { friends: FriendsState; onInv
       <button
         type="button"
         className="button ghost small"
-        onClick={() => setOpen((value) => !value)}
+        onClick={() => (open ? close() : setOpen(true))}
         aria-haspopup="menu"
         aria-expanded={open}
       >
@@ -338,6 +343,13 @@ function RoomView({
   const audioWarning = audio.warning
 
   const sharing = Boolean(localStream || localCameraStream)
+
+  function dismissAlerts() {
+    setShareError('')
+    setCameraError('')
+    setMicError('')
+    audio.clearWarning()
+  }
 
   useEffect(() => {
     if (!localStream) setShareMenu(false)
@@ -1323,7 +1335,23 @@ function RoomView({
 
 
         {(shareError || cameraError || micError || (sharing && (audioWarning || frozen))) && (
-          <div className="stage-alerts">
+          <div className="stage-alerts" role="alert">
+            <button
+              type="button"
+              className="stage-alerts-close"
+              onClick={dismissAlerts}
+              aria-label="Fechar avisos"
+            >
+              <svg viewBox="0 0 12 12" aria-hidden="true">
+                <path
+                  d="M3.4 3.4l5.2 5.2M8.6 3.4L3.4 8.6"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  fill="none"
+                />
+              </svg>
+            </button>
             {shareError && <p className="stage-alert">{shareError}</p>}
             {cameraError && <p className="stage-alert">{cameraError}</p>}
             {micError && <p className="stage-alert">{micError}</p>}

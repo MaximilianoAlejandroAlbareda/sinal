@@ -1009,6 +1009,39 @@ input:focus {
   }
 }
 
+.stage-alerts-close {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  z-index: 1;
+  pointer-events: auto;
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.36);
+  background: #26262c;
+  color: var(--text);
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.stage-alerts-close svg {
+  width: 16px;
+  height: 16px;
+}
+
+.stage-alerts-close:hover {
+  background: rgba(56, 56, 64, 0.96);
+  border-color: rgba(255, 255, 255, 0.44);
+}
+
+.stage-alerts .stage-alert:first-of-type {
+  padding-right: 42px;
+}
+
 .stage-alert {
   margin: 0;
   padding: 10px 12px;
