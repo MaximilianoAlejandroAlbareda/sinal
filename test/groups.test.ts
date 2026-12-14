@@ -207,6 +207,35 @@ describe('grupos', () => {
     expect(last(a.sent, 'group-result')?.message).toContain('já está no grupo')
   })
 
+  it('convite pendente aparece só para o dono e sai quando o convidado aceita', async () => {
+    const w = await world()
+    const a = online(w, socket(w.ana.id), w.ana.id)
+    const b = online(w, socket(w.beto.id), w.beto.id)
+    const c = online(w, socket(w.caio.id), w.caio.id)
+    await w.store.addFriendship(w.ana.id, w.caio.id)
+    const id = await createGroup(w, a)
+    await w.store.addGroupMember(id, w.beto.id)
+
+    await run(a, { type: 'group-invite', id: 'i1', group: id, to: w.caio.id }, w)
+    expect(last(a.sent, 'group-result')).toMatchObject({ ok: true })
+
+    await run(a, { type: 'groups' }, w)
+    const dono = last(a.sent, 'groups')?.groups[0]
+    expect(dono.pending).toHaveLength(1)
+    expect(dono.pending[0]).toMatchObject({ to: { id: w.caio.id, name: 'Caio' } })
+
+    await run(b, { type: 'groups' }, w)
+    const membro = last(b.sent, 'groups')?.groups[0]
+    expect(membro.pending).toEqual([])
+    expect(membro.members).toContain(w.beto.id)
+
+    await run(c, { type: 'group-invite-accept', id: last(c.sent, 'groups')?.incoming[0].id }, w)
+    expect(last(c.sent, 'group-result')).toMatchObject({ ok: true, group: id })
+
+    await run(a, { type: 'groups' }, w)
+    expect(last(a.sent, 'groups')?.groups[0].pending).toEqual([])
+  })
+
   it('convite vencido não entra e sai da fila', async () => {
     const w = await world()
     const a = online(w, socket(w.ana.id), w.ana.id)
