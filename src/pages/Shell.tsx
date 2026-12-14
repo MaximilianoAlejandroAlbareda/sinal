@@ -3,6 +3,7 @@ import './shell.css'
 import Room from './Room'
 import Settings from './Settings'
 import WindowControls from '../components/WindowControls'
+import Changelog from '../components/Changelog'
 import { ScreenIcon } from '../components/room/icons'
 import { Logo } from './Home'
 import { extractCode, randomCode, type Route } from '../lib/roomRoute'
@@ -144,6 +145,7 @@ export default function Shell({
   const [groupBusy, setGroupBusy] = useState(false)
   const [groupError, setGroupError] = useState('')
   const [groupMessage, setGroupMessage] = useState('')
+  const [copyFallback, setCopyFallback] = useState('')
 
   const activeCode = room?.code ?? null
   const activeGroup = groups.groups.find((group) => group.id === selectedGroup) ?? null
@@ -161,6 +163,12 @@ export default function Shell({
     const timer = window.setTimeout(() => setNotice(''), 3200)
     return () => window.clearTimeout(timer)
   }, [notice])
+
+  useEffect(() => {
+    if (!copyFallback) return
+    const timer = window.setTimeout(() => setCopyFallback(''), 8000)
+    return () => window.clearTimeout(timer)
+  }, [copyFallback])
 
   useEffect(() => {
     const onResize = () => setPanelOpen(window.innerWidth > 1024)
@@ -347,7 +355,7 @@ export default function Shell({
       setCopiedLink(true)
       window.setTimeout(() => setCopiedLink(false), 2000)
     } catch {
-      setNotice(`Copie o link: ${link}`)
+      setCopyFallback(link)
     }
   }
 
@@ -564,12 +572,6 @@ export default function Shell({
                 </div>
               )}
 
-              {groupError && (
-                <p className="field-error" role="alert">
-                  {groupError}
-                </p>
-              )}
-              {groupMessage && <p className="p-note">{groupMessage}</p>}
             </div>
           )}
 
@@ -594,11 +596,6 @@ export default function Shell({
               >
                 Criar grupo
               </button>
-              {groupError && (
-                <p className="field-error" role="alert">
-                  {groupError}
-                </p>
-              )}
             </div>
           )}
 
@@ -758,12 +755,6 @@ export default function Shell({
                 </ul>
               )}
 
-              {groupError && (
-                <p className="field-error" role="alert">
-                  {groupError}
-                </p>
-              )}
-              {groupMessage && <p className="p-note">{groupMessage}</p>}
 
               {friends.incoming.length > 0 && (
                 <ul className="p-list" style={{ marginTop: 6 }}>
@@ -935,6 +926,13 @@ export default function Shell({
             </div>
           )}
 
+          {groupError && (
+            <p className="field-error" role="alert">
+              {groupError}
+            </p>
+          )}
+          {groupMessage && <p className="p-note">{groupMessage}</p>}
+
           {!activeGroup && account ? (
             <div>
               <p className="p-label">Seu código</p>
@@ -997,6 +995,7 @@ export default function Shell({
                 {copiedLink ? 'Link copiado' : 'Copiar link'}
               </button>
             )}
+            <Changelog />
             <WindowControls className="p-window-controls" />
           </div>
         </header>
@@ -1064,6 +1063,13 @@ export default function Shell({
       {notice && (
         <div className="p-notice" role="status">
           {notice}
+        </div>
+      )}
+
+      {copyFallback && (
+        <div className="p-notice is-copy" role="status">
+          <span>Copie o link abaixo:</span>
+          <code>{copyFallback}</code>
         </div>
       )}
     </div>

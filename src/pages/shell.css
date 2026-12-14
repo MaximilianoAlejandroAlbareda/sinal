@@ -722,3 +722,20 @@
   backdrop-filter: blur(14px);
   pointer-events: none;
 }
+
+.p-notice.is-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-width: min(560px, calc(100% - 32px));
+  pointer-events: auto;
+}
+
+.p-notice.is-copy code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: var(--text-12);
+  font-weight: 500;
+  color: var(--accent-soft);
+  overflow-wrap: anywhere;
+  user-select: all;
+}
