@@ -14,14 +14,28 @@ export const KIND_LABEL: Record<ChangeKind, string> = {
 
 export const RELEASES: Release[] = [
   {
-    version: 'Não lançado',
-    date: '2026-12-12',
+    version: '0.10.0',
+    date: '2026-12-14',
     groups: [
+      {
+        kind: 'novidade',
+        items: [
+          'O app deixou de ter uma tela inicial separada da sala: agora ele abre numa casca com os seus grupos à esquerda, as salas do grupo no meio e a sala no palco. Escolher uma sala já conecta, com o microfone desligado e nada transmitindo.',
+          'Grupos com salas fixas: cada pessoa pode ter até 5 grupos, cada grupo começa com a sala "Geral" e o dono cria e apaga as outras. A sala continua existindo quando todos saem, e só quem está no grupo entra nela — o convite vem de um amigo de dentro do grupo.',
+          'A primeira vez que o app abre, uma tela só pede o seu nome e oferece entrar com a conta Google. O nome escolhido continua valendo depois do login, e o nome da conta só entra quando aquele campo ficou vazio.',
+        ],
+      },
       {
         kind: 'melhoria',
         items: [
           'A transmissão de tela passou a usar a banda que a conexão tem de verdade, medida durante a transmissão: em rede boa a imagem fica mais nítida e em rede apertada ela cede resolução para não travar. Antes havia um teto fixo, então a tela às vezes ficava abaixo do que a sua internet aguentava.',
           'A imagem volta sozinha para a resolução cheia quando a rede melhora, sem precisar parar e compartilhar de novo. A codificação continua na placa de vídeo.',
+          'Cada sala do grupo mostra quantas pessoas estão nela: dá para ver onde tem gente antes de entrar.',
+          'Abrir os amigos, outro grupo ou as configurações troca só o painel: a sala continua no palco e a transmissão não cai.',
+          'O ponto de quem está online na lista de amigos atualiza sozinho quando alguém entra ou sai da conta, sem depender de um convite.',
+          'As configurações passaram a ter um índice por categoria, com aviso de que a mudança foi salva. O nome escolhido na primeira execução pode ser editado na seção Conta, e os títulos repetidos dentro de cada seção saíram — o nome da aba já fica em cima.',
+          'O teclado mostra onde está o foco e os campos têm rótulo de verdade no lugar do texto de exemplo, que era fácil de perder de vista.',
+          'A fonte Inter vai junto com o app, em vez de depender de estar instalada no computador.',
         ],
       },
       {
