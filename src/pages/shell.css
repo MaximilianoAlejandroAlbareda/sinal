@@ -295,6 +295,18 @@
   gap: 4px;
 }
 
+.p-item-invite {
+  flex-wrap: wrap;
+}
+
+.p-item-invite .p-item-text {
+  flex-basis: 100%;
+}
+
+.p-item-invite .p-item-actions {
+  margin-left: auto;
+}
+
 .p-more {
   flex: none;
   width: 26px;

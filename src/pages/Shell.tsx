@@ -726,7 +726,7 @@ export default function Shell({
               {groups.incoming.length > 0 && (
                 <ul className="p-list" style={{ marginTop: 6 }}>
                   {groups.incoming.map((invite) => (
-                    <li key={invite.id} className="p-item">
+                    <li key={invite.id} className="p-item p-item-invite">
                       <span className="p-item-text">
                         <b>{invite.from.name}</b>
                         <span className="p-note">convidou você para o grupo {invite.groupName}</span>
