@@ -115,6 +115,14 @@ export default function Settings({
     savedTimer.current = window.setTimeout(() => setSaved(false), 2000)
   }
 
+  function goToSection(next: SectionId) {
+    setSection(next)
+    setMicError('')
+    setAutoStartError('')
+    setAuthError('')
+    setMessage('')
+  }
+
   function stopMicTest() {
     const running = testRef.current
     if (!running) return
@@ -289,7 +297,7 @@ export default function Settings({
               <button
                 key={item.id}
                 type="button"
-                onClick={() => setSection(item.id)}
+                onClick={() => goToSection(item.id)}
                 aria-current={section === item.id ? 'page' : undefined}
               >
                 {item.label}

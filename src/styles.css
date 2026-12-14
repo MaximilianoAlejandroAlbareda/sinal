@@ -1009,6 +1009,22 @@ input:focus {
   }
 }
 
+.stage-alerts-close {
+  align-self: flex-end;
+  pointer-events: auto;
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line-strong);
+  background: rgba(12, 12, 14, 0.92);
+  color: var(--muted);
+  font-size: var(--text-12);
+  font-family: inherit;
+}
+
+.stage-alerts-close:hover {
+  color: var(--text);
+}
+
 .stage-alert {
   margin: 0;
   padding: 10px 12px;
