@@ -1,12 +1,7 @@
 import { useEffect, useState } from 'react'
 
-// Rechecagem: o app pode ficar horas aberto, então uma versão publicada depois do
-// lançamento não pode esperar a próxima abertura para aparecer.
 const CHECK_EVERY = 30 * 60 * 1000
-// Depois de uma falha (rede fora, app rodando fora do instalador): 1 min, 5 min,
-// 15 min. Passando disso volta ao ritmo normal, para não martelar o servidor.
 const RETRY_DELAYS = [60_000, 5 * 60_000, 15 * 60_000]
-// Evita uma checagem por alt-tab: foco dentro desse intervalo é ignorado.
 const FOCUS_THROTTLE = 60_000
 
 export default function UpdateBanner() {
@@ -38,9 +33,6 @@ export default function UpdateBanner() {
       }
 
       try {
-        // O handler devolve { ok, update } para separar falha de "não há versão
-        // nova" (neste caso `update` é null). O formato antigo, que devolvia o info
-        // direto, continua aceito.
         const raw = await api.checkForUpdates()
         if (cancelled) return
         const wrapped = raw && typeof raw === 'object' && 'ok' in raw
@@ -49,7 +41,6 @@ export default function UpdateBanner() {
 
         failures = 0
         if (info) {
-          // Já há uma versão pronta para instalar: não adianta continuar checando.
           setUpdate(info)
           return
         }
@@ -64,7 +55,6 @@ export default function UpdateBanner() {
       }
     }
 
-    // Voltar ao app é o momento em que a pessoa olha para ele: vale conferir na hora.
     const wake = () => {
       if (document.hidden) return
       if (Date.now() - lastCheck < FOCUS_THROTTLE) return
@@ -104,8 +94,6 @@ export default function UpdateBanner() {
     }
   }
 
-  // O posicionamento e as cores ficam no CSS (`.update-banner`): ancorado abaixo da
-  // faixa do topo, para não cobrir minimizar/maximizar/fechar, e com a paleta nova.
   return (
     <div role="status" className="update-banner">
       <div className="update-banner-title">Nova versão disponível ({version})</div>

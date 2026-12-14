@@ -8,11 +8,6 @@ function challengeFor(verifier: string) {
   return createHash('sha256').update(verifier).digest('base64url')
 }
 
-/**
- * Navegador de mentira: lê o endereço que o app abriu e chama o loopback de volta,
- * como o Google faria depois do consentimento. É o que deixa o fluxo inteiro rodar
- * sem abrir janela e sem falar com o Google.
- */
 function fakeBrowser(answer: (redirectUri: string, state: string) => string) {
   const opened: string[] = []
   return {
@@ -49,7 +44,6 @@ describe('endereço de consentimento', () => {
     expect(url.searchParams.get('code_challenge')).toBe(challengeFor('verifier-123'))
     expect(url.searchParams.get('code_challenge_method')).toBe('S256')
     expect(url.searchParams.get('state')).toBe('estado-1')
-    // Sem select_account o navegador pula a escolha e entra com a última conta usada.
     expect(url.searchParams.get('prompt')).toBe('select_account')
   })
 })
@@ -66,7 +60,6 @@ describe('loopback do login', () => {
 
     expect(answer.code).toBe('codigo-bom')
     expect(answer.redirectUri).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/)
-    // A mesma porta que o app abriu é a que o token precisa repetir.
     expect(browser.opened[0]).toContain(encodeURIComponent(answer.redirectUri))
   })
 
@@ -124,8 +117,6 @@ describe('login completo', () => {
     expect(body.get('client_secret')).toBe(CONFIG.clientSecret)
     expect(body.get('redirect_uri')).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/)
 
-    // O desafio que o Google viu tem de casar com o verifier mandado na troca:
-    // é isso que impede outro app de usar o código interceptado.
     const verifier = body.get('code_verifier') || ''
     expect(verifier).toMatch(/^[A-Za-z0-9_-]{43}$/)
     const sent = new URL(browser.opened[0])
@@ -184,7 +175,6 @@ describe('login completo', () => {
     await expect(
       signIn({ config: { clientId: CONFIG.clientId, clientSecret: '' }, openExternal: browser.open }),
     ).rejects.toThrow('Falta o client secret do app Google neste build.')
-    // Recusou antes de abrir qualquer coisa.
     expect(browser.opened).toHaveLength(0)
   })
 })

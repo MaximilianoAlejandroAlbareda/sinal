@@ -1,18 +1,9 @@
-// O Windows só deixa capturar o áudio de um aplicativo via WASAPI de "process
-// loopback", que entrega PCM cru (Float32 intercalado) por IPC — não uma
-// MediaStream. Aqui esses samples viram quadros de AudioData numa
-// MediaStreamTrackGenerator, que o WebRTC envia como qualquer outra track.
-//
-// É o que isola o som: capturando o processo do Chrome, o espectador ouve o vídeo
-// compartilhado e não a call do Discord nem o resto do PC.
-
 export type ProcessAudio = {
   stream: MediaStream
   peak: () => number
   dispose: () => void
 }
 
-// Se o envio travar, descarta em vez de acumular memória.
 const MAX_PENDING = 60
 
 type GeneratorCtor = new (init: { kind: 'audio' }) => MediaStreamTrack & {
@@ -39,8 +30,6 @@ export async function startProcessAudio(pid: number): Promise<ProcessAudio | nul
     if (!raw || !raw.length) return
 
     const interleaved = raw instanceof Float32Array ? raw : Float32Array.from(raw as ArrayLike<number>)
-    // `frames` usa os canais REAIS do chunk (5.1/7.1 incluem); a saída é limitada
-    // a 2 canais, então só os dois primeiros são copiados.
     const sourceChannels = Math.max(1, Math.round(Number(chunk.channels) || 1))
     const channels = Math.min(2, sourceChannels)
     const sampleRate = Number(chunk.sampleRate) || 48000
@@ -48,7 +37,6 @@ export async function startProcessAudio(pid: number): Promise<ProcessAudio | nul
     if (!frames) return
     if (pending >= MAX_PENDING) return
 
-    // O AudioData quer os canais em blocos separados (planar), não intercalados.
     const planar = new Float32Array(frames * channels)
     for (let i = 0; i < frames; i += 1) {
       for (let c = 0; c < channels; c += 1) {

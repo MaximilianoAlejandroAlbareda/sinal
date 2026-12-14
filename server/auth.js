@@ -1,21 +1,12 @@
 'use strict'
 
-// Login com Google sem dependência: o ID token é um JWT RS256 assinado pelo
-// Google, e as chaves públicas ficam num JWKS. O servidor confere a assinatura e
-// as afirmações (emissor, público, validade) — nunca precisa do client secret.
 const { createHash, createPublicKey, randomBytes, verify: verifySignature } = require('node:crypto')
 
 const JWKS_URL = 'https://www.googleapis.com/oauth2/v3/certs'
-// O Google emite `iss` com e sem https; os dois são o mesmo emissor.
 const ISSUERS = ['https://accounts.google.com', 'accounts.google.com']
-// O relógio do servidor pode estar um pouco à frente do Google.
 const CLOCK_SKEW_MS = 60_000
-// O Google gira as chaves; uma hora de cache é o que a própria documentação pede.
 const JWKS_TTL_MS = 60 * 60 * 1000
-// Chave desconhecida pode ser token forjado: no máximo uma busca de JWKS a cada
-// 30 s, senão qualquer um derruba o login com buscas em série.
 const FORCE_REFRESH_MS = 30_000
-// Sessão de 180 dias: é o "continuar conectado" do app, sem refresh token.
 const SESSION_TTL_MS = 180 * 24 * 60 * 60 * 1000
 
 function decodeBase64Url(value) {
@@ -46,22 +37,15 @@ async function fetchJson(url) {
   return response.json()
 }
 
-/**
- * Verificador do ID token de um client id do Google.
- * @param {{clientId: string, jwksUrl?: string, fetchJson?: (url: string) => Promise<any>}} options
- * @returns {(token: string) => Promise<{sub: string, email: string, name: string}>}
- */
 function createVerifier(options = {}) {
   const clientId = options.clientId
   if (!clientId) throw new Error('createVerifier precisa do clientId.')
   const jwksUrl = options.jwksUrl || JWKS_URL
   const loadJwks = options.fetchJson || fetchJson
 
-  /** @type {Map<string, import('node:crypto').KeyObject>} */
   let keys = new Map()
   let fetchedAt = 0
   let lastAttempt = 0
-  /** @type {Promise<void> | null} */
   let inflight = null
 
   function refresh() {
@@ -75,7 +59,6 @@ function createVerifier(options = {}) {
         try {
           fresh.set(item.kid, createPublicKey({ key: { kty: 'RSA', n: item.n, e: item.e }, format: 'jwk' }))
         } catch {
-          // Chave que não abre é ignorada; as outras do JWKS continuam valendo.
         }
       }
       keys = fresh
@@ -123,12 +106,10 @@ function createVerifier(options = {}) {
   }
 }
 
-/** Token opaco da sessão: aleatório, e só o hash dele fica no banco. */
 function newSessionToken() {
   return encodeBase64Url(randomBytes(32))
 }
 
-/** O banco guarda o hash: quem lê a tabela não consegue usar o token. */
 function sessionHash(token) {
   return createHash('sha256').update(String(token)).digest('hex')
 }

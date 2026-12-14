@@ -1,8 +1,5 @@
 import { useEffect, useRef } from 'react'
 
-// A voz de quem está no microfone toca num elemento escondido: ela não mora no vídeo da
-// transmissão, para o volume dos dois ser independente. O som passa pelo Web Audio
-// porque o ganho pode ir até 200% (microfone baixo) e `HTMLMediaElement.volume` para em 1.
 export default function RemoteAudio({ stream, volume }: { stream: MediaStream; volume: number }) {
   const ref = useRef<HTMLAudioElement>(null)
   const gainRef = useRef<GainNode | null>(null)
@@ -23,8 +20,6 @@ export default function RemoteAudio({ stream, volume }: { stream: MediaStream; v
       gain.gain.value = volume
       source.connect(gain)
       gain.connect(ctx.destination)
-      // Sem resume o contexto pode nascer suspenso (o autoplay só libera depois de um
-      // gesto) e a voz sairia muda; o primeiro clique/toque no app libera o áudio.
       const unlock = () => void ctx?.resume().catch(() => {})
       void ctx.resume().catch(() => {})
       window.addEventListener('pointerdown', unlock)
@@ -41,7 +36,6 @@ export default function RemoteAudio({ stream, volume }: { stream: MediaStream; v
         gainRef.current = null
       }
     } catch {
-      // Sem Web Audio o volume volta para o elemento (que só chega a 100%).
       element.muted = false
       element.volume = Math.min(1, volume)
       return () => {

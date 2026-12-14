@@ -1,6 +1,3 @@
-// Ícones da sala em um arquivo só: eram funções soltas dentro do Room.tsx e não
-// dependem de estado nenhum.
-
 export function ScreenIcon() {
   return (
     <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">

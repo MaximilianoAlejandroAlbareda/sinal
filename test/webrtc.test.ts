@@ -45,8 +45,6 @@ function fakeSender() {
 }
 
 describe('viewerProfile', () => {
-  // O corte fixo por espectador prendia quem tem upload de sobra em 720p/2,5 Mb/s.
-  // Quem regula agora é a estimativa de banda de cada conexão.
   it('não reduz a qualidade pelo número de espectadores', () => {
     for (const viewers of [0, 1, 2, 3, 4, 10]) {
       expect(viewerProfile(viewers)).toEqual({ maxBitrate: 50_000_000, maxHeight: 0 })
@@ -55,8 +53,6 @@ describe('viewerProfile', () => {
 })
 
 describe('tuneVideoSender', () => {
-  // Regressão: a 0.5.1/0.5.2 gravava degradationPreference dentro de encodings[0] e o
-  // Chrome ignorava — a política de qualidade nunca era aplicada.
   it('aplica degradationPreference no topo dos parâmetros', async () => {
     const { sender, calls } = fakeSender()
     await tuneVideoSender(sender, 1, 1440)
@@ -66,9 +62,6 @@ describe('tuneVideoSender', () => {
     expect(calls[0].encodings[0].scaleResolutionDownBy).toBe(1)
   })
 
-  // Regressão da 0.8.0: a tela também ia com `maintain-framerate`, e o Chromium
-  // cortava a imagem para 960×540 na primeira queda de banda sem voltar depois —
-  // quadro estável e transmissão borrada até o fim. Quem cede frame rate é a câmera.
   it('a tela protege a resolução e a câmera protege o frame rate', async () => {
     const screen = fakeSender()
     await tuneVideoSender(screen.sender, 1, 1080, 'screen')
@@ -92,8 +85,6 @@ describe('tuneVideoSender', () => {
     expect(calls[0].encodings[0].scaleResolutionDownBy).toBe(1)
   })
 
-  // Regressão da 0.6.3: o relatório mostrava o teto pedido, não o que o navegador
-  // aceitou. Aqui o sender só devolve o valor depois do setParameters.
   it('registra o teto devolvido por getParameters depois do ajuste', async () => {
     let applied: number | undefined
     const sender = {
@@ -117,9 +108,6 @@ describe('tuneVideoSender', () => {
     await expect(tuneVideoSender(sender, 1, 1080)).resolves.toBeUndefined()
   })
 
-  // Regressão: toda oferta recriava o sender com o valor de partida (50 Mb/s) e o teto
-  // medido só voltava no ciclo seguinte do controlador. Numa conexão de 4 Mb/s isso era
-  // até 500 ms tentando 50 Mb/s a cada oferta.
   it('usa o teto medido quando recebe um, no mesmo setParameters do perfil', async () => {
     const { sender, calls } = fakeSender()
     await tuneVideoSender(sender, 1, 1080, 'screen', 'auto', 7_000)
@@ -136,10 +124,7 @@ describe('tuneVideoSender', () => {
 })
 
 describe('screenCapKbps', () => {
-  // O teto é política de banda, não de qualidade: sai da medição da conexão.
   it('segue a banda medida com folga', () => {
-    // 40 Mb/s de estimativa com alvo de 30: vale 1,25× a estimativa (50) ou 2× o alvo
-    // (60), o que for maior.
     expect(screenCapKbps(40_000, 30_000)).toBe(60_000)
     expect(screenCapKbps(200_000, 150_000)).toBe(300_000)
     expect(screenCapKbps(4_000, 3_500)).toBe(7_000)
@@ -147,8 +132,6 @@ describe('screenCapKbps', () => {
   })
 
   it('deixa o alvo crescer quando a estimativa ainda está baixa', () => {
-    // Estimativa de 4 Mb/s com alvo de 3,5: o teto vale 7 Mb/s (2× o alvo), senão a
-    // estimativa não teria como subir quando a rede abrisse.
     expect(screenCapKbps(4_000, 3_500)).toBeGreaterThan(3_500 * 2 - 1)
   })
 
@@ -229,8 +212,6 @@ describe('setSenderFramerate', () => {
 })
 
 describe('tuneVideoSender com perfil de qualidade', () => {
-  // O perfil escolhido nas configurações chega aqui pelo quinto argumento. Sem ele o
-  // comportamento é o de sempre (Automático), que é o que os testes acima cobrem.
   it('Nitidez mantém 60 fps e o teto cheio', async () => {
     const { sender, calls } = fakeSender()
     await tuneVideoSender(sender, 1, 1080, 'screen', 'sharp')
@@ -248,8 +229,6 @@ describe('tuneVideoSender com perfil de qualidade', () => {
 })
 
 describe('cameraProfile', () => {
-  // A câmera tem teto próprio: ela não acompanha o número de espectadores, senão
-  // disputaria com a tela a banda que o PiP pequeno não precisa.
   it('é fixo, independente de espectadores', () => {
     expect(cameraProfile()).toEqual({ maxBitrate: 1_200_000, maxFramerate: 30 })
   })
@@ -295,8 +274,6 @@ describe('sdpDirections', () => {
 })
 
 describe('videoRoleForMid', () => {
-  // A ordem da oferta é tela (m0), câmera (m1), áudio (m2): o mid é a única marca
-  // que chega junto com a track de quem assiste.
   it('m0 é a tela e m1 a câmera, com ou sem prefixo', () => {
     expect(videoRoleForMid('0')).toBe('screen')
     expect(videoRoleForMid('1')).toBe('camera')
@@ -312,8 +289,6 @@ describe('videoRoleForMid', () => {
 })
 
 describe('audioRoleForMid', () => {
-  // A ordem da oferta é tela (m0), câmera (m1), áudio do app (m2), microfone (m3):
-  // separar a voz do som da transmissão é o que impede o mudo de calar o microfone.
   it('m3 é o microfone e m2 o áudio da transmissão', () => {
     expect(audioRoleForMid('2')).toBe('stream')
     expect(audioRoleForMid('3')).toBe('mic')
@@ -377,8 +352,6 @@ describe('evenScaleFactor', () => {
   })
 
   it('evita a metade ímpar que derruba o encoder de hardware', () => {
-    // 1366/2 = 683 (ímpar) fazia o Chrome cair para OpenH264; 684×384 fica em
-    // MediaFoundation. Medido neste PC.
     expect(evenScaleFactor(1366, 768)).toBe(1.998)
   })
 
@@ -408,10 +381,8 @@ describe('withH264Level42', () => {
       'a=fmtp:102 level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=42001f\r\n' +
       'a=fmtp:49 level-id=123;profile-id=1;tier-flag=0;tx-mode=SRST'
     const out = withH264Level42(sdp)
-    // Nível 4.2: o 3.1 não comporta 720p60 e o encoder cede fps com QP 35.
     expect(out).toContain('profile-level-id=42002a')
     expect(out).toContain('packetization-mode=1')
-    // O HEVC não tem nível de H.264 para subir: a linha fica como veio.
     expect(out).toContain('tx-mode=SRST')
     expect(out).not.toContain('x-google')
   })
@@ -426,9 +397,6 @@ describe('preferHardwareEncoding', () => {
     { mimeType: 'video/VP9' },
   ] as VideoCodecCapability[]
 
-  // H.265 primeiro quando os dois lados falam HEVC; H.264 logo atrás como fallback.
-  // No teste real de tela pesada, o HEVC de hardware manteve 61 fps/~10 Mb/s, e o
-  // H.264 de hardware no mesmo cenário ficou em 26 fps/QP 35.
   it('põe H.265 e H.264 na frente e mantém os outros na ordem original', () => {
     expect(preferHardwareCodecs(codecs).map((codec) => codec.mimeType)).toEqual([
       'video/H265',
@@ -501,10 +469,6 @@ describe('rtcConfig', () => {
 })
 
 describe('planSenderRecovery', () => {
-  // Medido: depois de fechar uma conexão e abrir outra na mesma track, o encoder de
-  // hardware às vezes não inicia. A conexão fica `connected`, a track `live` e o
-  // encoding `active`, mas `framesEncoded` não sobe e nenhum erro aparece. Reanexar a
-  // track, alternar `enabled` e reanexar uma cópia não resolve; só uma conexão nova.
   it('aceita o sender que está produzindo quadros', () => {
     expect(planSenderRecovery(10, 11, 0)).toBe('ok')
     expect(planSenderRecovery(0, 3, 0)).toBe('ok')

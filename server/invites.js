@@ -3,13 +3,8 @@
 const { toPublicUser } = require('./store')
 const { pushSnapshot } = require('./friends')
 
-// O convite de sala vale 24 horas, como o pedido de amizade: quem estava offline
-// ainda encontra o convite no dia seguinte, e o código da sala continua o mesmo.
 const INVITE_TTL_MS = 24 * 60 * 60 * 1000
 
-// O teto por hora existe porque o convite vale para qualquer amigo: sem ele, quem tem
-// a lista cheia enche a fila dos outros. Conta envios, e não convites na fila, para
-// renovar o mesmo convite também gastar a cota.
 const ROOM_INVITES_PER_HOUR = 20
 const INVITE_WINDOW_MS = 60 * 60 * 1000
 
@@ -23,17 +18,10 @@ function result(ws, msg, ok, message, extra = {}) {
   send(ws, { type: 'invite-result', id: typeof msg.id === 'string' ? msg.id : '', ok, message, ...extra })
 }
 
-/** Todas as conexões da conta, menos a que mandou a mensagem. */
 function sendOthers(presence, userId, ws, payload) {
   for (const socket of presence.socketsOf(userId)) if (socket !== ws) send(socket, payload)
 }
 
-/**
- * Nome que o convite leva. Vem da sala, e não da conta: é o nome que os outros já
- * veem na transmissão, e o convite tem que casar com ele. A conta só diz que essa
- * conexão é daquela pessoa — o nome em si é lido da sala, então não há como mandar
- * um nome inventado.
- */
 function roomNameOf(rooms, presence, userId) {
   const current = presence.currentRoom(userId)
   if (!current) return null
@@ -45,7 +33,7 @@ function roomNameOf(rooms, presence, userId) {
   return null
 }
 
-async function sendInvite(ws, msg, me, { store, presence, rooms }) {
+async function sendInvite(ws, msg, me, { store, presence, rooms, fixedRooms }) {
   const roomCode = clean(msg.room, 8).toUpperCase()
   const targetId = clean(msg.to, 40)
   if (!targetId) {
@@ -71,8 +59,6 @@ async function sendInvite(ws, msg, me, { store, presence, rooms }) {
     return
   }
 
-  // Convite só sai de dentro da sala: o servidor confere pelo canal da conta que
-  // esta pessoa está mesmo naquela sala agora, e não confia no código que o app mandou.
   const inside = roomNameOf(rooms, presence, me.id)
   if (!inside) {
     result(ws, msg, false, 'Entre na sala para convidar.')
@@ -83,12 +69,17 @@ async function sendInvite(ws, msg, me, { store, presence, rooms }) {
     return
   }
 
-  // Quem já está na sala não precisa de convite: o pedido só criaria um cartão
-  // repetido na mão de quem já está lá. A sala vem do canal da conta, a mesma
-  // fonte que confirma de onde o convite sai.
   if (presence.currentRoom(target.id)?.code === inside.room) {
     result(ws, msg, false, `${target.name} já está nesta sala.`)
     return
+  }
+
+  if (fixedRooms?.has(inside.room)) {
+    const groupRoom = await store.groupRoomByCode(inside.room)
+    if (groupRoom && !(await store.isGroupMember(groupRoom.groupId, target.id))) {
+      result(ws, msg, false, `${target.name} não está no grupo desta sala. Convide para o grupo primeiro.`)
+      return
+    }
   }
 
   const now = Date.now()
@@ -110,8 +101,6 @@ async function sendInvite(ws, msg, me, { store, presence, rooms }) {
   await store.recordRoomInvite(me.id, new Date(now))
   result(ws, msg, true, `Convite enviado para ${target.name}.`, { room: inside.room })
 
-  // Ao vivo, para o som e o aviso chegarem na hora; a lista vem no retrato abaixo,
-  // que é o que sobrevive a uma conexão caída.
   for (const socket of presence.socketsOf(target.id)) {
     send(socket, {
       type: 'invite',
@@ -129,7 +118,7 @@ async function sendInvite(ws, msg, me, { store, presence, rooms }) {
   await pushSnapshot(store, presence, target.id, now)
 }
 
-async function acceptInvite(ws, msg, me, { store, presence, rooms }) {
+async function acceptInvite(ws, msg, me, { store, presence, rooms, fixedRooms }) {
   const now = Date.now()
   const invite = await store.roomInviteById(clean(msg.id, 40))
   if (!invite || String(invite.toId) !== String(me.id)) {
@@ -149,10 +138,15 @@ async function acceptInvite(ws, msg, me, { store, presence, rooms }) {
     return
   }
 
-  // Sala vazia morre (o servidor apaga quando o último sai), e a memória some no
-  // restart. Recriar a sala com o mesmo código por causa de um convite velho seria
-  // pior: o anfitrião não está lá. O convite vira "sala encerrada" e sai da fila.
-  const room = rooms.get(invite.roomCode)
+  const groupRoom = fixedRooms?.has(invite.roomCode) ? await store.groupRoomByCode(invite.roomCode) : null
+  if (groupRoom && !(await store.isGroupMember(groupRoom.groupId, me.id))) {
+    await store.deleteRoomInvite(invite.id)
+    result(ws, msg, false, 'Esta sala é de um grupo. Entre no grupo para entrar nela.')
+    await pushSnapshot(store, presence, me.id, now)
+    return
+  }
+
+  const room = rooms.get(invite.roomCode) || Boolean(groupRoom) || fixedRooms?.has(invite.roomCode)
   await store.deleteRoomInvite(invite.id)
   if (!room) {
     result(ws, msg, false, 'A sala já foi encerrada.', { expired: true })
@@ -161,8 +155,6 @@ async function acceptInvite(ws, msg, me, { store, presence, rooms }) {
   }
 
   result(ws, msg, true, `Entrando na sala de ${invite.fromName}.`, { room: invite.roomCode })
-  // As outras janelas da mesma conta têm o mesmo cartão aberto: aceitar numa o fecha
-  // nas demais, para não entrar duas vezes na mesma sala.
   sendOthers(presence, me.id, ws, { type: 'invite-gone', id: String(invite.id) })
   await pushSnapshot(store, presence, me.id, now)
 }
@@ -179,10 +171,6 @@ async function declineInvite(ws, msg, me, { store, presence }) {
   await pushSnapshot(store, presence, me.id)
 }
 
-/**
- * Convites de sala no canal da conta. Seguem as mesmas regras dos amigos: só valem
- * com conta confirmada, e o bloqueio vale para os dois sentidos.
- */
 async function handleInviteMessage(ws, msg, context) {
   const { store, presence } = context
   if (!store) {

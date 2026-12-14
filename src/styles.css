@@ -1,5 +1,3 @@
-/* A Inter vai no pacote: sem ela o app caía na Segoe UI e a métrica mudava de máquina
-   para máquina. Licença SIL OFL em src/assets/fonts/OFL.txt. */
 @font-face {
   font-family: 'Inter';
   src: url('./assets/fonts/inter-latin-wght-normal.woff2') format('woff2');
@@ -9,8 +7,6 @@
 }
 
 :root {
-  /* Paleta tirada do mockup: preto puro, superfícies quase pretas, lavanda no botão
-     primário e violeta como acento. Nada de gradiente roxo/ciano na interface. */
   --bg: #000000;
   --surface: #0a0c0e;
   --surface-2: #0d0d0d;
@@ -25,9 +21,6 @@
   --accent-soft: #c4b5fd;
   --green: #4ade80;
   --danger: #f87171;
-  /* Tipografia, espaço e raio em escalas fechadas. Antes cada bloco escolhia o próprio
-     tamanho (10, 10.5, 11.5, 12.5, 13.5) e a tela ficava com degraus que ninguém
-     percebia de propósito. */
   --text-11: 11px;
   --text-12: 12px;
   --text-13: 13px;
@@ -44,15 +37,11 @@
   --space-6: 24px;
   --space-8: 32px;
 
-  /* Quatro raios: item dentro de menu, controle, cartão e pill. */
   --radius-inner: 8px;
   --radius-sm: 10px;
   --radius: 14px;
   --radius-pill: 999px;
 
-  /* Medidas do palco e do dock. A altura do dock é o cartão de 58px + os 8px de
-     folga em cima e embaixo + as duas bordas de 1px. Os controles do vídeo se
-     posicionam a partir da soma delas, então mexer no dock move os controles junto. */
   --stage-pad: 14px;
   --dock-height: 76px;
   --dock-gap: 18px;
@@ -90,20 +79,14 @@ select {
   background: rgba(139, 92, 246, 0.35);
 }
 
-/* Foco do teclado: um anel visível em tudo que recebe Tab. Antes só o campo de texto
-   mostrava onde estava o foco, então quem navega pelo teclado se perdia na tela. */
 :focus-visible {
   outline: 2px solid var(--accent-soft);
   outline-offset: 2px;
 }
 
-/* O campo de texto já ganha o próprio anel no :focus; sem isto o contorno ficaria
-   duplo. Caixa de marcar e slider continuam com o anel, que é o único sinal deles. */
 input:not([type='checkbox']):not([type='range']):focus-visible {
   outline: none;
 }
-
-/* ---------- shared bits ---------- */
 
 .logo {
   display: inline-flex;
@@ -112,7 +95,6 @@ input:not([type='checkbox']):not([type='range']):focus-visible {
   -webkit-app-region: no-drag;
 }
 
-/* A marca é o SVG de barras: sem fundo, herdando a cor do texto. */
 .logo-mark {
   width: 26px;
   height: 26px;
@@ -197,7 +179,6 @@ input:not([type='checkbox']):not([type='range']):focus-visible {
   flex: none;
 }
 
-/* Menu do botão de transmissão: encerrar ou trocar de janela sem parar o vídeo. */
 .share-menu {
   position: relative;
 }
@@ -254,7 +235,6 @@ input:not([type='checkbox']):not([type='range']):focus-visible {
   background: rgba(244, 63, 94, 0.12);
 }
 
-/* Ações do seletor de fonte (cancelar). */
 .picker-actions {
   display: flex;
   flex-wrap: wrap;
@@ -280,8 +260,6 @@ input {
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
-/* Placeholder é texto de apoio: no cinza antigo ele ficava em 2,65:1 e sumia no fundo.
-   O mesmo tom do texto secundário dá 5,7:1. */
 input::placeholder {
   color: var(--muted);
 }
@@ -327,20 +305,13 @@ input:focus {
   font-size: var(--text-20);
 }
 
-/* ---------- home ---------- */
-
 .home {
   position: relative;
   height: 100%;
-  /* Duas áreas: a coluna de conteúdo (que rola sozinha) e a barra de amigos, colada
-     na borda direita. A janela maximizada preenche a altura em vez de deixar vazio. */
   display: flex;
   overflow: hidden;
 }
 
-/* Área de arrasto das telas sem topbar (início e entrada na sala). A janela do
-   desktop não tem barra de título, então sem esta faixa só era possível mover o
-   app depois de entrar numa sala. Fica sobre o padding do topo, longe dos campos. */
 .home-drag {
   position: fixed;
   top: 0;
@@ -351,14 +322,10 @@ input:focus {
   z-index: 5;
 }
 
-/* Fundo da tela inicial: preto com um brilho lavanda no alto e uma vinheta fraca.
-   Fica atrás de tudo e não recebe clique. */
 .home-bg {
   position: fixed;
   inset: 0;
   pointer-events: none;
-  /* Camada de fundo presa ao chão: sem isto ela pinta por cima dos blocos que não
-     são posicionados (era o que sumia com a barra de amigos). */
   z-index: 0;
   background:
     radial-gradient(46% 42% at 22% 8%, rgba(139, 92, 246, 0.18), transparent 70%),
@@ -479,9 +446,6 @@ input:focus {
   font-weight: 600;
 }
 
-/* Conta na faixa do topo: identidade não é ação de sala, e fora do cartão ela não
-   disputa espaço com criar/entrar. O chip traz o código de amigo, que é o que a
-   outra pessoa digita — não depende de link nenhum. */
 .home-top {
   display: flex;
   align-items: center;
@@ -500,9 +464,6 @@ input:focus {
   gap: var(--space-1);
 }
 
-/* Entrar e o chip da conta ocupam o mesmo lugar: o grupo de identidade, com uma
-   divisória que o separa dos links de topo. Assim a faixa não muda de forma quando
-   a pessoa entra ou sai. */
 .home-me {
   display: flex;
   align-items: center;
@@ -528,8 +489,6 @@ input:focus {
   font-weight: 600;
 }
 
-/* O conteúdo centraliza na altura livre: maximizar a janela divide a sobra entre
-   cima e baixo, em vez de empilhar tudo no topo com um vazio embaixo. */
 .home-main {
   flex: 1;
   min-height: 0;
@@ -538,8 +497,6 @@ input:focus {
   overflow: auto;
 }
 
-/* `margin: auto` em vez de centralizar o container: quando o conteúdo é maior que a
-   altura, a centralização normal cortaria o topo em vez de deixar rolar. */
 .home-copy {
   width: min(640px, 100%);
   margin: auto;
@@ -548,8 +505,6 @@ input:focus {
   gap: var(--space-5);
 }
 
-/* Sem conta não existe a barra de 340 px à direita. A coluna fica um pouco mais
-   larga para a tela não parecer puxada para um lado só. */
 .home-solo .home-copy {
   width: min(680px, 100%);
 }
@@ -562,9 +517,6 @@ input:focus {
   line-height: 1.5;
 }
 
-/* Amigos numa barra de altura inteira, colada na borda direita: a lista cresce sem
-   empurrar o cartão da sala e a janela maximizada não fica com vazio do lado. O
-   mesmo painel serve à sala na fase 3. */
 .friends {
   position: relative;
   z-index: 1;
@@ -580,15 +532,11 @@ input:focus {
   overflow: auto;
 }
 
-/* O campo mostra o código em maiúsculas espaçadas, e o texto de exemplo com esse
-   mesmo espaçamento não cabe nos 340 px da barra: o exemplo fica mais junto para
-   aparecer inteiro, sem mudar o espaçamento do código digitado. */
 .friends .code-input::placeholder {
   letter-spacing: 0.08em;
 }
 
 @media (max-width: 1024px) {
-  /* Janela estreita: a barra desce para baixo do conteúdo, em tela cheia de largura. */
   .home {
     flex-direction: column;
     overflow: auto;
@@ -613,10 +561,6 @@ input:focus {
   }
 }
 
-/* Janela baixa, com a barra ao lado: a home fica mais alta que a área livre e a
-   coluna da esquerda ganhava rolagem. Apertar o ritmo vertical cabe o mesmo
-   conteúdo sem esconder nada. No layout estreito (barra embaixo) o conteúdo
-   empilha de propósito, então lá o ritmo fica como está. */
 @media (min-width: 1025px) and (max-height: 700px) {
   .home-top {
     padding-top: 36px;
@@ -684,8 +628,6 @@ input:focus {
 
 
 
-/* Sem nenhum amigo a barra viraria um vazio de altura inteira. A frase ocupa o meio
-   da sobra e diz como o primeiro nome chega ali, sem inventar um cartão. */
 .friends-empty {
   flex: 1;
   min-height: 0;
@@ -726,8 +668,6 @@ input:focus {
   min-width: 0;
 }
 
-/* Nome e situação empilhados: no rail de 320px não cabe nome, "online" e o botão
-   na mesma linha sem cortar o nome. */
 .friend-who {
   flex: 1;
   min-width: 0;
@@ -771,8 +711,6 @@ input:focus {
   margin: auto;
 }
 
-/* ---------- room ---------- */
-
 .room {
   height: 100%;
   display: flex;
@@ -780,8 +718,6 @@ input:focus {
   background: var(--bg);
 }
 
-/* Modo imersivo: sem topbar, sem margem — só vídeo e dock. A margem vira zero na
-   própria variável para os controles do vídeo descerem junto com o palco. */
 .room.immersive {
   --stage-pad: 0px;
 }
@@ -799,7 +735,6 @@ input:focus {
   flex: none;
 }
 
-/* Porteiro do convite: a faixa só existe no navegador, entre a topbar e o palco. */
 .app-hint {
   display: flex;
   align-items: center;
@@ -836,7 +771,6 @@ input:focus {
   -webkit-app-region: no-drag;
 }
 
-/* O código da sala é o botão de convite: clicar copia o link e avisa num toast. */
 .room-pill {
   display: inline-flex;
   align-items: center;
@@ -880,8 +814,6 @@ input:focus {
   margin-left: 4px;
 }
 
-/* Na sala os controles da janela só aparecem no hover (ou com foco no teclado).
-   A tela inicial usa .home-controls e continua com eles sempre visíveis. */
 .topbar .window-controls {
   opacity: 0;
   transition: opacity 0.18s ease;
@@ -921,8 +853,6 @@ input:focus {
   height: 12px;
 }
 
-/* Controles da janela na tela inicial: fixos no canto superior direito, centrados na
-   mesma faixa de 40px que serve para arrastar a janela. */
 .home-controls {
   position: fixed;
   top: 5px;
@@ -934,8 +864,6 @@ input:focus {
 .home-controls button {
   -webkit-app-region: no-drag;
 }
-
-/* ---------- stage ---------- */
 
 .stage {
   position: relative;
@@ -954,18 +882,15 @@ input:focus {
   gap: 12px;
 }
 
-/* A partir de duas transmissões o palco se divide em duas colunas. */
 .stage-grid.multi {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   grid-auto-rows: minmax(0, 1fr);
 }
 
-/* Com três transmissões, a terceira ocupa a linha de baixo inteira. */
 .stage-grid.multi:not(.focused) > :nth-child(3):last-child {
   grid-column: span 2;
 }
 
-/* Sem o próprio preview, as transmissões que sobram dividem as colunas. */
 .stage-grid.no-self {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
@@ -978,21 +903,14 @@ input:focus {
   cursor: pointer;
 }
 
-/* No foco só existe um tile na árvore: ele ocupa o palco inteiro. */
 .stage-grid.focused {
   grid-template-columns: minmax(0, 1fr);
 }
 
-/* O tile entra com fade, subida curta e desfoque: dá tempo de o olho achar a
-   transmissão nova no meio da grade. A animação toca quando o elemento monta, sem
-   estado no React, e por isso cobre também a troca de grade para foco. */
 .stage-grid > .video-frame {
-  /* `backwards` e não `both`: depois do fim a propriedade volta ao normal, e o tile não
-     fica com um `filter: blur(0)` pendurado criando camada em cima do vídeo. */
   animation: tile-in 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
 }
 
-/* Com três tiles chegando juntos, a ordem escalonada deixa a chegada legível. */
 .stage-grid > .video-frame:nth-child(2) {
   animation-delay: 0.07s;
 }
@@ -1009,7 +927,6 @@ input:focus {
   }
 }
 
-/* Tela de espera: sem transmissão, o palco mostra a mensagem e o dock segue embaixo. */
 .waiting {
   grid-column: 1 / -1;
   display: flex;
@@ -1034,7 +951,6 @@ input:focus {
   line-height: 1.6;
 }
 
-/* Ações da sala vazia: o convite é a única coisa a fazer antes de alguém transmitir. */
 .waiting-actions {
   display: flex;
   flex-wrap: wrap;
@@ -1044,8 +960,6 @@ input:focus {
   margin-top: var(--space-1);
 }
 
-/* O botão grande é de largura inteira dentro do cartão; aqui ele divide a linha com
-   "Convidar amigo" e não pode esticar o palco. */
 .waiting-actions .button.large {
   width: auto;
   min-width: 260px;
@@ -1072,7 +986,6 @@ input:focus {
   }
 }
 
-/* Avisos (erro de captura, áudio mudo, imagem parada) por cima do vídeo. */
 .stage-alerts {
   position: absolute;
   left: 26px;
@@ -1109,8 +1022,6 @@ input:focus {
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
 }
 
-/* ---------- tile ---------- */
-
 .video-frame {
   position: relative;
   min-height: 0;
@@ -1139,14 +1050,10 @@ input:focus {
   background: #000;
 }
 
-/* Espelho do preview local: a própria câmera aparece como num espelho; quem assiste
-   vê a imagem normal. */
 .video-frame video.is-mirrored {
   transform: scaleX(-1);
 }
 
-/* Câmera de quem transmite como PiP no canto da tela do mesmo tile. Colado no
-   canto; --lift sobe só quando o dock cobre a área. */
 .video-frame video.tile-pip {
   inset: auto 10px auto auto;
   bottom: calc(10px + var(--lift, 0px));
@@ -1160,7 +1067,6 @@ input:focus {
   background: #000;
   box-shadow: 0 10px 26px rgba(0, 0, 0, 0.55);
   z-index: 2;
-  /* Clicar no PiP precisa focar o tile, não parar no elemento de vídeo. */
   pointer-events: none;
 }
 
@@ -1168,14 +1074,10 @@ input:focus {
   width: clamp(160px, 24%, 380px);
 }
 
-/* Sem quadros chegando não há câmera: esconde o PiP sem parar o <video> (por isso
-   opacidade, e não display), para ele voltar sozinho quando a câmera ligar. */
 .video-frame video.tile-pip.is-waiting {
   opacity: 0;
 }
 
-/* Plaquinha do canto inferior: iniciais e nome. O olho de quem transmite esconde o
-   próprio preview sem ocupar o canto do tile. */
 .tile-plate {
   position: absolute;
   left: 10px;
@@ -1240,7 +1142,6 @@ input:focus {
   height: 15px;
 }
 
-/* Sair do foco: botão no topo-esquerdo, no mesmo estilo dos controles do hover. */
 .tile-back {
   position: absolute;
   top: 14px;
@@ -1262,16 +1163,12 @@ input:focus {
   transition: opacity 0.18s ease;
 }
 
-/* Foco do teclado também revela o controle: com opacidade zero ele seria tabulável
-   sem estar visível. */
 .video-frame:hover .tile-back,
 .video-frame:focus-within .tile-back,
 .tile-back:focus-visible {
   opacity: 1;
 }
 
-/* Controles do tile embaixo à direita. Ficam a 10px do canto; --lift sobe só o
-   necessário quando o dock cobre a área. */
 .stage-tools {
   position: absolute;
   right: 10px;
@@ -1288,9 +1185,6 @@ input:focus {
   opacity: 1;
 }
 
-/* Preview próprio oculto: o botão de voltar fica no canto do palco, sem depender do
-   hover — o tile que o mostraria saiu da grade. Fundo próprio porque ele fica sobre
-   o vídeo de outra pessoa. */
 .button.stage-preview-toggle {
   position: absolute;
   top: 22px;
@@ -1328,7 +1222,6 @@ input:focus {
   backdrop-filter: blur(8px);
 }
 
-/* Volume do espectador: ícone + barra fina, no estilo do player do YouTube. */
 .volume {
   display: flex;
   align-items: center;
@@ -1417,17 +1310,12 @@ input:focus {
   background: #fff;
 }
 
-/* O slider é fino: o anel do teclado precisa de folga para não encostar no trilho. */
 .volume-slider:focus-visible {
   outline: 2px solid var(--accent-soft);
   outline-offset: 3px;
   border-radius: var(--radius-pill);
 }
 
-/* ---------- dock ---------- */
-
-/* Faixa "Na sala": os nomes em texto logo abaixo da topbar, com um ponto por
-   pessoa. Verde = microfone aberto; cinza = sem áudio. O dock fica só com as ações. */
 .room-people {
   display: flex;
   align-items: center;
@@ -1448,7 +1336,6 @@ input:focus {
   color: var(--muted);
 }
 
-/* O nome é o controle do volume do microfone; por isso é botão, não texto. */
 .room-people-who {
   display: inline-flex;
   align-items: center;
@@ -1478,8 +1365,6 @@ input:focus {
   background: var(--muted);
 }
 
-/* Sem a cor, o ponto sozinho não diz nada a quem não distingue verde de cinza: o traço
-   diagonal marca o microfone fechado. */
 .room-people-who.is-muted i::after {
   content: '';
   position: absolute;
@@ -1498,7 +1383,6 @@ input:focus {
   color: var(--muted);
 }
 
-/* Dock flutuante sobre o vídeo: uma pill de botões redondos de 42px. */
 .dock {
   position: absolute;
   left: 50%;
@@ -1557,15 +1441,12 @@ input:focus {
   transform: scale(0.94);
 }
 
-/* Câmera ou microfone no ar: o mesmo anel lavanda de quem transmite. */
 .dock-icon.is-on {
   border-color: rgba(196, 181, 253, 0.4);
   background: rgba(196, 181, 253, 0.1);
   color: var(--accent-soft);
 }
 
-/* Transmitir é a ação principal da sala e ganha rótulo: só o ícone de tela não dizia o
-   que o botão faz. Os outros controles do dock continuam redondos, com ícone e title. */
 .dock-share {
   display: inline-flex;
   align-items: center;
@@ -1592,7 +1473,6 @@ input:focus {
   transform: scale(0.97);
 }
 
-/* No ar: o botão vira o estado de transmissão e o pulso marca o começo da captura. */
 .dock-share.is-live {
   background: rgba(196, 181, 253, 0.16);
   border-color: rgba(196, 181, 253, 0.5);
@@ -1605,7 +1485,6 @@ input:focus {
   color: #fff;
 }
 
-/* A rota de desenvolvimento (#/proto) ainda desenha o transmitir só com ícone. */
 .dock-icon.share {
   background: rgba(196, 181, 253, 0.16);
   border-color: rgba(196, 181, 253, 0.5);
@@ -1630,7 +1509,6 @@ input:focus {
   color: var(--danger);
 }
 
-/* Um só chevron escolhe câmera e microfone; o de transmitir troca a janela. */
 .dock-menu-wrap {
   position: relative;
   display: flex;
@@ -1668,7 +1546,6 @@ input:focus {
 }
 
 
-/* Abre para cima: o dock está no rodapé e um menu para baixo sairia da janela. */
 .dock-menu {
   position: absolute;
   right: 0;
@@ -1695,7 +1572,6 @@ input:focus {
   }
 }
 
-/* O cartão de volume desce do nome, então entra pelo lado de cima. */
 @keyframes menu-down-in {
   from {
     opacity: 0;
@@ -1712,7 +1588,6 @@ input:focus {
   color: var(--muted);
 }
 
-/* A segunda lista do menu de dispositivos ganha ar antes do título. */
 .dock-menu-heading + .dock-menu-heading,
 .dock-menu button + .dock-menu-heading {
   margin-top: 4px;
@@ -1741,7 +1616,6 @@ input:focus {
   cursor: pointer;
 }
 
-/* Bolinha discreta de "esta é a câmera escolhida", no lugar de um ícone. */
 .dock-menu-item::before {
   content: '';
   flex: none;
@@ -1771,8 +1645,6 @@ input:focus {
   white-space: nowrap;
 }
 
-/* Volume do microfone (clique no nome da faixa "Na sala"): pílula de uma linha
-   abaixo do nome, presa à tela, fora do fluxo da faixa. */
 .dock-gain {
   position: fixed;
   z-index: 60;
@@ -1805,8 +1677,6 @@ input:focus {
   flex: 1;
   min-width: 0;
   width: 100%;
-  /* O input geral do app é alto (alvo de toque dos campos); aqui o slider é
-     controle compacto e precisa da altura do próprio trilho. */
   height: 18px;
   margin: 0;
   padding: 0;
@@ -1829,13 +1699,10 @@ input:focus {
   color: var(--muted);
 }
 
-/* Alto-falante da voz de quem fala (inclusive de quem só está no microfone): o
-   elemento precisa tocar a track de áudio, mas não ocupa lugar nenhum na tela. */
 .remote-audio {
   display: none;
 }
 
-/* Dock escondido: fica só a alça centralizada no rodapé. */
 .dock-handle {
   position: absolute;
   left: 50%;
@@ -1861,8 +1728,6 @@ input:focus {
   opacity: 1;
   background: rgba(24, 26, 28, 0.95);
 }
-
-/* ---------- toast ---------- */
 
 .toast {
   position: absolute;
@@ -1906,10 +1771,6 @@ input:focus {
   }
 }
 
-/* ---------- configurações ---------- */
-
-/* Página de configurações: índice à esquerda e um painel, mais largo que a home porque
-   cada categoria tem rótulo, controle e explicação na mesma linha. */
 .settings-main {
   display: grid;
   grid-template-columns: 172px minmax(0, 720px);
@@ -1923,7 +1784,6 @@ input:focus {
   gap: 18px;
 }
 
-/* O índice fica ao lado do painel e marca a categoria à vista. */
 .settings-nav {
   position: sticky;
   top: 0;
@@ -1957,8 +1817,6 @@ input:focus {
   color: var(--accent-soft);
 }
 
-/* Aviso de "Salvo" ao lado do título: a tela salva sozinha e antes não dizia nada. A
-   altura fica reservada para o título não pular quando o aviso aparece. */
 .settings-head {
   display: flex;
   align-items: baseline;
@@ -1979,7 +1837,6 @@ input:focus {
   font-size: var(--text-12);
 }
 
-/* Janela estreita: o índice vira uma faixa acima do painel. */
 @media (max-width: 900px) {
   .settings-main {
     grid-template-columns: minmax(0, 1fr);
@@ -2005,19 +1862,8 @@ input:focus {
   padding: 20px;
 }
 
-/* O cartão é flex; sem esta regra o atributo hidden perderia para o display dele e as
-   categorias continuariam todas à vista. */
 .settings-section[hidden] {
   display: none;
-}
-
-.settings-section > h2 {
-  margin: 0;
-  font-size: var(--text-12);
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--muted);
 }
 
 .settings-row {
@@ -2046,7 +1892,6 @@ input:focus {
   font-variant-numeric: tabular-nums;
 }
 
-/* Medidor do teste de microfone: só indica nível, não é controle. */
 .settings-meter {
   position: relative;
   flex: 1;
@@ -2101,10 +1946,6 @@ input:focus {
   }
 }
 
-/* ---------- novidades ---------- */
-
-/* "Configurações" e "Novidades": os dois são links de topo, não ação de sala. O
-   mesmo botão compacto para os dois; sem fundo até o ponteiro passar. */
 .top-link {
   display: inline-flex;
   align-items: center;
@@ -2126,7 +1967,6 @@ input:focus {
   color: var(--text);
 }
 
-/* Ponto de "tem novidade": só some quando o painel é aberto. */
 .changelog-dot {
   width: 6px;
   height: 6px;
@@ -2168,7 +2008,6 @@ input:focus {
   font-size: var(--text-12);
 }
 
-/* A lista rola dentro do painel: o histórico cresce, o modal não. */
 .changelog-list {
   padding: 4px 20px 18px;
   overflow-y: auto;
@@ -2232,11 +2071,6 @@ input:focus {
   color: var(--accent);
 }
 
-/* ---------- aviso de atualização ---------- */
-
-/* Abaixo da faixa do topo (56px da topbar, 35px dos controles da home): na mesma
-   altura deles o aviso cobria minimizar, maximizar e fechar. O z-index fica acima da
-   interface e abaixo do overlay dos modais e dos toasts. */
 .update-banner {
   position: fixed;
   top: 64px;
@@ -2287,8 +2121,6 @@ input:focus {
   }
 }
 
-/* ---------- overlays ---------- */
-
 .overlay {
   position: fixed;
   inset: 0;
@@ -2298,6 +2130,11 @@ input:focus {
   backdrop-filter: blur(6px);
   z-index: 20;
   padding: 20px;
+}
+
+.overlay.solid {
+  background: var(--bg);
+  backdrop-filter: none;
 }
 
 .sources {
@@ -2397,18 +2234,12 @@ input:focus {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  /* Em janela pequena o palco não pode ficar mais alto que a tela, senão a parte
-     de baixo do vídeo sai do campo de visão e parece que a transmissão está cortada. */
   .video-frame {
     min-height: min(280px, 42dvh);
   }
 
 }
 
-/* ---------- diagnóstico (Ctrl+Shift+D) ---------- */
-
-/* Painel sobreposto: não empurra o palco nem o dock, então abrir e fechar não
-   redimensiona o vídeo (o que dispararia uma recaptura no desktop). */
 .debug-panel {
   position: fixed;
   top: 0;
@@ -2436,7 +2267,6 @@ input:focus {
   font-size: var(--text-13);
 }
 
-/* Só o miolo rola: cabeçalho e rodapé (botão de copiar) ficam sempre no lugar. */
 .debug-body {
   display: flex;
   flex: 1;
@@ -2546,7 +2376,6 @@ input:focus {
   flex: none;
 }
 
-/* Lista com rolagem própria e ordem cronológica (mais novo embaixo). */
 .debug-events ol {
   max-height: 45vh;
   margin: 0;
@@ -2588,10 +2417,6 @@ input:focus {
   border-top: 1px solid var(--line);
 }
 
-/* ---------- movimento reduzido ---------- */
-
-/* Quem pediu menos animação no sistema continua com as transições curtas de cor,
-   mas sem a entrada do tile, o pulso do botão e o afundar do toque. */
 @media (prefers-reduced-motion: reduce) {
   .stage-grid > .video-frame,
   .dock-icon.share,

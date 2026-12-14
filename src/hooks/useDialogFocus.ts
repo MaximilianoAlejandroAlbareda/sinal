@@ -4,21 +4,11 @@ const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
 
 type Options = {
-  /** O diálogo está montado na tela. */
   open: boolean
-  /** Esc fecha o diálogo, quando existe algo a fazer. */
   onClose?: () => void
 }
 
-/**
- * Prende o foco dentro de um diálogo modal enquanto ele está aberto: foca o primeiro
- * controle ao abrir, leva Tab e Shift+Tab para dentro do diálogo e devolve o foco ao
- * elemento que o abriu ao fechar. Sem isto, o Tab saía do painel e ia para a tela
- * atrás dele, que está coberta.
- */
 export function useDialogFocus(ref: RefObject<HTMLElement | null>, { open, onClose }: Options) {
-  // O callback muda a cada render; guardar numa ref evita repetir o efeito e roubar
-  // o foco de novo a cada digitação.
   const closeRef = useRef(onClose)
   closeRef.current = onClose
 

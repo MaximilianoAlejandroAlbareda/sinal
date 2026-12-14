@@ -4,7 +4,9 @@ const http = require('node:http')
 const fs = require('node:fs')
 const path = require('node:path')
 const { WebSocketServer } = require('ws')
-const { Presence, handlePresenceMessage } = require('./presence')
+const { sessionHash } = require('./auth')
+const { Presence, handlePresenceMessage, notifyFriends } = require('./presence')
+const { refreshRoomPresence } = require('./groups')
 
 const DIST = path.join(__dirname, '..', 'dist')
 
@@ -24,7 +26,6 @@ const MIME = {
   '.map': 'application/json; charset=utf-8',
 }
 
-/** @type {Map<string, {code: string, ownerId: string | null, locked: boolean, peers: Map<string, {id: string, client: string, name: string, live: boolean, video: boolean, screen: boolean, ws: any}>}>} */
 const rooms = new Map()
 let counter = 0
 
@@ -41,10 +42,6 @@ function broadcast(room, payload, exceptWs) {
   }
 }
 
-// Quantas transmissões com vídeo simultâneas a sala aceita. Cada uma custa um upload
-// completo por espectador (malha P2P), então o teto existe para a banda não estourar.
-// Quem só está no microfone não ocupa vaga: o áudio é uma track só, sem encoder nem
-// frame por espectador.
 const MAX_LIVE = 3
 
 function liveCount(room) {
@@ -53,17 +50,12 @@ function liveCount(room) {
   return count
 }
 
-// O client vem de quem entra e é o que sobrevive a reconexão e troca de nome: é por
-// ele que o espectador guarda o volume de cada transmissão. Cliente antigo não manda
-// nada e cai no id da conexão, que é o que ele já teria de qualquer forma.
 const peerView = (peer) => ({
   id: peer.id,
   client: peer.client,
   name: peer.name,
   live: peer.live,
   video: peer.video,
-  // A tela pode sair enquanto a câmera continua: sem este campo o espectador só veria
-  // a track da tela parada (ela continua "ao vivo") e teria de adivinhar pela imagem.
   screen: peer.screen,
 })
 
@@ -75,12 +67,8 @@ function leave(ws) {
   const peer = room.peers.get(ws.id)
   room.peers.delete(ws.id)
 
-  // Quem transmitia pode sumir sem avisar: os outros precisam soltar o vídeo dele
-  // sem que isso derrube as transmissões dos demais.
   if (peer?.live) broadcast(room, { type: 'live', live: false, video: false, screen: false, from: ws.id, name: peer.name }, ws)
 
-  // O bloqueio é do criador; com ele fora, ninguém mais conseguiria desligá-lo. A
-  // sala continua aberta e destravada, e ele retoma a posse quando volta.
   if (room.ownerId === ws.id) {
     room.ownerId = null
     if (room.locked) {
@@ -90,16 +78,13 @@ function leave(ws) {
   }
 
   broadcast(room, { type: 'peer-left', id: ws.id }, ws)
-  if (room.peers.size === 0) rooms.delete(room.code)
+  if (room.peers.size === 0 && !room.fixed) rooms.delete(room.code)
 }
 
-function handle(ws, msg) {
+async function handle(ws, msg) {
   if (!msg || typeof msg.type !== 'string') return
 
   switch (msg.type) {
-    // Pedido de vida do cliente (a cada 20 s): põe tráfego na conexão nos dois
-    // sentidos e conta como sinal de vida para o heartbeat, mesmo que o proxy
-    // engula os ping/pong do próprio WebSocket e o `pong` nunca chegue aqui.
     case 'ping': {
       ws.isAlive = true
       send(ws, { type: 'pong' })
@@ -117,19 +102,29 @@ function handle(ws, msg) {
         return
       }
 
+      const groupRoom = ws.store ? await ws.store.groupRoomByCode(code) : null
+      if (groupRoom) {
+        const account =
+          typeof msg.session === 'string' && msg.session ? await ws.store.sessionUser(sessionHash(msg.session)) : null
+        if (!account || !(await ws.store.isGroupMember(groupRoom.groupId, account.id))) {
+          send(ws, { type: 'error', message: 'Esta sala é de um grupo. Entre no grupo para entrar nela.' })
+          return
+        }
+      }
+
       let room = rooms.get(code)
 
-      // As salas vivem só na memória: um restart apagava todas e o link de quem já
-      // estava na sala virava "Sala não encontrada". Qualquer participante reabre a
-      // sala com o mesmo código, e é o criador quem retoma a posse.
       if (!room) {
-        room = { code, ownerId: null, locked: false, peers: new Map() }
+        room = {
+          code,
+          ownerId: null,
+          locked: false,
+          fixed: Boolean(groupRoom) || Boolean(ws.fixedRooms?.has(code)),
+          peers: new Map(),
+        }
         rooms.set(code, room)
       }
 
-      // "Dono" é quem clicou em "Criar uma sala" — a URL dele leva create=true.
-      // Depois de um restart (sala sem dono) ou de uma reconexão (id novo, dono
-      // antigo fora), ele reassume a posse.
       if (create && (!room.ownerId || !room.peers.has(room.ownerId))) room.ownerId = ws.id
 
       const client = clean(msg.clientId, 64) || ws.id
@@ -137,28 +132,17 @@ function handle(ws, msg) {
       room.peers.set(ws.id, peer)
       ws.room = code
 
-      // Reconexão: a mesma pessoa volta com uma conexão nova. A antiga pode
-      // continuar de pé do lado do servidor (a rede caiu sem FIN e o heartbeat só
-      // a limpa em até um minuto) e a sala ficaria com ela duas vezes — um tile
-      // preto e dois "transmitindo". Tira a antiga antes de entrar.
-      //
-      // Só quem manda `replace` é tratado assim: o cliente antigo não manda, e no
-      // dele o client vem do localStorage — duas abas compartilham o mesmo e se
-      // expulsariam em laço, cada uma reconectando em cima da outra.
       const replace = msg.replace === true
       const previous = replace
         ? [...room.peers.values()].find((item) => item.id !== ws.id && item.client === client)
         : undefined
       if (previous) {
-        // A posse passa para a conexão nova: o `leave` não destrava a sala e quem
-        // criou continua dono (e com o cadeado) ao reconectar.
         if (room.ownerId === previous.id) room.ownerId = ws.id
         previous.ws.room = code
         leave(previous.ws)
         try {
           previous.ws.terminate()
         } catch {
-          /* já tinha caído */
         }
       }
 
@@ -198,13 +182,7 @@ function handle(ws, msg) {
       if (!room || !me) return
 
       const live = Boolean(msg.live)
-      // `video` separa uma transmissão de tela/câmera de quem só abriu o microfone:
-      // só a primeira ocupa vaga no teto.
       const video = live && Boolean(msg.video)
-      // `screen` diz se a imagem no ar é a tela; falso significa câmera (ou só microfone).
-      // A track da tela continua "viva" do lado de quem assiste depois que a captura
-      // acaba, então só este aviso distingue "tela parada por um instante" de "tela
-      // encerrada, câmera no lugar".
       const screen = video && Boolean(msg.screen)
       if (live && !me.live) {
         if (room.locked && room.ownerId !== ws.id) {
@@ -216,8 +194,6 @@ function handle(ws, msg) {
           return
         }
       }
-      // Quem já estava no microfone e liga a tela agora também precisa de vaga: a
-      // checagem é pela transição para vídeo, não só pela entrada na sala.
       if (video && !me.video && liveCount(room) >= MAX_LIVE) {
         send(ws, {
           type: 'notice',
@@ -227,8 +203,6 @@ function handle(ws, msg) {
         return
       }
 
-      // A tela pode sair ou voltar com o resto igual (câmera no ar): a comparação
-      // inclui `screen` para esse aviso não ser engolido.
       if (me.live === live && me.video === video && me.screen === screen) return
       me.live = live
       me.video = video
@@ -237,8 +211,6 @@ function handle(ws, msg) {
       return
     }
 
-    // Bloqueio de transmissão: só o criador da sala liga e desliga. Quem já está
-    // transmitindo continua no ar; o cadeado vale para quem for começar.
     case 'lock': {
       const room = ws.room ? rooms.get(ws.room) : null
       if (!room) return
@@ -296,39 +268,31 @@ function serveStatic(req, res) {
   })
 }
 
-/**
- * Start the HTTP + signaling server.
- * @param {{
- *   port?: number,
- *   host?: string,
- *   store?: any,
- *   verifyIdToken?: ((token: string) => Promise<{sub: string, email: string, name: string}>) | null
- * }} [options]
- * @returns {Promise<{port: number, host: string, presence: Presence, close: () => Promise<void>}>}
- */
 function startServer(options = {}) {
   const requested = Number(options.port ?? process.env.PORT)
   const port = Number.isInteger(requested) && requested > 0 && requested < 65536 ? requested : 8787
   const host = options.host || process.env.HOST || '127.0.0.1'
 
-  // Conta e sala são conexões separadas (/presence e /ws): cair de uma não pode
-  // derrubar a outra, e a transmissão não depende de estar logado.
   const store = options.store || null
   const verifyIdToken = options.verifyIdToken || null
   const presence = new Presence()
+  const fixedRooms = options.fixedRooms || new Set()
+  presence.onRoomChange = (from, to) => {
+    for (const code of [from, to]) {
+      if (!code) continue
+      refreshRoomPresence(store, presence, code).catch((err) =>
+        console.error('Falha ao atualizar a ocupação da sala:', err.message),
+      )
+    }
+  }
 
   const server = http.createServer(serveStatic)
   const wss = new WebSocketServer({ noServer: true })
   const presenceWss = new WebSocketServer({ noServer: true })
-  // O WebSocketServer repassa o 'error' do servidor: com a porta ocupada, esse evento
-  // não tinha handler e derrubava o processo antes de a promessa rejeitar — o app
-  // "não abria" e a instância antiga continuava no ar, sem nenhuma das correções.
   wss.on('error', (err) => {
     console.error('Falha no servidor de sinalização:', err.message)
   })
 
-  // O caminho escolhe o canal; o upgrade é separado porque o `ws` com `server` não
-  // divide a mesma porta entre dois canais. O cliente novo pede /ws e /presence.
   server.on('upgrade', (request, socket, head) => {
     let pathname
     try {
@@ -351,6 +315,9 @@ function startServer(options = {}) {
     ws.id = nextId()
     ws.isAlive = true
     ws.room = null
+    ws.store = store
+    ws.fixedRooms = fixedRooms
+    ws.queue = Promise.resolve()
     ws.on('pong', () => {
       ws.isAlive = true
     })
@@ -361,11 +328,19 @@ function startServer(options = {}) {
       } catch {
         return
       }
-      handle(ws, msg)
+      ws.queue = ws.queue
+        .then(() => handle(ws, msg))
+        .catch((err) => console.error('Falha no servidor de sinalização:', err.message))
     })
     ws.on('close', () => leave(ws))
     ws.on('error', () => leave(ws))
   })
+
+  function dropPresence(ws) {
+    if (!ws.userId) return
+    const wentOffline = presence.remove(ws.userId, ws)
+    if (wentOffline) notifyFriends(store, presence, ws.userId)
+  }
 
   presenceWss.on('connection', (ws) => {
     ws.id = nextId()
@@ -381,12 +356,12 @@ function startServer(options = {}) {
       } catch {
         return
       }
-      handlePresenceMessage(ws, msg, { store, verifyIdToken, presence, rooms }).catch((err) => {
+      handlePresenceMessage(ws, msg, { store, verifyIdToken, presence, rooms, fixedRooms }).catch((err) => {
         console.error('Falha no canal da conta:', err.message)
       })
     })
-    ws.on('close', () => presence.remove(ws.userId, ws))
-    ws.on('error', () => presence.remove(ws.userId, ws))
+    ws.on('close', () => dropPresence(ws))
+    ws.on('error', () => dropPresence(ws))
   })
 
   const heartbeat = setInterval(() => {
@@ -406,7 +381,6 @@ function startServer(options = {}) {
         wss.close()
         presenceWss.close()
       } catch {
-        /* já fechado */
       }
       reject(err)
     }

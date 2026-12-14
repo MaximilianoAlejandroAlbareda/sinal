@@ -1,12 +1,5 @@
 import { useEffect, useState } from 'react'
 
-/**
- * Minimizar / maximizar / fechar das telas sem topbar (hoje, a tela inicial).
- * A janela do desktop não tem moldura, então esses botões precisam existir no HTML.
- * O ícone de maximizar não vem do retorno do clique: no Windows a transição é
- * assíncrona, e quem informa o estado real é o evento `window:state` do main.
- * Fora do desktop a ponte não existe e nada é desenhado.
- */
 export default function WindowControls({ className = '' }: { className?: string }) {
   const [maximized, setMaximized] = useState(false)
 
@@ -22,7 +15,6 @@ export default function WindowControls({ className = '' }: { className?: string 
     try {
       setMaximized(Boolean(await window.sinal.toggleMaximizeWindow()))
     } catch {
-      // sem a ponte com a janela, só o ícone deixa de mudar
     }
   }
 

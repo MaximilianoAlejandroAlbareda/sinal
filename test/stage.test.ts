@@ -2,8 +2,6 @@ import { describe, expect, it } from 'bun:test'
 import { hasAudibleAudio, planStageTiles, type DeliveredRoles } from '../src/lib/stage'
 import type { Peer } from '../src/lib/signaling'
 
-// Streams de mentira no formato que o palco lê. Não existe MediaStream no `bun test`,
-// e o que interessa aqui é a decisão — não o elemento de vídeo.
 function fakeStream(opts: { video?: string[]; audio?: { readyState?: string; muted?: boolean }[] } = {}) {
   return {
     getVideoTracks: () => (opts.video ?? []).map((readyState) => ({ readyState })),
@@ -71,8 +69,6 @@ describe('planStageTiles', () => {
   })
 
   it('quem só abriu o microfone não gera tile, mesmo com a track da tela viva (servidor antigo)', () => {
-    // Servidor antigo: o `live` chega sem `video`/`screen`, então o peer não diz que
-    // não tem vídeo — mas nenhum vídeo entregou bytes.
     const tiles = planStageTiles({
       self: null,
       peers: [peer()],
@@ -109,9 +105,6 @@ describe('planStageTiles', () => {
   })
 
   it('servidor antigo, sem o campo `screen`: a tela entregue ocupa o palco', () => {
-    // O `live` sem `video`/`screen` deixa o papel desconhecido; quem manda é o que
-    // chegou. Era aqui que o "sem tela" herdado de uma câmera sozinha escondia toda a
-    // tela compartilhada depois dela.
     const streams = new Map([['p1', remote()]])
     const tiles = planStageTiles({
       self: null,

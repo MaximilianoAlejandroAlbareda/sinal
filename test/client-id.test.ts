@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it } from 'bun:test'
 import { localClientId } from '../src/lib/signaling'
 
-// O `bun test` não tem janela nem storage: a decisão é testada com globais de mentira.
 const globals = globalThis as any
 const original = {
   window: globals.window,
@@ -33,7 +32,6 @@ describe('localClientId', () => {
     globals.sessionStorage = memoryStorage()
 
     const first = localClientId()
-    // O app reabriu: a sessão é nova, mas o disco continua o mesmo.
     globals.sessionStorage = memoryStorage()
 
     expect(localClientId()).toBe(first)
@@ -45,7 +43,6 @@ describe('localClientId', () => {
     globals.sessionStorage = memoryStorage()
     const first = localClientId()
 
-    // Outra aba: o sessionStorage dela está vazio.
     globals.sessionStorage = memoryStorage()
 
     expect(localClientId()).not.toBe(first)

@@ -2,10 +2,6 @@ import { useEffect, useRef, useState } from 'react'
 import { KIND_LABEL, RELEASES, formatDate, hasUnseen, markSeen } from '../lib/changelog'
 import { useDialogFocus } from '../hooks/useDialogFocus'
 
-/**
- * Botão "Novidades" da tela inicial e o painel que lista o que mudou.
- * O ponto ao lado do botão aparece só até a pessoa abrir o painel uma vez por versão.
- */
 export default function Changelog() {
   const [open, setOpen] = useState(false)
   const [unseen, setUnseen] = useState(false)
@@ -15,8 +11,6 @@ export default function Changelog() {
     setUnseen(hasUnseen())
   }, [])
 
-  // Esc fecha e o foco fica preso no painel enquanto ele está aberto: o mouse pode não
-  // estar perto, e o Tab não pode ir para a tela coberta atrás dele.
   useDialogFocus(boxRef, { open, onClose: () => setOpen(false) })
 
   function show() {
