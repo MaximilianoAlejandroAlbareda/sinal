@@ -33,12 +33,23 @@ async function groupsSnapshot(store, presence, userId, now = Date.now()) {
     const group = await store.groupById(id)
     if (!group) continue
     const rooms = await store.listGroupRooms(group.id)
+    const owner = String(group.ownerId) === String(userId)
+    const pending = []
+    if (owner) {
+      for (const invite of await store.outgoingGroupInvites(group.id, now)) {
+        const to = await store.userById(invite.toId)
+        if (!to) continue
+        pending.push({ id: String(invite.id), to: publicUser(to, presence), expiresAt: invite.expiresAt })
+      }
+    }
     groups.push({
       id: String(group.id),
       name: group.name,
       color: group.color,
-      owner: String(group.ownerId) === String(userId),
+      owner,
+      members: await store.listGroupMemberIds(group.id),
       rooms: rooms.map((room) => ({ ...room, people: presence.occupants(room.code).length })),
+      pending,
     })
   }
 

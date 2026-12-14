@@ -24,7 +24,17 @@ export const EMPTY_FRIENDS: FriendsState = { friends: [], incoming: [], outgoing
 
 export type GroupRoom = { code: string; name: string; people: number }
 
-export type Group = { id: string; name: string; color: string; owner: boolean; rooms: GroupRoom[] }
+export type GroupPendingInvite = { id: string; to: Friend; expiresAt: number }
+
+export type Group = {
+  id: string
+  name: string
+  color: string
+  owner: boolean
+  members: string[]
+  rooms: GroupRoom[]
+  pending: GroupPendingInvite[]
+}
 
 export type GroupInviteView = {
   id: string
@@ -148,7 +158,12 @@ export class Presence {
       return
     }
     if (message.type === 'groups') {
-      this.setGroups({ groups: message.groups ?? [], incoming: message.incoming ?? [] })
+      const groups = (message.groups ?? []).map((group) => ({
+        ...group,
+        members: group.members ?? [],
+        pending: group.pending ?? [],
+      }))
+      this.setGroups({ groups, incoming: message.incoming ?? [] })
       return
     }
     if (message.type === 'group-result') {

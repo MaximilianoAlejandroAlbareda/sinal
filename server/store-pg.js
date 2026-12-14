@@ -540,6 +540,15 @@ function createPgStore(options = {}) {
     }))
   }
 
+  async function outgoingGroupInvites(groupId, now = Date.now()) {
+    const { rows } = await pool.query(
+      `SELECT ${GROUP_INVITE_COLUMNS} FROM group_invites WHERE group_id = $1 AND expires_at > $2
+       ORDER BY created_at, id`,
+      [groupId, new Date(now)],
+    )
+    return rows.map(toGroupInvite)
+  }
+
   async function pruneGroupInvites(now = Date.now()) {
     await pool.query('DELETE FROM group_invites WHERE expires_at <= $1', [new Date(now)])
   }
@@ -613,6 +622,7 @@ function createPgStore(options = {}) {
     deleteGroupInvite,
     groupInviteBetween,
     incomingGroupInvites,
+    outgoingGroupInvites,
     pruneGroupInvites,
     createRoomInvite,
     roomInviteById,

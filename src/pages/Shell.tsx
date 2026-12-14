@@ -147,6 +147,13 @@ export default function Shell({
 
   const activeCode = room?.code ?? null
   const activeGroup = groups.groups.find((group) => group.id === selectedGroup) ?? null
+  const inviteable = activeGroup
+    ? friends.friends.filter(
+        (person) =>
+          !activeGroup.members.includes(person.id) &&
+          !activeGroup.pending.some((invite) => invite.to.id === person.id),
+      )
+    : []
   const displayName = name || account?.name || ''
 
   useEffect(() => {
@@ -445,12 +452,7 @@ export default function Shell({
           ) : creatingGroup ? (
             <span className="p-panel-title">Novo grupo</span>
           ) : (
-            account && (
-              <>
-                <span className="p-panel-title">Amigos</span>
-                <span className="p-note">{onlineCount} online</span>
-              </>
-            )
+            account && <span className="p-panel-title">Início</span>
           )}
         </div>
 
@@ -458,7 +460,32 @@ export default function Shell({
           {activeGroup && (
             <div>
               <p className="p-label">Salas</p>
-              <ul className="p-list" style={{ marginTop: 6 }}>
+
+              {activeGroup.owner && (
+                <div style={{ marginTop: 8 }}>
+                  <input
+                    className="p-name-input"
+                    value={roomName}
+                    onChange={(event) => setRoomName(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter') void addRoom()
+                    }}
+                    placeholder="Nova sala"
+                    aria-label="Nova sala"
+                    maxLength={20}
+                  />
+                  <button
+                    type="button"
+                    className="button primary p-create"
+                    disabled={groupBusy || !roomName.trim()}
+                    onClick={() => void addRoom()}
+                  >
+                    Criar sala
+                  </button>
+                </div>
+              )}
+
+              <ul className="p-list" style={{ marginTop: 12 }}>
                 {activeGroup.rooms.map((room) => (
                   <li key={room.code} className="p-item p-item-row">
                     <button
@@ -491,27 +518,49 @@ export default function Shell({
                 ))}
               </ul>
 
-              {activeGroup.owner && (
-                <div style={{ marginTop: 8 }}>
-                  <input
-                    className="p-name-input"
-                    value={roomName}
-                    onChange={(event) => setRoomName(event.target.value)}
-                    onKeyDown={(event) => {
-                      if (event.key === 'Enter') void addRoom()
-                    }}
-                    placeholder="Nova sala"
-                    aria-label="Nova sala"
-                    maxLength={20}
-                  />
-                  <button
-                    type="button"
-                    className="button primary p-create"
-                    disabled={groupBusy || !roomName.trim()}
-                    onClick={() => void addRoom()}
-                  >
-                    Criar sala
-                  </button>
+              {activeGroup.owner && activeGroup.pending.length > 0 && (
+                <div>
+                  <p className="p-label">Convites pendentes</p>
+                  <ul className="p-list" style={{ marginTop: 6 }}>
+                    {activeGroup.pending.map((invite) => (
+                      <li key={invite.id} className="p-item p-item-row">
+                        <span className="p-item-text">
+                          <b>{invite.to.name}</b>
+                          <span className="p-note">esperando resposta</span>
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              {activeGroup.owner && inviteable.length > 0 && (
+                <div>
+                  <p className="p-label">Convidar amigo</p>
+                  <ul className="p-list" style={{ marginTop: 6 }}>
+                    {inviteable.map((person) => (
+                      <li key={person.id} className="p-item p-item-row">
+                        <span className="p-item-text">
+                          <b>{person.name}</b>
+                          <span className="p-note">{person.online ? 'online' : 'offline'}</span>
+                        </span>
+                        <button
+                          type="button"
+                          className="button ghost small"
+                          disabled={groupBusy}
+                          onClick={() =>
+                            void runGroupAction(
+                              onInviteToGroup
+                                ? () => onInviteToGroup(activeGroup.id, person.id)
+                                : undefined,
+                            )
+                          }
+                        >
+                          Convidar
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
                 </div>
               )}
 
@@ -554,34 +603,39 @@ export default function Shell({
           )}
 
           {!activeGroup && (
-            <button type="button" className="button primary p-create" onClick={createRoom}>
-              Criar uma sala
-            </button>
-          )}
-
-          <div>
-            <p className="p-label">Entrar numa sala</p>
-            <div className="p-join" style={{ marginTop: 8 }}>
-              <input
-                value={code}
-                onChange={(event) => setCode(event.target.value.toUpperCase())}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter') joinRoom()
-                }}
-                placeholder="Código"
-                aria-label="Código da sala"
-                maxLength={10}
-              />
-              <button type="button" className="button small" onClick={() => joinRoom()}>
-                Entrar
+            <div>
+              <p className="p-label">Salas</p>
+              <button type="button" className="button primary p-create" onClick={createRoom}>
+                Criar uma sala
               </button>
             </div>
-            {error && (
-              <p className="field-error" role="alert">
-                {error}
-              </p>
-            )}
-          </div>
+          )}
+
+          {!activeGroup && (
+            <div>
+              <p className="p-label">Entrar numa sala</p>
+              <div className="p-join" style={{ marginTop: 8 }}>
+                <input
+                  value={code}
+                  onChange={(event) => setCode(event.target.value.toUpperCase())}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter') joinRoom()
+                  }}
+                  placeholder="Código"
+                  aria-label="Código da sala"
+                  maxLength={10}
+                />
+                <button type="button" className="button small" onClick={() => joinRoom()}>
+                  Entrar
+                </button>
+              </div>
+              {error && (
+                <p className="field-error" role="alert">
+                  {error}
+                </p>
+              )}
+            </div>
+          )}
 
           {!activeGroup && recent.length > 0 && (
             <div>
@@ -604,9 +658,12 @@ export default function Shell({
             </div>
           )}
 
-          {account && (
-            <div>
-              <p className="p-label">Amigos</p>
+          {!activeGroup && account && (
+            <div className="p-divider">
+              <div className="p-label-row">
+                <p className="p-label">Amigos</p>
+                <span className="p-note">{onlineCount} online</span>
+              </div>
               <div className="p-join" style={{ marginTop: 8 }}>
                 <input
                   value={friendCode}
@@ -638,7 +695,7 @@ export default function Shell({
               {friends.invites.length > 0 && (
                 <ul className="p-list" style={{ marginTop: 6 }}>
                   {friends.invites.map((invite) => (
-                    <li key={invite.id} className="p-item">
+                    <li key={invite.id} className="p-item p-item-invite">
                       <span className="p-item-text">
                         <b>{invite.fromName}</b>
                         <span className="p-note">chamou você para a sala {invite.room}</span>
@@ -669,7 +726,7 @@ export default function Shell({
               {groups.incoming.length > 0 && (
                 <ul className="p-list" style={{ marginTop: 6 }}>
                   {groups.incoming.map((invite) => (
-                    <li key={invite.id} className="p-item">
+                    <li key={invite.id} className="p-item p-item-invite">
                       <span className="p-item-text">
                         <b>{invite.from.name}</b>
                         <span className="p-note">convidou você para o grupo {invite.groupName}</span>
@@ -701,12 +758,12 @@ export default function Shell({
                 </ul>
               )}
 
-              {groupError && !activeGroup && (
+              {groupError && (
                 <p className="field-error" role="alert">
                   {groupError}
                 </p>
               )}
-              {groupMessage && !activeGroup && <p className="p-note">{groupMessage}</p>}
+              {groupMessage && <p className="p-note">{groupMessage}</p>}
 
               {friends.incoming.length > 0 && (
                 <ul className="p-list" style={{ marginTop: 6 }}>
@@ -805,24 +862,6 @@ export default function Shell({
                             >
                               Convidar
                             </button>
-                            {activeGroup?.owner && (
-                              <button
-                                type="button"
-                                role="menuitem"
-                                className="p-row"
-                                disabled={!onInviteToGroup || groupBusy}
-                                onClick={() => {
-                                  const id = person.id
-                                  const group = activeGroup.id
-                                  setMenuFor(null)
-                                  void runFriendAction(() =>
-                                    onInviteToGroup?.(group, id).then((result) => result.message),
-                                  )
-                                }}
-                              >
-                                Convidar para o grupo
-                              </button>
-                            )}
                             <button
                               type="button"
                               role="menuitem"
@@ -896,7 +935,7 @@ export default function Shell({
             </div>
           )}
 
-          {account ? (
+          {!activeGroup && account ? (
             <div>
               <p className="p-label">Seu código</p>
               <div className="p-code" style={{ marginTop: 8 }}>
