@@ -695,7 +695,7 @@ export default function Shell({
               {friends.invites.length > 0 && (
                 <ul className="p-list" style={{ marginTop: 6 }}>
                   {friends.invites.map((invite) => (
-                    <li key={invite.id} className="p-item">
+                    <li key={invite.id} className="p-item p-item-invite">
                       <span className="p-item-text">
                         <b>{invite.fromName}</b>
                         <span className="p-note">chamou você para a sala {invite.room}</span>
