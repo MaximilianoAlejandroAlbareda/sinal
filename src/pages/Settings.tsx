@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import WindowControls from '../components/WindowControls'
+import { useDialogFocus } from '../hooks/useDialogFocus'
 import { Logo } from './Home'
 import {
   DEFAULT_SETTINGS,
@@ -74,6 +75,7 @@ export default function Settings({
   const [message, setMessage] = useState('')
   const [saved, setSaved] = useState(false)
   const savedTimer = useRef(0)
+  const panelRef = useRef<HTMLDivElement>(null)
   const [section, setSection] = useState<SectionId>(() => (account ? 'conta' : 'voz'))
   const [draftName, setDraftName] = useState(name)
 
@@ -91,6 +93,8 @@ export default function Settings({
       setDeviceError('Não foi possível listar os aparelhos de áudio e vídeo.')
     }
   }
+
+  useDialogFocus(panelRef, { open: Boolean(embedded), onClose })
 
   useEffect(() => {
     void refreshDevices()
@@ -391,10 +395,12 @@ export default function Settings({
                   max={GAIN_MAX}
                   step={0.05}
                   value={micGain}
+                  aria-valuetext={`${Math.round(micGain * 100)}%`}
                   onChange={(event) => chooseGain(Number(event.target.value))}
-                  aria-label="Ganho do microfone"
                 />
-                <span className="settings-value">{Math.round(micGain * 100)}%</span>
+                <span className="settings-value" aria-hidden="true">
+                  {Math.round(micGain * 100)}%
+                </span>
               </label>
 
               <label className="audio-pick">
@@ -518,7 +524,14 @@ export default function Settings({
 
   if (embedded) {
     return (
-      <div className="settings-panel" role="dialog" aria-label="Configurações">
+      <div
+        ref={panelRef}
+        className="settings-panel"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Configurações"
+        tabIndex={-1}
+      >
         <div className="settings-panel-head">
           <button type="button" className="button ghost small" onClick={onClose}>
             Fechar
