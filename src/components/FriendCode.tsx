@@ -1,14 +1,13 @@
 import { useState } from 'react'
-import type { CSSProperties } from 'react'
 
 type Props = {
   code: string
   variant?: 'card' | 'panel'
-  style?: CSSProperties
+  className?: string
   onError?: (message: string) => void
 }
 
-export default function FriendCode({ code, variant = 'card', style, onError }: Props) {
+export default function FriendCode({ code, variant = 'card', className, onError }: Props) {
   const [copied, setCopied] = useState(false)
 
   async function copy() {
@@ -29,7 +28,7 @@ export default function FriendCode({ code, variant = 'card', style, onError }: P
 
   if (variant === 'panel') {
     return (
-      <div className="p-code" style={style}>
+      <div className={className ? `p-code ${className}` : 'p-code'}>
         <code>{code}</code>
         {button}
       </div>
