@@ -14,6 +14,32 @@ export const KIND_LABEL: Record<ChangeKind, string> = {
 
 export const RELEASES: Release[] = [
   {
+    version: '0.11.0',
+    date: '2026-12-15',
+    groups: [
+      {
+        kind: 'melhoria',
+        items: [
+          'O app ficou mais fácil de usar pelo teclado: o campo em que você está mostra o foco de verdade, o menu "⋯" fecha com Esc ou clicando fora, e as Configurações prendem o foco enquanto estão abertas, com Esc fechando o painel.',
+          'Cada transmissão no palco passou a ter um controle só para o teclado e o leitor de tela, sem botões escondidos dentro de outro botão, e o controle de ganho do microfone não é mais lido duas vezes.',
+          'Os botões de clicar e tocar ficaram maiores: os ícones da barra lateral, o "⋯", os ícones de ação e os controles da janela agora têm 44×44 pixels (36 no layout compacto), sem mudar o desenho.',
+          'O visual ficou igual em todo lugar, com as mesmas cores, espaços e tamanhos de letra nas telas do app.',
+          'O código de amigo, o botão de sair e o convite de amigo passaram a ficar num lugar só em cada tela, sem repetir a mesma informação.',
+        ],
+      },
+      {
+        kind: 'correcao',
+        items: [
+          '"Novidades" agora abre pela barra do topo do app, ao lado dos controles da janela. Antes o histórico só existia na tela inicial antiga e quem usava o app não conseguia vê-lo.',
+          'Os avisos não ficam mais presos na tela: os erros das Configurações somem ao trocar de seção e ao fechar o painel, o texto do convite de amigo some ao fechar o menu e os avisos da sala têm um X para fechar e são anunciados pelo leitor de tela.',
+          'O mesmo erro de grupo não aparece mais duas vezes seguidas no painel.',
+          'O aviso de link copiado fica mais tempo na tela e o link pode ser selecionado e copiado à mão, com o mesmo comportamento do aviso da sala.',
+          'A bolinha verde ao lado das salas recentes saiu: ela dizia que a sala estava online mesmo com o app desconectado. O ponto verde agora só aparece para quem está online de verdade.',
+        ],
+      },
+    ],
+  },
+  {
     version: '0.10.0',
     date: '2026-12-14',
     groups: [
