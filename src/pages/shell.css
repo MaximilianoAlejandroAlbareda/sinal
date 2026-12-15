@@ -29,8 +29,8 @@
 
 .p-rail-item {
   position: relative;
-  width: 40px;
-  height: 40px;
+  width: 44px;
+  height: 44px;
   display: grid;
   place-items: center;
   border-radius: 12px;
@@ -55,7 +55,7 @@
 .p-rail-item[aria-current='true']::before {
   content: '';
   position: absolute;
-  left: -8px;
+  left: -6px;
   top: 50%;
   width: 3px;
   height: 22px;
@@ -309,8 +309,8 @@
 
 .p-more {
   flex: none;
-  width: 26px;
-  height: 26px;
+  width: 44px;
+  height: 44px;
   display: grid;
   place-items: center;
   border: 0;
@@ -329,7 +329,7 @@
 .p-menu {
   position: absolute;
   right: 4px;
-  top: 34px;
+  top: 52px;
   z-index: 6;
   min-width: 132px;
   display: flex;
@@ -412,8 +412,8 @@
 
 .p-icon-btn {
   flex: none;
-  width: 30px;
-  height: 30px;
+  width: 44px;
+  height: 44px;
   display: grid;
   place-items: center;
   border-radius: var(--radius-inner);
@@ -634,6 +634,21 @@
     top: 0;
     bottom: 0;
     box-shadow: 30px 0 70px rgba(0, 0, 0, 0.55);
+  }
+
+  .p-rail-item,
+  .p-more,
+  .p-icon-btn {
+    width: 36px;
+    height: 36px;
+  }
+
+  .p-rail-item[aria-current='true']::before {
+    left: -10px;
+  }
+
+  .p-menu {
+    top: 44px;
   }
 }
 
