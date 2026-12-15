@@ -4,8 +4,11 @@ import Room from './Room'
 import Settings from './Settings'
 import WindowControls from '../components/WindowControls'
 import Changelog from '../components/Changelog'
+import FriendCode from '../components/FriendCode'
+import InviteFriends from '../components/InviteFriends'
+import Logo from '../components/Logo'
+import SignOutButton from '../components/SignOutButton'
 import { ScreenIcon } from '../components/room/icons'
-import { Logo } from './Home'
 import { extractCode, randomCode, type Route } from '../lib/roomRoute'
 import { publicAppUrl } from '../lib/signaling'
 import { EMPTY_FRIENDS, EMPTY_GROUPS, type FriendsState, type GroupResult, type GroupsState } from '../lib/presence'
@@ -133,12 +136,10 @@ export default function Shell({
   const [friendBusy, setFriendBusy] = useState(false)
   const [friendError, setFriendError] = useState('')
   const [friendMessage, setFriendMessage] = useState('')
-  const [copiedCode, setCopiedCode] = useState(false)
   const [copiedLink, setCopiedLink] = useState(false)
   const [menuFor, setMenuFor] = useState<string | null>(null)
   const menuTriggerRef = useRef<HTMLButtonElement | null>(null)
   const [confirm, setConfirm] = useState<{ id: string; action: 'remove' | 'block' } | null>(null)
-  const [busy, setBusy] = useState(false)
   const [selectedGroup, setSelectedGroup] = useState<string | null>(() => localStorage.getItem(GROUP_KEY))
   const [creatingGroup, setCreatingGroup] = useState(false)
   const [groupName, setGroupName] = useState('')
@@ -254,16 +255,6 @@ export default function Shell({
     location.hash = `#/sala/${parsed}`
   }
 
-  async function signOut() {
-    if (!onSignOut) return
-    setBusy(true)
-    try {
-      await onSignOut()
-    } finally {
-      setBusy(false)
-    }
-  }
-
   async function runFriendAction(action: (() => Promise<string> | undefined) | undefined) {
     if (!action) return false
     setFriendBusy(true)
@@ -353,17 +344,6 @@ export default function Shell({
   async function acceptGroupInvite(id: string) {
     const result = await runGroupAction(onAcceptGroupInvite ? () => onAcceptGroupInvite(id) : undefined)
     if (result?.group) selectGroup(result.group)
-  }
-
-  async function copyFriendCode() {
-    if (!account) return
-    try {
-      await navigator.clipboard.writeText(account.code)
-      setCopiedCode(true)
-      window.setTimeout(() => setCopiedCode(false), 2000)
-    } catch {
-      setFriendError('Não foi possível copiar o código.')
-    }
   }
 
   async function copyInviteLink() {
@@ -568,28 +548,15 @@ export default function Shell({
                 <div>
                   <p className="p-label">Convidar amigo</p>
                   <ul className="p-list" style={{ marginTop: 6 }}>
-                    {inviteable.map((person) => (
-                      <li key={person.id} className="p-item p-item-row">
-                        <span className="p-item-text">
-                          <b>{person.name}</b>
-                          <span className="p-note">{person.online ? 'online' : 'offline'}</span>
-                        </span>
-                        <button
-                          type="button"
-                          className="button ghost small"
-                          disabled={groupBusy}
-                          onClick={() =>
-                            void runGroupAction(
-                              onInviteToGroup
-                                ? () => onInviteToGroup(activeGroup.id, person.id)
-                                : undefined,
-                            )
-                          }
-                        >
-                          Convidar
-                        </button>
-                      </li>
-                    ))}
+                    <InviteFriends
+                      friends={inviteable}
+                      disabled={groupBusy}
+                      onInvite={(id) => {
+                        void runGroupAction(
+                          onInviteToGroup ? () => onInviteToGroup(activeGroup.id, id) : undefined,
+                        )
+                      }}
+                    />
                   </ul>
                 </div>
               )}
@@ -957,12 +924,12 @@ export default function Shell({
           {!activeGroup && account ? (
             <div>
               <p className="p-label">Seu código</p>
-              <div className="p-code" style={{ marginTop: 8 }}>
-                <code>{account.code}</code>
-                <button type="button" className="button ghost small" onClick={() => void copyFriendCode()}>
-                  {copiedCode ? 'Copiado' : 'Copiar'}
-                </button>
-              </div>
+              <FriendCode
+                code={account.code}
+                variant="panel"
+                style={{ marginTop: 8 }}
+                onError={setFriendError}
+              />
             </div>
           ) : null}
         </div>
@@ -988,11 +955,7 @@ export default function Shell({
           >
             <GearIcon />
           </button>
-          {account && (
-            <button type="button" className="button ghost small" onClick={() => void signOut()} disabled={busy}>
-              Sair
-            </button>
-          )}
+          {account && <SignOutButton onSignOut={onSignOut} />}
         </div>
       </aside>
 
