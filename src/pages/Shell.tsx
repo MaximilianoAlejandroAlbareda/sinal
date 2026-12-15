@@ -472,7 +472,7 @@ export default function Shell({
               <p className="p-label">Salas</p>
 
               {activeGroup.owner && (
-                <div style={{ marginTop: 8 }}>
+                <div className="p-mt-8">
                   <input
                     className="p-name-input"
                     value={roomName}
@@ -495,7 +495,7 @@ export default function Shell({
                 </div>
               )}
 
-              <ul className="p-list" style={{ marginTop: 12 }}>
+              <ul className="p-list p-mt-12">
                 {activeGroup.rooms.map((room) => (
                   <li key={room.code} className="p-item p-item-row">
                     <button
@@ -531,7 +531,7 @@ export default function Shell({
               {activeGroup.owner && activeGroup.pending.length > 0 && (
                 <div>
                   <p className="p-label">Convites pendentes</p>
-                  <ul className="p-list" style={{ marginTop: 6 }}>
+                  <ul className="p-list p-mt-6">
                     {activeGroup.pending.map((invite) => (
                       <li key={invite.id} className="p-item p-item-row">
                         <span className="p-item-text">
@@ -547,7 +547,7 @@ export default function Shell({
               {activeGroup.owner && inviteable.length > 0 && (
                 <div>
                   <p className="p-label">Convidar amigo</p>
-                  <ul className="p-list" style={{ marginTop: 6 }}>
+                  <ul className="p-list p-mt-6">
                     <InviteFriends
                       friends={inviteable}
                       disabled={groupBusy}
@@ -600,7 +600,7 @@ export default function Shell({
           {!activeGroup && (
             <div>
               <p className="p-label">Entrar numa sala</p>
-              <div className="p-join" style={{ marginTop: 8 }}>
+              <div className="p-join p-mt-8">
                 <input
                   value={code}
                   onChange={(event) => setCode(event.target.value.toUpperCase())}
@@ -626,7 +626,7 @@ export default function Shell({
           {!activeGroup && recent.length > 0 && (
             <div>
               <p className="p-label">Salas recentes</p>
-              <ul className="p-list" style={{ marginTop: 6 }}>
+              <ul className="p-list p-mt-6">
                 {recent.map((item) => (
                   <li key={item}>
                     <button
@@ -635,7 +635,7 @@ export default function Shell({
                       aria-current={activeCode === item}
                       onClick={() => joinRoom(item)}
                     >
-                      <span className="p-dot is-online" aria-hidden="true" />
+                      <span className="p-dot" aria-hidden="true" />
                       <span className="p-row-name">Sala {item}</span>
                     </button>
                   </li>
@@ -650,7 +650,7 @@ export default function Shell({
                 <p className="p-label">Amigos</p>
                 <span className="p-note">{onlineCount} online</span>
               </div>
-              <div className="p-join" style={{ marginTop: 8 }}>
+              <div className="p-join p-mt-8">
                 <input
                   value={friendCode}
                   onChange={(event) => setFriendCode(event.target.value.toUpperCase())}
@@ -672,14 +672,14 @@ export default function Shell({
               </div>
 
               {nobodyYet && (
-                <p className="p-note" style={{ marginTop: 8 }}>
+                <p className="p-note p-mt-8">
                   Ninguém por aqui ainda. Passe seu código e adicione o de quem quiser adicionar.
                 </p>
               )}
 
               {/* Convite de sala vem primeiro: é o único com prazo curto e alguém esperando. */}
               {friends.invites.length > 0 && (
-                <ul className="p-list" style={{ marginTop: 6 }}>
+                <ul className="p-list p-mt-6">
                   {friends.invites.map((invite) => (
                     <li key={invite.id} className="p-item p-item-invite">
                       <span className="p-item-text">
@@ -710,7 +710,7 @@ export default function Shell({
               )}
 
               {groups.incoming.length > 0 && (
-                <ul className="p-list" style={{ marginTop: 6 }}>
+                <ul className="p-list p-mt-6">
                   {groups.incoming.map((invite) => (
                     <li key={invite.id} className="p-item p-item-invite">
                       <span className="p-item-text">
@@ -746,7 +746,7 @@ export default function Shell({
 
 
               {friends.incoming.length > 0 && (
-                <ul className="p-list" style={{ marginTop: 6 }}>
+                <ul className="p-list p-mt-6">
                   {friends.incoming.map((request) => (
                     <li key={request.id} className="p-item">
                       <span className="p-item-text">
@@ -777,7 +777,7 @@ export default function Shell({
               )}
 
               {friends.friends.length > 0 && (
-                <ul className="p-list" style={{ marginTop: 6 }}>
+                <ul className="p-list p-mt-6">
                   {friends.friends.map((person) => {
                     const confirming = confirm?.id === person.id ? confirm.action : null
                     return (
@@ -872,7 +872,7 @@ export default function Shell({
               )}
 
               {friends.outgoing.length > 0 && (
-                <ul className="p-list" style={{ marginTop: 6 }}>
+                <ul className="p-list p-mt-6">
                   {friends.outgoing.map((request) => (
                     <li key={request.id} className="p-item p-item-row">
                       <span className="p-item-text">
@@ -885,7 +885,7 @@ export default function Shell({
               )}
 
               {friends.blocked.length > 0 && (
-                <ul className="p-list" style={{ marginTop: 6 }}>
+                <ul className="p-list p-mt-6">
                   {friends.blocked.map((person) => (
                     <li key={person.id} className="p-item p-item-row">
                       <span className="p-item-text">
@@ -927,7 +927,7 @@ export default function Shell({
               <FriendCode
                 code={account.code}
                 variant="panel"
-                style={{ marginTop: 8 }}
+                className="p-mt-8"
                 onError={setFriendError}
               />
             </div>
@@ -1045,13 +1045,13 @@ export default function Shell({
       </main>
 
       {notice && (
-        <div className="p-notice" role="status">
+        <div className="toast" role="status">
           {notice}
         </div>
       )}
 
       {copyFallback && (
-        <div className="p-notice is-copy" role="status">
+        <div className="toast" role="status">
           <span>Copie o link abaixo:</span>
           <code>{copyFallback}</code>
         </div>

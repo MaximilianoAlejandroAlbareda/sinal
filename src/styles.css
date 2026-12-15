@@ -11,6 +11,10 @@
   --surface: #0a0c0e;
   --surface-2: #0d0d0d;
   --dock: #101213;
+  --surface-hover: #16181a;
+  --field: #0f1112;
+  --menu: #141618;
+  --muted-strong: #8f8f9a;
   --line: rgba(255, 255, 255, 0.06);
   --line-strong: rgba(255, 255, 255, 0.12);
   --text: #f5f5f7;
@@ -123,7 +127,7 @@ select {
 }
 
 .button:hover {
-  background: #16181a;
+  background: var(--surface-hover);
   border-color: rgba(255, 255, 255, 0.2);
 }
 
@@ -1543,7 +1547,7 @@ input:focus {
 }
 
 .toast {
-  position: absolute;
+  position: fixed;
   top: 72px;
   left: 50%;
   z-index: 30;
