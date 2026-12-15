@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import WindowControls from '../components/WindowControls'
 import { useDialogFocus } from '../hooks/useDialogFocus'
-import { Logo } from './Home'
+import Logo from '../components/Logo'
+import FriendCode from '../components/FriendCode'
+import SignOutButton from '../components/SignOutButton'
 import {
   DEFAULT_SETTINGS,
   QUALITY_LABEL,
@@ -69,7 +71,6 @@ export default function Settings({
   const [autoStart, setAutoStart] = useState<boolean | null>(null)
   const [autoStartError, setAutoStartError] = useState('')
   const [version, setVersion] = useState('')
-  const [copied, setCopied] = useState(false)
   const [busy, setBusy] = useState(false)
   const [authError, setAuthError] = useState('')
   const [message, setMessage] = useState('')
@@ -226,17 +227,6 @@ export default function Settings({
     }
   }
 
-  async function copyCode() {
-    if (!account) return
-    try {
-      await navigator.clipboard.writeText(account.code)
-      setCopied(true)
-      window.setTimeout(() => setCopied(false), 2000)
-    } catch {
-      setAuthError('Não foi possível copiar o código.')
-    }
-  }
-
   async function signIn() {
     if (!onSignIn) return
     setBusy(true)
@@ -338,16 +328,9 @@ export default function Settings({
               {account && (
                 <>
                   <div className="settings-row">
-                    <button type="button" className="button ghost small" onClick={() => void signOut()} disabled={busy}>
-                      Sair da conta
-                    </button>
+                    <SignOutButton onSignOut={signOut} label="Sair da conta" />
                   </div>
-                  <div className="friend-code">
-                    <span className="friend-code-value">{account.code}</span>
-                    <button type="button" className="button ghost small" onClick={() => void copyCode()}>
-                      {copied ? 'Copiado' : 'Copiar'}
-                    </button>
-                  </div>
+                  <FriendCode code={account.code} onError={setAuthError} />
                   <p className="settings-note">
                     Este é o seu código de amigo. Quem receber pede amizade com ele, e o pedido aparece na tela inicial.
                   </p>

@@ -1,32 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import WindowControls from '../components/WindowControls'
 import Changelog from '../components/Changelog'
+import Logo from '../components/Logo'
+import FriendCode from '../components/FriendCode'
+import SignOutButton from '../components/SignOutButton'
 import { extractCode, randomCode } from '../lib/roomRoute'
 import type { Account } from '../lib/identity'
 import { EMPTY_FRIENDS, type FriendsState } from '../lib/presence'
-
-export function Logo() {
-  const bars: [number, number][] = [
-    [1, 12],
-    [5, 17],
-    [9, 12],
-    [13, 5],
-    [17, 7],
-    [21, 14],
-    [25, 20],
-  ]
-
-  return (
-    <span className="logo">
-      <svg className="logo-mark" viewBox="0 0 28 28" aria-hidden="true">
-        {bars.map(([x, height]) => (
-          <rect key={x} x={x} y={14 - height / 2} width={2} height={height} rx={1} fill="currentColor" />
-        ))}
-      </svg>
-      <span className="logo-text">SINAL</span>
-    </span>
-  )
-}
 
 type HomeProps = {
   account?: Account | null
@@ -72,7 +52,6 @@ export default function Home({
   const [friendBusy, setFriendBusy] = useState(false)
   const [friendError, setFriendError] = useState('')
   const [friendMessage, setFriendMessage] = useState('')
-  const [copied, setCopied] = useState(false)
   const [confirmBlock, setConfirmBlock] = useState<string | null>(null)
   const [confirmRemove, setConfirmRemove] = useState<string | null>(null)
 
@@ -187,17 +166,6 @@ export default function Home({
     setConfirmRemove(null)
   }
 
-  async function copyFriendCode() {
-    if (!account) return
-    try {
-      await navigator.clipboard.writeText(account.code)
-      setCopied(true)
-      window.setTimeout(() => setCopied(false), 2000)
-    } catch {
-      setFriendError('Não foi possível copiar o código.')
-    }
-  }
-
   const usedInvite = useRef<string | null>(null)
   useEffect(() => {
     const invited = friendInvite?.trim().toUpperCase()
@@ -242,9 +210,7 @@ export default function Home({
                 {account ? (
                   <div className="account-chip">
                     <span className="account-name">{account.name}</span>
-                    <button type="button" className="button ghost small" onClick={signOut} disabled={busy}>
-                      Sair
-                    </button>
+                    <SignOutButton onSignOut={signOut} />
                   </div>
                 ) : (
                   <button type="button" className="button ghost small" onClick={signIn} disabled={busy}>
@@ -348,12 +314,7 @@ export default function Home({
             <span className="friend-note">{onlineCount} online</span>
           </div>
 
-          <div className="friend-code">
-            <span className="friend-code-value">{account.code}</span>
-            <button type="button" className="button ghost small" onClick={copyFriendCode}>
-              {copied ? 'Copiado' : 'Copiar'}
-            </button>
-          </div>
+          <FriendCode code={account.code} onError={setFriendError} />
 
           <div className="join-row">
             <input

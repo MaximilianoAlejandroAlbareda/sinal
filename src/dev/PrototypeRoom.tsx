@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import StageTile from '../components/room/StageTile'
 import { CameraIcon, CollapseIcon, ExpandIcon, EyeIcon, MicIcon, ScreenIcon } from '../components/room/icons'
-import { Logo } from '../pages/Home'
+import Logo from '../components/Logo'
+import WindowControls from '../components/WindowControls'
 
 type Kind = 'screen' | 'camera'
 
@@ -294,30 +295,7 @@ export default function PrototypeRoom() {
           </div>
 
           <div className="topbar-right">
-            {window.sinal?.isDesktop && (
-              <div className="window-controls">
-                <button type="button" onClick={() => void window.sinal?.minimizeWindow()} aria-label="Minimizar">
-                  <svg viewBox="0 0 12 12" aria-hidden="true">
-                    <path d="M3 6h6" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
-                  </svg>
-                </button>
-                <button type="button" onClick={() => void window.sinal?.toggleMaximizeWindow()} aria-label="Maximizar">
-                  <svg viewBox="0 0 12 12" aria-hidden="true">
-                    <rect x="3" y="3" width="6" height="6" fill="none" stroke="currentColor" strokeWidth="1.1" />
-                  </svg>
-                </button>
-                <button
-                  type="button"
-                  className="window-close"
-                  onClick={() => void window.sinal?.closeWindow()}
-                  aria-label="Fechar"
-                >
-                  <svg viewBox="0 0 12 12" aria-hidden="true">
-                    <path d="M3.4 3.4l5.2 5.2M8.6 3.4L3.4 8.6" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
-                  </svg>
-                </button>
-              </div>
-            )}
+            <WindowControls />
           </div>
         </header>
       )}

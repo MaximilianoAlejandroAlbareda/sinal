@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import WindowControls from '../components/WindowControls'
-import { Logo } from './Home'
+import Logo from '../components/Logo'
 import type { Account } from '../lib/identity'
 
 type Props = {
