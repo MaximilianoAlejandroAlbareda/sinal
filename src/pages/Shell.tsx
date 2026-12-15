@@ -136,6 +136,7 @@ export default function Shell({
   const [copiedCode, setCopiedCode] = useState(false)
   const [copiedLink, setCopiedLink] = useState(false)
   const [menuFor, setMenuFor] = useState<string | null>(null)
+  const menuTriggerRef = useRef<HTMLButtonElement | null>(null)
   const [confirm, setConfirm] = useState<{ id: string; action: 'remove' | 'block' } | null>(null)
   const [busy, setBusy] = useState(false)
   const [selectedGroup, setSelectedGroup] = useState<string | null>(() => localStorage.getItem(GROUP_KEY))
@@ -186,6 +187,7 @@ export default function Shell({
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return
       event.stopPropagation()
+      menuTriggerRef.current?.focus()
       setMenuFor(null)
     }
     document.addEventListener('pointerdown', onDown)
@@ -851,18 +853,19 @@ export default function Shell({
                             type="button"
                             className="p-more"
                             aria-label={`Ações para ${person.name}`}
-                            aria-haspopup="menu"
                             aria-expanded={menuFor === person.id}
-                            onClick={() => setMenuFor(menuFor === person.id ? null : person.id)}
+                            onClick={(event) => {
+                              menuTriggerRef.current = event.currentTarget
+                              setMenuFor(menuFor === person.id ? null : person.id)
+                            }}
                           >
                             ⋯
                           </button>
                         )}
                         {menuFor === person.id && !confirming && (
-                          <div className="p-menu" role="menu">
+                          <div className="p-menu">
                             <button
                               type="button"
-                              role="menuitem"
                               className="p-row"
                               disabled={!activeCode || !onInviteFriend || friendBusy}
                               onClick={() => {
@@ -875,7 +878,6 @@ export default function Shell({
                             </button>
                             <button
                               type="button"
-                              role="menuitem"
                               className="p-row"
                               onClick={() => {
                                 setMenuFor(null)
@@ -886,7 +888,6 @@ export default function Shell({
                             </button>
                             <button
                               type="button"
-                              role="menuitem"
                               className="p-row"
                               onClick={() => {
                                 setMenuFor(null)

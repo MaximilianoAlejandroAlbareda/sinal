@@ -140,11 +140,6 @@ export default function StageTile({
     }
   }, [stream])
 
-  function activate() {
-    if (!focusable) return
-    onToggleFocus?.()
-  }
-
   function toggleMute() {
     if (volume > 0) {
       onVolumeChange(0, volume)
@@ -157,12 +152,12 @@ export default function StageTile({
 
   return (
     <div className={`video-frame is-live${focused ? ' is-focused' : ''}`}>
-      {focusable && (
+      {focusable && !focused && (
         <button
           type="button"
           className="tile-focus"
-          onClick={activate}
-          aria-label={focused ? 'Voltar à grade' : `Focar a transmissão de ${name}`}
+          onClick={() => onToggleFocus?.()}
+          aria-label={`Focar a transmissão de ${name}`}
         />
       )}
 
@@ -190,10 +185,7 @@ export default function StageTile({
         <button
           type="button"
           className="tile-back"
-          onClick={(event) => {
-            event.stopPropagation()
-            onToggleFocus?.()
-          }}
+          onClick={() => onToggleFocus?.()}
           title="Voltar à grade"
           aria-label="Voltar à grade"
         >
@@ -218,10 +210,7 @@ export default function StageTile({
           <button
             type="button"
             className="tile-plate-eye"
-            onClick={(event) => {
-              event.stopPropagation()
-              onHideSelf()
-            }}
+            onClick={() => onHideSelf()}
             title="Ocultar preview"
             aria-label="Ocultar preview"
           >
@@ -230,7 +219,7 @@ export default function StageTile({
         )}
       </div>
 
-      <div className="stage-tools" onClick={(event) => event.stopPropagation()} onKeyDown={(event) => event.stopPropagation()}>
+      <div className="stage-tools">
 
         {!self && needsTap && hasAudio && (
           <button type="button" className="button ghost small" onClick={enableSound}>

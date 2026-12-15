@@ -395,9 +395,12 @@ export default function Settings({
                   max={GAIN_MAX}
                   step={0.05}
                   value={micGain}
+                  aria-valuetext={`${Math.round(micGain * 100)}%`}
                   onChange={(event) => chooseGain(Number(event.target.value))}
                 />
-                <span className="settings-value">{Math.round(micGain * 100)}%</span>
+                <span className="settings-value" aria-hidden="true">
+                  {Math.round(micGain * 100)}%
+                </span>
               </label>
 
               <label className="audio-pick">

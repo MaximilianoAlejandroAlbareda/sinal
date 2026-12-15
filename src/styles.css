@@ -1209,6 +1209,7 @@ input:focus {
   transition: opacity 0.18s ease;
 }
 
+.video-frame.is-focused .tile-back,
 .video-frame:hover .tile-back,
 .video-frame:focus-within .tile-back,
 .tile-back:focus-visible {
