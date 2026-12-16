@@ -271,6 +271,7 @@ function RoomView({
   const [prefs] = useState(readSettings)
   const [includeAudio, setIncludeAudio] = useState(prefs.audioDefault !== 'none')
   const [frozen, setFrozen] = useState(false)
+  const [frozenHidden, setFrozenHidden] = useState(false)
   const [shareError, setShareError] = useState('')
   const [focusedId, setFocusedId] = useState<string | null>(null)
   const [hideSelf, setHideSelf] = useState(() => localStorage.getItem('sinal:ocultar-preview') === '1')
@@ -319,12 +320,35 @@ function RoomView({
 
   const sharing = Boolean(localStream || localCameraStream)
 
-  function dismissAlerts() {
-    setShareError('')
-    setCameraError('')
-    setMicError('')
-    audio.clearWarning()
+  function dismissAlert(id: 'share' | 'camera' | 'mic' | 'audio' | 'frozen') {
+    if (id === 'share') setShareError('')
+    else if (id === 'camera') setCameraError('')
+    else if (id === 'mic') setMicError('')
+    else if (id === 'audio') audio.clearWarning()
+    else setFrozenHidden(true)
   }
+
+  const alerts = [
+    ...(shareError ? [{ id: 'share' as const, text: shareError }] : []),
+    ...(cameraError ? [{ id: 'camera' as const, text: cameraError }] : []),
+    ...(micError ? [{ id: 'mic' as const, text: micError }] : []),
+    ...(sharing && audioWarning ? [{ id: 'audio' as const, text: audioWarning }] : []),
+    ...(sharing && frozen && !frozenHidden ? [{ id: 'frozen' as const, text: '' }] : []),
+  ]
+  const alertKey = alerts.map((alert) => alert.id).join(',')
+
+  useEffect(() => {
+    if (!alertKey) return
+    const timer = window.setTimeout(() => {
+      for (const id of alertKey.split(',')) dismissAlert(id as 'share' | 'camera' | 'mic' | 'audio' | 'frozen')
+    }, 8000)
+    return () => window.clearTimeout(timer)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [alertKey])
+
+  useEffect(() => {
+    if (!frozen) setFrozenHidden(false)
+  }, [frozen])
 
   useEffect(() => {
     if (!localStream) setShareMenu(false)
@@ -1265,36 +1289,27 @@ function RoomView({
         )}
 
 
-        {(shareError || cameraError || micError || (sharing && (audioWarning || frozen))) && (
+        {alerts.length > 0 && (
           <div className="stage-alerts" role="alert">
-            <button
-              type="button"
-              className="stage-alerts-close"
-              onClick={dismissAlerts}
-              aria-label="Fechar avisos"
-            >
-              <svg viewBox="0 0 12 12" aria-hidden="true">
-                <path
-                  d="M3.4 3.4l5.2 5.2M8.6 3.4L3.4 8.6"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  fill="none"
-                />
-              </svg>
-            </button>
-            {shareError && <p className="stage-alert">{shareError}</p>}
-            {cameraError && <p className="stage-alert">{cameraError}</p>}
-            {micError && <p className="stage-alert">{micError}</p>}
-            {sharing && audioWarning && <p className="stage-alert">{audioWarning}</p>}
-            {sharing && frozen && (
-              <p className="stage-alert">
-                Quem está assistindo parou de receber imagem. Se o jogo está em{' '}
-                <strong>tela cheia exclusiva</strong>, o Windows não entrega essa imagem para a captura de
-                janela (só o modo <strong>janela sem bordas</strong> é capturável). Coloque o jogo nesse modo e
-                a imagem volta sozinha; se não voltar, encerre e transmita de novo.
-              </p>
-            )}
+            {alerts.map((alert) => (
+              <button
+                key={alert.id}
+                type="button"
+                className="stage-alert"
+                onClick={() => dismissAlert(alert.id)}
+              >
+                {alert.id === 'frozen' ? (
+                  <>
+                    Quem está assistindo parou de receber imagem. Se o jogo está em{' '}
+                    <strong>tela cheia exclusiva</strong>, o Windows não entrega essa imagem para a captura de
+                    janela (só o modo <strong>janela sem bordas</strong> é capturável). Coloque o jogo nesse
+                    modo e a imagem volta sozinha; se não voltar, encerre e transmita de novo.
+                  </>
+                ) : (
+                  alert.text
+                )}
+              </button>
+            ))}
           </div>
         )}
       </main>

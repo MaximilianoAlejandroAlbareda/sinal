@@ -257,6 +257,10 @@ export default function Shell({
   }, [room])
 
   useEffect(() => {
+    if (!account && section === 'friends') setSection('home')
+  }, [account, section])
+
+  useEffect(() => {
     if (selectedGroup) localStorage.setItem(GROUP_KEY, selectedGroup)
     else localStorage.removeItem(GROUP_KEY)
   }, [selectedGroup])
@@ -351,6 +355,7 @@ export default function Shell({
   }
 
   function openSection(next: 'home' | 'friends') {
+    if (next === 'friends' && !account) return
     const same = !selectedGroup && !creatingGroup && section === next
     setSelectedGroup(null)
     setSection(next)
@@ -460,6 +465,7 @@ export default function Shell({
   }
 
   function openFriends() {
+    if (!account) return
     setSection('friends')
     setSelectedGroup(null)
     setCreatingGroup(false)
@@ -492,17 +498,19 @@ export default function Shell({
       icon: 'screen' as const,
       run: () => joinRoom(item),
     })),
-    ...friends.friends.map((person) => ({
-      id: `friend-${person.id}`,
-      group: 'Amigos',
-      label: person.name,
-      meta: person.streaming ? `transmitindo em ${person.streaming}` : person.online ? 'online' : undefined,
-      avatar: initials(person.name) || '?',
-      run: () => {
-        if (person.streaming) joinRoom(person.streaming)
-        else openFriends()
-      },
-    })),
+    ...(account
+      ? friends.friends.map((person) => ({
+          id: `friend-${person.id}`,
+          group: 'Amigos',
+          label: person.name,
+          meta: person.streaming ? `transmitindo em ${person.streaming}` : person.online ? 'online' : undefined,
+          avatar: initials(person.name) || '?',
+          run: () => {
+            if (person.streaming) joinRoom(person.streaming)
+            else openFriends()
+          },
+        }))
+      : []),
   ]
 
   const onlineCount = friends.friends.filter((person) => person.online).length
@@ -530,18 +538,20 @@ export default function Shell({
         >
           <HomeIcon />
         </button>
-        <button
-          type="button"
-          className="p-rail-item"
-          aria-current={!selectedGroup && section === 'friends' ? 'true' : undefined}
-          title="Amigos"
-          aria-label="Amigos"
-          aria-expanded={!selectedGroup && section === 'friends' && panelOpen}
-          aria-controls="p-panel"
-          onClick={() => openSection('friends')}
-        >
-          <PeopleIcon />
-        </button>
+        {account && (
+          <button
+            type="button"
+            className="p-rail-item"
+            aria-current={!selectedGroup && section === 'friends' ? 'true' : undefined}
+            title="Amigos"
+            aria-label="Amigos"
+            aria-expanded={!selectedGroup && section === 'friends' && panelOpen}
+            aria-controls="p-panel"
+            onClick={() => openSection('friends')}
+          >
+            <PeopleIcon />
+          </button>
+        )}
         <span className="p-rail-sep" aria-hidden="true" />
         {groups.groups.map((group) => (
           <button
