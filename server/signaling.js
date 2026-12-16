@@ -42,7 +42,7 @@ function broadcast(room, payload, exceptWs) {
   }
 }
 
-const MAX_LIVE = 3
+const MAX_LIVE = 6
 
 function liveCount(room) {
   let count = 0
