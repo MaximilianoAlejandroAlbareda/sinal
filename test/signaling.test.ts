@@ -105,8 +105,8 @@ describe('servidor de sinalização', () => {
     a.close()
   })
 
-  it('recusa transmissão além do teto de três e avisa com notice', async () => {
-    const clients = [connect(), connect(), connect(), connect()]
+  it('recusa transmissão além do teto de seis e avisa com notice', async () => {
+    const clients = Array.from({ length: 7 }, () => connect())
     await Promise.all(clients.map((client) => client.opened))
     for (const [index, client] of clients.entries()) {
       client.send({ type: 'join', room: 'TST2', name: `P${index}`, clientId: `c${index}`, replace: true })
@@ -119,19 +119,23 @@ describe('servidor de sinalização', () => {
       }
     }
 
-    for (let index = 0; index < 3; index += 1) {
+    for (let index = 0; index < 6; index += 1) {
       clients[index].send({ type: 'live', live: true, video: true })
       for (const client of clients) await client.next()
     }
 
-    clients[3].send({ type: 'live', live: true, video: true })
-    expect(await clients[3].next()).toMatchObject({ type: 'notice', code: 'limit' })
+    clients[6].send({ type: 'live', live: true, video: true })
+    expect(await clients[6].next()).toMatchObject({
+      type: 'notice',
+      code: 'limit',
+      message: expect.stringContaining('6'),
+    })
 
     for (const client of clients) client.close()
   })
 
   it('microfone sozinho não ocupa vaga no teto de vídeo', async () => {
-    const clients = [connect(), connect(), connect(), connect(), connect()]
+    const clients = Array.from({ length: 8 }, () => connect())
     await Promise.all(clients.map((client) => client.opened))
     for (const [index, client] of clients.entries()) {
       client.send({ type: 'join', room: 'TST4', name: `P${index}`, clientId: `m${index}`, replace: true })
@@ -143,27 +147,27 @@ describe('servidor de sinalização', () => {
       }
     }
 
-    for (let index = 0; index < 3; index += 1) {
+    for (let index = 0; index < 6; index += 1) {
       clients[index].send({ type: 'live', live: true, video: true })
       for (const client of clients) await client.next()
     }
 
-    clients[3].send({ type: 'live', live: true, video: false })
+    clients[6].send({ type: 'live', live: true, video: false })
     for (const client of clients) expect(await client.next()).toMatchObject({ type: 'live', live: true, video: false })
 
-    clients[4].send({ type: 'live', live: true, video: true })
-    expect(await clients[4].next()).toMatchObject({ type: 'notice', code: 'limit' })
+    clients[7].send({ type: 'live', live: true, video: true })
+    expect(await clients[7].next()).toMatchObject({ type: 'notice', code: 'limit' })
 
     clients[0].send({ type: 'live', live: false })
     for (const client of clients) await client.next()
-    clients[4].send({ type: 'live', live: true, video: true })
+    clients[7].send({ type: 'live', live: true, video: true })
     for (const client of clients) expect(await client.next()).toMatchObject({ type: 'live', live: true, video: true })
 
     for (const client of clients) client.close()
   })
 
   it('quem já está no microfone precisa de vaga ao ligar o vídeo', async () => {
-    const clients = [connect(), connect(), connect(), connect()]
+    const clients = Array.from({ length: 7 }, () => connect())
     await Promise.all(clients.map((client) => client.opened))
     for (const [index, client] of clients.entries()) {
       client.send({ type: 'join', room: 'TST5', name: `Q${index}`, clientId: `v${index}`, replace: true })
@@ -175,16 +179,16 @@ describe('servidor de sinalização', () => {
       }
     }
 
-    for (let index = 0; index < 3; index += 1) {
+    for (let index = 0; index < 6; index += 1) {
       clients[index].send({ type: 'live', live: true, video: true })
       for (const client of clients) await client.next()
     }
 
-    clients[3].send({ type: 'live', live: true, video: false })
+    clients[6].send({ type: 'live', live: true, video: false })
     for (const client of clients) await client.next()
 
-    clients[3].send({ type: 'live', live: true, video: true })
-    expect(await clients[3].next()).toMatchObject({ type: 'notice', code: 'limit' })
+    clients[6].send({ type: 'live', live: true, video: true })
+    expect(await clients[6].next()).toMatchObject({ type: 'notice', code: 'limit' })
 
     for (const client of clients) client.close()
   })
