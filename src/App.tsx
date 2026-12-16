@@ -19,18 +19,15 @@ import { readSettings } from './lib/settings'
 
 export { parseHash } from './lib/roomRoute'
 
-const PROTOTYPE_START_HASH = '#/proto'
 const PROTOTYPE_ROOM_HASH = '#/proto/palco'
-const PrototypeHome = import.meta.env.DEV ? lazy(() => import('./dev/PrototypeHome')) : null
 const PrototypeRoom = import.meta.env.DEV ? lazy(() => import('./dev/PrototypeRoom')) : null
 
-type Prototype = 'inicio' | 'sala' | null
+type Prototype = 'sala' | null
 
 function prototypeRoute(hash: string): Prototype {
-  if (!PrototypeHome) return null
+  if (!PrototypeRoom) return null
   const clean = hash.replace(/\/+$/, '')
   if (clean === PROTOTYPE_ROOM_HASH) return 'sala'
-  if (clean === PROTOTYPE_START_HASH) return 'inicio'
   return null
 }
 
@@ -161,11 +158,7 @@ export default function App() {
   return (
     <>
       <UpdateBanner />
-      {prototype === 'inicio' && PrototypeHome ? (
-        <Suspense fallback={null}>
-          <PrototypeHome />
-        </Suspense>
-      ) : prototype === 'sala' && PrototypeRoom ? (
+      {prototype === 'sala' && PrototypeRoom ? (
         <Suspense fallback={null}>
           <PrototypeRoom />
         </Suspense>

@@ -28,6 +28,9 @@ import { appInviteLink } from '../lib/invite'
 import { readSettings } from '../lib/settings'
 import { useDialogFocus } from '../hooks/useDialogFocus'
 import { hasAudibleAudio, planStageTiles } from '../lib/stage'
+import InviteFriends from '../components/InviteFriends'
+import Logo from '../components/Logo'
+import WindowControls from '../components/WindowControls'
 import StageTile from '../components/room/StageTile'
 import DebugPanel from '../components/room/DebugPanel'
 import RemoteAudio from '../components/room/RemoteAudio'
@@ -40,7 +43,6 @@ import {
   MicIcon,
   ScreenIcon,
 } from '../components/room/icons'
-import { Logo } from './Home'
 import type { FriendsState } from '../lib/presence'
 
 type Props = {
@@ -55,8 +57,6 @@ type Props = {
 
 function InviteFriendsMenu({ friends, onInvite }: { friends: FriendsState; onInvite: (id: string) => Promise<string> }) {
   const [open, setOpen] = useState(false)
-  const [note, setNote] = useState('')
-  const [busy, setBusy] = useState<string | null>(null)
   const menuRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -77,40 +77,19 @@ function InviteFriendsMenu({ friends, onInvite }: { friends: FriendsState; onInv
     }
   }, [open])
 
-  async function send(id: string) {
-    setBusy(id)
-    try {
-      setNote(await onInvite(id))
-    } catch (err) {
-      setNote(err instanceof Error ? err.message : 'Não foi possível convidar.')
-    } finally {
-      setBusy(null)
-    }
-  }
-
   if (!friends.friends.length) return null
   return (
     <div className="share-menu" ref={menuRef}>
       <button
         type="button"
         className="button ghost small"
-        onClick={() => setOpen((value) => !value)}
+        onClick={() => setOpen((current) => !current)}
         aria-haspopup="menu"
         aria-expanded={open}
       >
         Convidar amigo
       </button>
-      {open && (
-        <div className="share-menu-list" role="menu">
-          {friends.friends.map((person) => (
-            <button key={person.id} type="button" role="menuitem" disabled={busy === person.id} onClick={() => void send(person.id)}>
-              {person.name}
-              {person.online ? '' : ' (offline)'}
-            </button>
-          ))}
-          {note && <p className="friend-note">{note}</p>}
-        </div>
-      )}
+      {open && <InviteFriends variant="menu" friends={friends.friends} onInvite={onInvite} />}
     </div>
   )
 }
@@ -294,7 +273,6 @@ function RoomView({
   const [dockHidden, setDockHidden] = useState(false)
   const [hideSelf, setHideSelf] = useState(() => localStorage.getItem('sinal:ocultar-preview') === '1')
   const [immersive, setImmersive] = useState(false)
-  const [maximized, setMaximized] = useState(false)
   const [toast, setToast] = useState<{ title: string; link?: string } | null>(null)
   const [copied, setCopied] = useState(false)
   const [volumes, setVolumes] = useState<Volumes>(readVolumes)
@@ -338,6 +316,13 @@ function RoomView({
   const audioWarning = audio.warning
 
   const sharing = Boolean(localStream || localCameraStream)
+
+  function dismissAlerts() {
+    setShareError('')
+    setCameraError('')
+    setMicError('')
+    audio.clearWarning()
+  }
 
   useEffect(() => {
     if (!localStream) setShareMenu(false)
@@ -413,7 +398,6 @@ function RoomView({
   useEffect(() => {
     if (window.sinal?.onWindowState) {
       return window.sinal.onWindowState((next) => {
-        setMaximized(next.maximized)
         setImmersive(next.fullscreen)
         fsPending.current = null
       })
@@ -720,14 +704,6 @@ function RoomView({
   useEffect(() => {
     toggleImmersiveRef.current = () => void toggleImmersive()
   })
-
-  async function toggleMaximize() {
-    if (!window.sinal) return
-    try {
-      setMaximized(Boolean(await window.sinal.toggleMaximizeWindow()))
-    } catch {
-    }
-  }
 
   async function refreshDevices() {
     try {
@@ -1156,43 +1132,7 @@ function RoomView({
           <div className="topbar-right">
             {friends && onInvite && <InviteFriendsMenu friends={friends} onInvite={onInvite} />}
 
-            {window.sinal?.isDesktop && (
-              <div className="window-controls">
-                <button type="button" onClick={() => void window.sinal?.minimizeWindow()} aria-label="Minimizar">
-                  <svg viewBox="0 0 12 12" aria-hidden="true">
-                    <path d="M3 6h6" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
-                  </svg>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void toggleMaximize()}
-                  aria-label={maximized ? 'Restaurar' : 'Maximizar'}
-                >
-                  <svg viewBox="0 0 12 12" aria-hidden="true">
-                    {maximized ? (
-                      <path d="M3.4 4.6h4v4h-4zM4.6 3.4h4v4" fill="none" stroke="currentColor" strokeWidth="1.1" />
-                    ) : (
-                      <rect x="3" y="3" width="6" height="6" fill="none" stroke="currentColor" strokeWidth="1.1" />
-                    )}
-                  </svg>
-                </button>
-                <button
-                  type="button"
-                  className="window-close"
-                  onClick={() => void window.sinal?.closeWindow()}
-                  aria-label="Fechar"
-                >
-                  <svg viewBox="0 0 12 12" aria-hidden="true">
-                    <path
-                      d="M3.4 3.4l5.2 5.2M8.6 3.4L3.4 8.6"
-                      stroke="currentColor"
-                      strokeWidth="1.2"
-                      strokeLinecap="round"
-                    />
-                  </svg>
-                </button>
-              </div>
-            )}
+            <WindowControls />
           </div>
         </header>
       )}
@@ -1323,7 +1263,23 @@ function RoomView({
 
 
         {(shareError || cameraError || micError || (sharing && (audioWarning || frozen))) && (
-          <div className="stage-alerts">
+          <div className="stage-alerts" role="alert">
+            <button
+              type="button"
+              className="stage-alerts-close"
+              onClick={dismissAlerts}
+              aria-label="Fechar avisos"
+            >
+              <svg viewBox="0 0 12 12" aria-hidden="true">
+                <path
+                  d="M3.4 3.4l5.2 5.2M8.6 3.4L3.4 8.6"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  fill="none"
+                />
+              </svg>
+            </button>
             {shareError && <p className="stage-alert">{shareError}</p>}
             {cameraError && <p className="stage-alert">{cameraError}</p>}
             {micError && <p className="stage-alert">{micError}</p>}

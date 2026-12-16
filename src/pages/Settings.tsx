@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import WindowControls from '../components/WindowControls'
-import { Logo } from './Home'
+import { useDialogFocus } from '../hooks/useDialogFocus'
+import Logo from '../components/Logo'
+import FriendCode from '../components/FriendCode'
+import SignOutButton from '../components/SignOutButton'
 import {
   DEFAULT_SETTINGS,
   QUALITY_LABEL,
@@ -68,12 +71,12 @@ export default function Settings({
   const [autoStart, setAutoStart] = useState<boolean | null>(null)
   const [autoStartError, setAutoStartError] = useState('')
   const [version, setVersion] = useState('')
-  const [copied, setCopied] = useState(false)
   const [busy, setBusy] = useState(false)
   const [authError, setAuthError] = useState('')
   const [message, setMessage] = useState('')
   const [saved, setSaved] = useState(false)
   const savedTimer = useRef(0)
+  const panelRef = useRef<HTMLDivElement>(null)
   const [section, setSection] = useState<SectionId>(() => (account ? 'conta' : 'voz'))
   const [draftName, setDraftName] = useState(name)
 
@@ -91,6 +94,8 @@ export default function Settings({
       setDeviceError('Não foi possível listar os aparelhos de áudio e vídeo.')
     }
   }
+
+  useDialogFocus(panelRef, { open: Boolean(embedded), onClose })
 
   useEffect(() => {
     void refreshDevices()
@@ -113,6 +118,14 @@ export default function Settings({
     setSaved(true)
     window.clearTimeout(savedTimer.current)
     savedTimer.current = window.setTimeout(() => setSaved(false), 2000)
+  }
+
+  function goToSection(next: SectionId) {
+    setSection(next)
+    setMicError('')
+    setAutoStartError('')
+    setAuthError('')
+    setMessage('')
   }
 
   function stopMicTest() {
@@ -214,17 +227,6 @@ export default function Settings({
     }
   }
 
-  async function copyCode() {
-    if (!account) return
-    try {
-      await navigator.clipboard.writeText(account.code)
-      setCopied(true)
-      window.setTimeout(() => setCopied(false), 2000)
-    } catch {
-      setAuthError('Não foi possível copiar o código.')
-    }
-  }
-
   async function signIn() {
     if (!onSignIn) return
     setBusy(true)
@@ -289,7 +291,7 @@ export default function Settings({
               <button
                 key={item.id}
                 type="button"
-                onClick={() => setSection(item.id)}
+                onClick={() => goToSection(item.id)}
                 aria-current={section === item.id ? 'page' : undefined}
               >
                 {item.label}
@@ -326,16 +328,9 @@ export default function Settings({
               {account && (
                 <>
                   <div className="settings-row">
-                    <button type="button" className="button ghost small" onClick={() => void signOut()} disabled={busy}>
-                      Sair da conta
-                    </button>
+                    <SignOutButton onSignOut={signOut} label="Sair da conta" />
                   </div>
-                  <div className="friend-code">
-                    <span className="friend-code-value">{account.code}</span>
-                    <button type="button" className="button ghost small" onClick={() => void copyCode()}>
-                      {copied ? 'Copiado' : 'Copiar'}
-                    </button>
-                  </div>
+                  <FriendCode code={account.code} onError={setAuthError} />
                   <p className="settings-note">
                     Este é o seu código de amigo. Quem receber pede amizade com ele, e o pedido aparece na tela inicial.
                   </p>
@@ -383,10 +378,12 @@ export default function Settings({
                   max={GAIN_MAX}
                   step={0.05}
                   value={micGain}
+                  aria-valuetext={`${Math.round(micGain * 100)}%`}
                   onChange={(event) => chooseGain(Number(event.target.value))}
-                  aria-label="Ganho do microfone"
                 />
-                <span className="settings-value">{Math.round(micGain * 100)}%</span>
+                <span className="settings-value" aria-hidden="true">
+                  {Math.round(micGain * 100)}%
+                </span>
               </label>
 
               <label className="audio-pick">
@@ -510,7 +507,14 @@ export default function Settings({
 
   if (embedded) {
     return (
-      <div className="settings-panel" role="dialog" aria-label="Configurações">
+      <div
+        ref={panelRef}
+        className="settings-panel"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Configurações"
+        tabIndex={-1}
+      >
         <div className="settings-panel-head">
           <button type="button" className="button ghost small" onClick={onClose}>
             Fechar

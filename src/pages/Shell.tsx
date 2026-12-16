@@ -3,8 +3,12 @@ import './shell.css'
 import Room from './Room'
 import Settings from './Settings'
 import WindowControls from '../components/WindowControls'
+import Changelog from '../components/Changelog'
+import FriendCode from '../components/FriendCode'
+import InviteFriends from '../components/InviteFriends'
+import Logo from '../components/Logo'
+import SignOutButton from '../components/SignOutButton'
 import { ScreenIcon } from '../components/room/icons'
-import { Logo } from './Home'
 import { extractCode, randomCode, type Route } from '../lib/roomRoute'
 import { publicAppUrl } from '../lib/signaling'
 import { EMPTY_FRIENDS, EMPTY_GROUPS, type FriendsState, type GroupResult, type GroupsState } from '../lib/presence'
@@ -132,11 +136,10 @@ export default function Shell({
   const [friendBusy, setFriendBusy] = useState(false)
   const [friendError, setFriendError] = useState('')
   const [friendMessage, setFriendMessage] = useState('')
-  const [copiedCode, setCopiedCode] = useState(false)
   const [copiedLink, setCopiedLink] = useState(false)
   const [menuFor, setMenuFor] = useState<string | null>(null)
+  const menuTriggerRef = useRef<HTMLButtonElement | null>(null)
   const [confirm, setConfirm] = useState<{ id: string; action: 'remove' | 'block' } | null>(null)
-  const [busy, setBusy] = useState(false)
   const [selectedGroup, setSelectedGroup] = useState<string | null>(() => localStorage.getItem(GROUP_KEY))
   const [creatingGroup, setCreatingGroup] = useState(false)
   const [groupName, setGroupName] = useState('')
@@ -144,6 +147,7 @@ export default function Shell({
   const [groupBusy, setGroupBusy] = useState(false)
   const [groupError, setGroupError] = useState('')
   const [groupMessage, setGroupMessage] = useState('')
+  const [copyFallback, setCopyFallback] = useState('')
 
   const activeCode = room?.code ?? null
   const activeGroup = groups.groups.find((group) => group.id === selectedGroup) ?? null
@@ -163,10 +167,37 @@ export default function Shell({
   }, [notice])
 
   useEffect(() => {
+    if (!copyFallback) return
+    const timer = window.setTimeout(() => setCopyFallback(''), 8000)
+    return () => window.clearTimeout(timer)
+  }, [copyFallback])
+
+  useEffect(() => {
     const onResize = () => setPanelOpen(window.innerWidth > 1024)
     window.addEventListener('resize', onResize)
     return () => window.removeEventListener('resize', onResize)
   }, [])
+
+  useEffect(() => {
+    if (!menuFor) return
+    const onDown = (event: PointerEvent) => {
+      const target = event.target
+      if (target instanceof Element && (target.closest('.p-menu') || target.closest('.p-more'))) return
+      setMenuFor(null)
+    }
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      event.stopPropagation()
+      menuTriggerRef.current?.focus()
+      setMenuFor(null)
+    }
+    document.addEventListener('pointerdown', onDown)
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('pointerdown', onDown)
+      document.removeEventListener('keydown', onKey)
+    }
+  }, [menuFor])
 
   function rememberRecent(code: string) {
     setRecent((current) => {
@@ -222,16 +253,6 @@ export default function Shell({
     setError('')
     setCode('')
     location.hash = `#/sala/${parsed}`
-  }
-
-  async function signOut() {
-    if (!onSignOut) return
-    setBusy(true)
-    try {
-      await onSignOut()
-    } finally {
-      setBusy(false)
-    }
   }
 
   async function runFriendAction(action: (() => Promise<string> | undefined) | undefined) {
@@ -325,17 +346,6 @@ export default function Shell({
     if (result?.group) selectGroup(result.group)
   }
 
-  async function copyFriendCode() {
-    if (!account) return
-    try {
-      await navigator.clipboard.writeText(account.code)
-      setCopiedCode(true)
-      window.setTimeout(() => setCopiedCode(false), 2000)
-    } catch {
-      setFriendError('Não foi possível copiar o código.')
-    }
-  }
-
   async function copyInviteLink() {
     if (!activeCode) return
     const publicUrl = publicAppUrl()
@@ -347,7 +357,7 @@ export default function Shell({
       setCopiedLink(true)
       window.setTimeout(() => setCopiedLink(false), 2000)
     } catch {
-      setNotice(`Copie o link: ${link}`)
+      setCopyFallback(link)
     }
   }
 
@@ -462,7 +472,7 @@ export default function Shell({
               <p className="p-label">Salas</p>
 
               {activeGroup.owner && (
-                <div style={{ marginTop: 8 }}>
+                <div className="p-mt-8">
                   <input
                     className="p-name-input"
                     value={roomName}
@@ -485,7 +495,7 @@ export default function Shell({
                 </div>
               )}
 
-              <ul className="p-list" style={{ marginTop: 12 }}>
+              <ul className="p-list p-mt-12">
                 {activeGroup.rooms.map((room) => (
                   <li key={room.code} className="p-item p-item-row">
                     <button
@@ -521,7 +531,7 @@ export default function Shell({
               {activeGroup.owner && activeGroup.pending.length > 0 && (
                 <div>
                   <p className="p-label">Convites pendentes</p>
-                  <ul className="p-list" style={{ marginTop: 6 }}>
+                  <ul className="p-list p-mt-6">
                     {activeGroup.pending.map((invite) => (
                       <li key={invite.id} className="p-item p-item-row">
                         <span className="p-item-text">
@@ -537,39 +547,20 @@ export default function Shell({
               {activeGroup.owner && inviteable.length > 0 && (
                 <div>
                   <p className="p-label">Convidar amigo</p>
-                  <ul className="p-list" style={{ marginTop: 6 }}>
-                    {inviteable.map((person) => (
-                      <li key={person.id} className="p-item p-item-row">
-                        <span className="p-item-text">
-                          <b>{person.name}</b>
-                          <span className="p-note">{person.online ? 'online' : 'offline'}</span>
-                        </span>
-                        <button
-                          type="button"
-                          className="button ghost small"
-                          disabled={groupBusy}
-                          onClick={() =>
-                            void runGroupAction(
-                              onInviteToGroup
-                                ? () => onInviteToGroup(activeGroup.id, person.id)
-                                : undefined,
-                            )
-                          }
-                        >
-                          Convidar
-                        </button>
-                      </li>
-                    ))}
+                  <ul className="p-list p-mt-6">
+                    <InviteFriends
+                      friends={inviteable}
+                      disabled={groupBusy}
+                      onInvite={(id) => {
+                        void runGroupAction(
+                          onInviteToGroup ? () => onInviteToGroup(activeGroup.id, id) : undefined,
+                        )
+                      }}
+                    />
                   </ul>
                 </div>
               )}
 
-              {groupError && (
-                <p className="field-error" role="alert">
-                  {groupError}
-                </p>
-              )}
-              {groupMessage && <p className="p-note">{groupMessage}</p>}
             </div>
           )}
 
@@ -594,11 +585,6 @@ export default function Shell({
               >
                 Criar grupo
               </button>
-              {groupError && (
-                <p className="field-error" role="alert">
-                  {groupError}
-                </p>
-              )}
             </div>
           )}
 
@@ -614,7 +600,7 @@ export default function Shell({
           {!activeGroup && (
             <div>
               <p className="p-label">Entrar numa sala</p>
-              <div className="p-join" style={{ marginTop: 8 }}>
+              <div className="p-join p-mt-8">
                 <input
                   value={code}
                   onChange={(event) => setCode(event.target.value.toUpperCase())}
@@ -640,7 +626,7 @@ export default function Shell({
           {!activeGroup && recent.length > 0 && (
             <div>
               <p className="p-label">Salas recentes</p>
-              <ul className="p-list" style={{ marginTop: 6 }}>
+              <ul className="p-list p-mt-6">
                 {recent.map((item) => (
                   <li key={item}>
                     <button
@@ -649,7 +635,7 @@ export default function Shell({
                       aria-current={activeCode === item}
                       onClick={() => joinRoom(item)}
                     >
-                      <span className="p-dot is-online" aria-hidden="true" />
+                      <span className="p-dot" aria-hidden="true" />
                       <span className="p-row-name">Sala {item}</span>
                     </button>
                   </li>
@@ -664,7 +650,7 @@ export default function Shell({
                 <p className="p-label">Amigos</p>
                 <span className="p-note">{onlineCount} online</span>
               </div>
-              <div className="p-join" style={{ marginTop: 8 }}>
+              <div className="p-join p-mt-8">
                 <input
                   value={friendCode}
                   onChange={(event) => setFriendCode(event.target.value.toUpperCase())}
@@ -686,14 +672,14 @@ export default function Shell({
               </div>
 
               {nobodyYet && (
-                <p className="p-note" style={{ marginTop: 8 }}>
+                <p className="p-note p-mt-8">
                   Ninguém por aqui ainda. Passe seu código e adicione o de quem quiser adicionar.
                 </p>
               )}
 
               {/* Convite de sala vem primeiro: é o único com prazo curto e alguém esperando. */}
               {friends.invites.length > 0 && (
-                <ul className="p-list" style={{ marginTop: 6 }}>
+                <ul className="p-list p-mt-6">
                   {friends.invites.map((invite) => (
                     <li key={invite.id} className="p-item p-item-invite">
                       <span className="p-item-text">
@@ -724,7 +710,7 @@ export default function Shell({
               )}
 
               {groups.incoming.length > 0 && (
-                <ul className="p-list" style={{ marginTop: 6 }}>
+                <ul className="p-list p-mt-6">
                   {groups.incoming.map((invite) => (
                     <li key={invite.id} className="p-item p-item-invite">
                       <span className="p-item-text">
@@ -758,15 +744,9 @@ export default function Shell({
                 </ul>
               )}
 
-              {groupError && (
-                <p className="field-error" role="alert">
-                  {groupError}
-                </p>
-              )}
-              {groupMessage && <p className="p-note">{groupMessage}</p>}
 
               {friends.incoming.length > 0 && (
-                <ul className="p-list" style={{ marginTop: 6 }}>
+                <ul className="p-list p-mt-6">
                   {friends.incoming.map((request) => (
                     <li key={request.id} className="p-item">
                       <span className="p-item-text">
@@ -797,7 +777,7 @@ export default function Shell({
               )}
 
               {friends.friends.length > 0 && (
-                <ul className="p-list" style={{ marginTop: 6 }}>
+                <ul className="p-list p-mt-6">
                   {friends.friends.map((person) => {
                     const confirming = confirm?.id === person.id ? confirm.action : null
                     return (
@@ -840,18 +820,19 @@ export default function Shell({
                             type="button"
                             className="p-more"
                             aria-label={`Ações para ${person.name}`}
-                            aria-haspopup="menu"
                             aria-expanded={menuFor === person.id}
-                            onClick={() => setMenuFor(menuFor === person.id ? null : person.id)}
+                            onClick={(event) => {
+                              menuTriggerRef.current = event.currentTarget
+                              setMenuFor(menuFor === person.id ? null : person.id)
+                            }}
                           >
                             ⋯
                           </button>
                         )}
                         {menuFor === person.id && !confirming && (
-                          <div className="p-menu" role="menu">
+                          <div className="p-menu">
                             <button
                               type="button"
-                              role="menuitem"
                               className="p-row"
                               disabled={!activeCode || !onInviteFriend || friendBusy}
                               onClick={() => {
@@ -864,7 +845,6 @@ export default function Shell({
                             </button>
                             <button
                               type="button"
-                              role="menuitem"
                               className="p-row"
                               onClick={() => {
                                 setMenuFor(null)
@@ -875,7 +855,6 @@ export default function Shell({
                             </button>
                             <button
                               type="button"
-                              role="menuitem"
                               className="p-row"
                               onClick={() => {
                                 setMenuFor(null)
@@ -893,7 +872,7 @@ export default function Shell({
               )}
 
               {friends.outgoing.length > 0 && (
-                <ul className="p-list" style={{ marginTop: 6 }}>
+                <ul className="p-list p-mt-6">
                   {friends.outgoing.map((request) => (
                     <li key={request.id} className="p-item p-item-row">
                       <span className="p-item-text">
@@ -906,7 +885,7 @@ export default function Shell({
               )}
 
               {friends.blocked.length > 0 && (
-                <ul className="p-list" style={{ marginTop: 6 }}>
+                <ul className="p-list p-mt-6">
                   {friends.blocked.map((person) => (
                     <li key={person.id} className="p-item p-item-row">
                       <span className="p-item-text">
@@ -935,15 +914,22 @@ export default function Shell({
             </div>
           )}
 
+          {groupError && (
+            <p className="field-error" role="alert">
+              {groupError}
+            </p>
+          )}
+          {groupMessage && <p className="p-note">{groupMessage}</p>}
+
           {!activeGroup && account ? (
             <div>
               <p className="p-label">Seu código</p>
-              <div className="p-code" style={{ marginTop: 8 }}>
-                <code>{account.code}</code>
-                <button type="button" className="button ghost small" onClick={() => void copyFriendCode()}>
-                  {copiedCode ? 'Copiado' : 'Copiar'}
-                </button>
-              </div>
+              <FriendCode
+                code={account.code}
+                variant="panel"
+                className="p-mt-8"
+                onError={setFriendError}
+              />
             </div>
           ) : null}
         </div>
@@ -969,11 +955,7 @@ export default function Shell({
           >
             <GearIcon />
           </button>
-          {account && (
-            <button type="button" className="button ghost small" onClick={() => void signOut()} disabled={busy}>
-              Sair
-            </button>
-          )}
+          {account && <SignOutButton onSignOut={onSignOut} />}
         </div>
       </aside>
 
@@ -997,6 +979,7 @@ export default function Shell({
                 {copiedLink ? 'Link copiado' : 'Copiar link'}
               </button>
             )}
+            <Changelog />
             <WindowControls className="p-window-controls" />
           </div>
         </header>
@@ -1062,8 +1045,15 @@ export default function Shell({
       </main>
 
       {notice && (
-        <div className="p-notice" role="status">
+        <div className="toast" role="status">
           {notice}
+        </div>
+      )}
+
+      {copyFallback && (
+        <div className="toast" role="status">
+          <span>Copie o link abaixo:</span>
+          <code>{copyFallback}</code>
         </div>
       )}
     </div>
