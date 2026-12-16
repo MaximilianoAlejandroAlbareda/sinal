@@ -14,6 +14,18 @@ export const KIND_LABEL: Record<ChangeKind, string> = {
 
 export const RELEASES: Release[] = [
   {
+    version: '0.12.1',
+    date: '2026-12-16',
+    groups: [
+      {
+        kind: 'correcao',
+        items: [
+          'A lista de versões das Novidades voltou a rolar no app: o painel inteiro ficava preso à área de arrastar a janela, então o mouse não rolava o conteúdo. No navegador já funcionava.',
+        ],
+      },
+    ],
+  },
+  {
     version: '0.12.0',
     date: '2026-12-16',
     groups: [
