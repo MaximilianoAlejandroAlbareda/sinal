@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import Shell from './pages/Shell'
 import Welcome from './pages/Welcome'
 import UpdateBanner from './components/UpdateBanner'
@@ -56,6 +56,7 @@ export default function App() {
   const [friends, setFriends] = useState<FriendsState>(EMPTY_FRIENDS)
   const [groups, setGroups] = useState<GroupsState>(EMPTY_GROUPS)
   const [friendInvite, setFriendInvite] = useState<string | null>(null)
+  const [sharing, setSharing] = useState<{ code: string; on: boolean } | null>(null)
   const [room, setRoom] = useState<{ code: string; host: boolean } | null>(() =>
     route.name === 'room' ? { code: route.code, host: route.host } : null,
   )
@@ -87,8 +88,16 @@ export default function App() {
   }, [])
 
   useEffect(() => {
-    if (route.name === 'room') setRoom({ code: route.code, host: route.host })
-    else if (route.name === 'home') setRoom(null)
+    if (route.name === 'room') {
+      setRoom((current) =>
+        current && current.code === route.code && current.host === route.host
+          ? current
+          : { code: route.code, host: route.host },
+      )
+    } else if (route.name === 'home') {
+      setRoom(null)
+      setSharing(null)
+    }
   }, [route])
 
   useEffect(() => {
@@ -96,6 +105,18 @@ export default function App() {
     if (!client) return
     client.setRoom(room?.code ?? null, localClientId())
   }, [room])
+
+  const shareCode = room?.code ?? null
+  const handleShareChange = useCallback(
+    (on: boolean) => {
+      setSharing(shareCode ? { code: shareCode, on } : null)
+    },
+    [shareCode],
+  )
+
+  useEffect(() => {
+    presence.current?.setStreaming(Boolean(room && sharing && sharing.code === room.code && sharing.on))
+  }, [room, sharing])
 
   const signIn = async () => {
     const client = presence.current
@@ -171,6 +192,7 @@ export default function App() {
           account={account}
           name={name}
           onNameChange={changeName}
+          onShareChange={handleShareChange}
           onSignIn={window.sinal?.isDesktop ? signIn : undefined}
           onSignOut={signOut}
           friends={friends}

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import StageTile from '../components/room/StageTile'
-import { CameraIcon, CollapseIcon, ExpandIcon, EyeIcon, MicIcon, ScreenIcon } from '../components/room/icons'
+import { CameraIcon, CollapseIcon, ExpandIcon, MicIcon, ScreenIcon } from '../components/room/icons'
 import Logo from '../components/Logo'
 import WindowControls from '../components/WindowControls'
 
@@ -157,7 +157,6 @@ export default function PrototypeRoom() {
   const [sharing, setSharing] = useState(true)
   const [cameraOn, setCameraOn] = useState(true)
   const [micOn, setMicOn] = useState(true)
-  const [dockHidden, setDockHidden] = useState(false)
   const [immersive, setImmersive] = useState(false)
   const [focused, setFocused] = useState<string | null>(null)
   const [toast, setToast] = useState<string | null>(null)
@@ -197,14 +196,14 @@ export default function PrototypeRoom() {
   if (sharing && selfScreen) {
     tiles.push({
       id: 'self',
-      name: 'Ana (você)',
+      name: 'Ana',
       self: true,
       stream: selfScreen,
       camera: cameraOn ? selfCamera ?? undefined : undefined,
     })
   }
   if (!sharing && cameraOn && selfCamera) {
-    tiles.push({ id: 'self', name: 'Ana (você)', self: true, stream: selfCamera, cameraOnly: true, mirror: true })
+    tiles.push({ id: 'self', name: 'Ana', self: true, stream: selfCamera, cameraOnly: true, mirror: true })
   }
   if (betoScreen) tiles.push({ id: 'beto', name: 'Beto', self: false, stream: betoScreen, camera: betoCamera ?? undefined })
   if (carlaScreen) tiles.push({ id: 'carla', name: 'Carla', self: false, stream: carlaScreen })
@@ -218,7 +217,7 @@ export default function PrototypeRoom() {
     if (!stage) return
     const measure = () => {
       const dock = dockRef.current
-      const dockRect = dock && !dockHidden ? dock.getBoundingClientRect() : null
+      const dockRect = dock ? dock.getBoundingClientRect() : null
       stage.querySelectorAll<HTMLElement>('.tile-pip, .stage-tools').forEach((element) => {
         element.style.setProperty('--lift', '0px')
         if (!dockRect) return
@@ -235,7 +234,7 @@ export default function PrototypeRoom() {
       window.clearTimeout(timer)
       window.removeEventListener('resize', measure)
     }
-  }, [dockHidden, visible.length, focused, immersive, cameraOn, sharing])
+  }, [visible.length, focused, immersive, cameraOn, sharing])
 
   const members = [
     { key: 'beto', name: 'Beto', self: false, micOn: true },
@@ -257,7 +256,7 @@ export default function PrototypeRoom() {
   }
 
   return (
-    <div className={`room${immersive ? ' immersive' : ''}${dockHidden ? ' dock-hidden' : ''}`}>
+    <div className={`room${immersive ? ' immersive' : ''}`}>
       {!immersive && (
         <header className="topbar">
           <div className="topbar-left">
@@ -305,8 +304,7 @@ export default function PrototypeRoom() {
           <span className="room-people-label">Na sala</span>
           {members.map((member) => (
             <span key={member.key} className={`room-people-who${member.micOn ? '' : ' is-muted'}`}>
-              {member.name}
-              {member.self && <em>(você)</em>}
+              {member.self ? 'Você' : member.name}
               <i aria-hidden="true" />
             </span>
           ))}
@@ -343,18 +341,8 @@ export default function PrototypeRoom() {
         </div>
       </main>
 
-      <footer className={`dock${dockHidden ? ' is-hidden' : ''}`} ref={dockRef}>
+      <footer className="dock" ref={dockRef}>
         <div className="dock-actions">
-          <button
-            type="button"
-            className="dock-icon"
-            onClick={() => setDockHidden(true)}
-            title="Ocultar participantes"
-            aria-label="Ocultar participantes"
-          >
-            <EyeIcon />
-          </button>
-
           <button
             type="button"
             className={`dock-icon${cameraOn ? ' is-on' : ''}`}
@@ -522,27 +510,6 @@ export default function PrototypeRoom() {
           </button>
         </div>
       </footer>
-
-      {dockHidden && (
-        <button
-          type="button"
-          className="dock-handle"
-          onClick={() => setDockHidden(false)}
-          title="Mostrar participantes"
-          aria-label="Mostrar participantes"
-        >
-          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
-            <path
-              d="M6 15l6-6 6 6"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.8"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
-        </button>
-      )}
 
       {toast && (
         <div className="toast" role="status">

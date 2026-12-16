@@ -285,6 +285,9 @@ function startServer(options = {}) {
       )
     }
   }
+  presence.onLiveChange = (userId) => {
+    notifyFriends(store, presence, userId)
+  }
 
   const server = http.createServer(serveStatic)
   const wss = new WebSocketServer({ noServer: true })

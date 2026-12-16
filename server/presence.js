@@ -11,17 +11,34 @@ class Presence {
     this.byUser = new Map()
     this.rooms = new Map()
     this.onRoomChange = null
+    this.onLiveChange = null
   }
 
-  setRoom(userId, code, client) {
+  setRoom(userId, code, client, streaming = false) {
     const key = String(userId)
-    const before = this.rooms.get(key)?.code ?? null
-    if (!code) {
+    const before = this.rooms.get(key) ?? null
+    const beforeCode = before?.code ?? null
+    const beforeStreaming = Boolean(before?.streaming)
+    const nextCode = code ? String(code).toUpperCase() : null
+    const nextStreaming = Boolean(nextCode && streaming)
+    if (!nextCode) {
       this.rooms.delete(key)
     } else {
-      this.rooms.set(key, { code: String(code).toUpperCase(), client: String(client || '') })
+      this.rooms.set(key, { code: nextCode, client: String(client || ''), streaming: nextStreaming })
     }
-    this.notifyRoom(before, this.rooms.get(key)?.code ?? null)
+    this.notifyRoom(beforeCode, nextCode)
+    if ((beforeCode !== nextCode || beforeStreaming !== nextStreaming) && (beforeStreaming || nextStreaming)) {
+      this.notifyLive(key)
+    }
+  }
+
+  notifyLive(userId) {
+    if (!this.onLiveChange) return
+    try {
+      this.onLiveChange(userId)
+    } catch (err) {
+      console.error('Falha ao avisar quem está transmitindo:', err.message)
+    }
   }
 
   notifyRoom(from, to) {
@@ -43,6 +60,11 @@ class Presence {
 
   currentRoom(userId) {
     return this.rooms.get(String(userId)) ?? null
+  }
+
+  streamingRoom(userId) {
+    const room = this.rooms.get(String(userId))
+    return room?.streaming ? room.code : null
   }
 
   add(userId, ws) {
@@ -158,7 +180,12 @@ async function handlePresenceMessage(ws, msg, context) {
 
   if (msg.type === 'room') {
     if (!ws.userId) return
-    presence.setRoom(ws.userId, typeof msg.code === 'string' ? msg.code : '', msg.client)
+    presence.setRoom(
+      ws.userId,
+      typeof msg.code === 'string' ? msg.code : '',
+      msg.client,
+      msg.streaming === true,
+    )
     return
   }
 

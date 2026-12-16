@@ -38,7 +38,6 @@ import {
   CameraIcon,
   CollapseIcon,
   ExpandIcon,
-  EyeIcon,
   EyeOffIcon,
   MicIcon,
   ScreenIcon,
@@ -53,6 +52,7 @@ type Props = {
   embedded?: boolean
   onImmersiveChange?: (immersive: boolean) => void
   onJoined?: (code: string) => void
+  onShareChange?: (sharing: boolean) => void
 }
 
 function InviteFriendsMenu({ friends, onInvite }: { friends: FriendsState; onInvite: (id: string) => Promise<string> }) {
@@ -107,7 +107,7 @@ function isGateway() {
   }
 }
 
-export default function Room({ code, isOwner, friends, onInvite, embedded, onImmersiveChange, onJoined }: Props) {
+export default function Room({ code, isOwner, friends, onInvite, embedded, onImmersiveChange, onJoined, onShareChange }: Props) {
   const [name, setName] = useState(() => localStorage.getItem('sinal:nome') ?? '')
   const [draft, setDraft] = useState('')
   const [gateway, setGateway] = useState(isGateway)
@@ -213,6 +213,7 @@ export default function Room({ code, isOwner, friends, onInvite, embedded, onImm
       embedded={embedded}
       onImmersiveChange={onImmersiveChange}
       onJoined={onJoined}
+      onShareChange={onShareChange}
     />
   )
 }
@@ -227,6 +228,7 @@ function RoomView({
   embedded,
   onImmersiveChange,
   onJoined,
+  onShareChange,
 }: {
   code: string
   name: string
@@ -237,6 +239,7 @@ function RoomView({
   embedded?: boolean
   onImmersiveChange?: (immersive: boolean) => void
   onJoined?: (code: string) => void
+  onShareChange?: (sharing: boolean) => void
 }) {
   const {
     state,
@@ -268,9 +271,9 @@ function RoomView({
   const [prefs] = useState(readSettings)
   const [includeAudio, setIncludeAudio] = useState(prefs.audioDefault !== 'none')
   const [frozen, setFrozen] = useState(false)
+  const [frozenHidden, setFrozenHidden] = useState(false)
   const [shareError, setShareError] = useState('')
   const [focusedId, setFocusedId] = useState<string | null>(null)
-  const [dockHidden, setDockHidden] = useState(false)
   const [hideSelf, setHideSelf] = useState(() => localStorage.getItem('sinal:ocultar-preview') === '1')
   const [immersive, setImmersive] = useState(false)
   const [toast, setToast] = useState<{ title: string; link?: string } | null>(null)
@@ -317,12 +320,35 @@ function RoomView({
 
   const sharing = Boolean(localStream || localCameraStream)
 
-  function dismissAlerts() {
-    setShareError('')
-    setCameraError('')
-    setMicError('')
-    audio.clearWarning()
+  function dismissAlert(id: 'share' | 'camera' | 'mic' | 'audio' | 'frozen') {
+    if (id === 'share') setShareError('')
+    else if (id === 'camera') setCameraError('')
+    else if (id === 'mic') setMicError('')
+    else if (id === 'audio') audio.clearWarning()
+    else setFrozenHidden(true)
   }
+
+  const alerts = [
+    ...(shareError ? [{ id: 'share' as const, text: shareError }] : []),
+    ...(cameraError ? [{ id: 'camera' as const, text: cameraError }] : []),
+    ...(micError ? [{ id: 'mic' as const, text: micError }] : []),
+    ...(sharing && audioWarning ? [{ id: 'audio' as const, text: audioWarning }] : []),
+    ...(sharing && frozen && !frozenHidden ? [{ id: 'frozen' as const, text: '' }] : []),
+  ]
+  const alertKey = alerts.map((alert) => alert.id).join(',')
+
+  useEffect(() => {
+    if (!alertKey) return
+    const timer = window.setTimeout(() => {
+      for (const id of alertKey.split(',')) dismissAlert(id as 'share' | 'camera' | 'mic' | 'audio' | 'frozen')
+    }, 8000)
+    return () => window.clearTimeout(timer)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [alertKey])
+
+  useEffect(() => {
+    if (!frozen) setFrozenHidden(false)
+  }, [frozen])
 
   useEffect(() => {
     if (!localStream) setShareMenu(false)
@@ -417,6 +443,10 @@ function RoomView({
   useEffect(() => {
     if (state === 'joined') onJoined?.(code)
   }, [state, code, onJoined])
+
+  useEffect(() => {
+    onShareChange?.(sharing)
+  }, [sharing, onShareChange])
 
   const pickerOpen = picker !== null
   useEffect(() => {
@@ -681,7 +711,7 @@ function RoomView({
     if (!stage) return
     const measure = () => {
       const dock = dockRef.current
-      const dockRect = dock && !dockHidden ? dock.getBoundingClientRect() : null
+      const dockRect = dock ? dock.getBoundingClientRect() : null
       stage.querySelectorAll<HTMLElement>('.tile-pip, .stage-tools').forEach((element) => {
         element.style.setProperty('--lift', '0px')
         if (!dockRect) return
@@ -699,7 +729,7 @@ function RoomView({
       window.removeEventListener('resize', measure)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dockHidden, visibleTiles.length, focusMode, immersive, hasPip])
+  }, [visibleTiles.length, focusMode, immersive, hasPip])
 
   useEffect(() => {
     toggleImmersiveRef.current = () => void toggleImmersive()
@@ -1076,9 +1106,7 @@ function RoomView({
 
   return (
     <div
-      className={`room${immersive ? ' immersive' : ''}${dockHidden ? ' dock-hidden' : ''}${
-        embedded ? ' embedded' : ''
-      }`}
+      className={`room${immersive ? ' immersive' : ''}${embedded ? ' embedded' : ''}`}
     >
       {!embedded && !immersive && (
         <header className="topbar">
@@ -1173,8 +1201,7 @@ function RoomView({
               title={`Volume do microfone de ${member.name}`}
               aria-label={`Volume do microfone de ${member.name}${member.micOn ? '' : ' (sem áudio)'}`}
             >
-              {member.name}
-              {member.self && <em>(você)</em>}
+              {member.self ? 'Você' : member.name}
               <i aria-hidden="true" />
             </button>
           ))}
@@ -1262,41 +1289,32 @@ function RoomView({
         )}
 
 
-        {(shareError || cameraError || micError || (sharing && (audioWarning || frozen))) && (
+        {alerts.length > 0 && (
           <div className="stage-alerts" role="alert">
-            <button
-              type="button"
-              className="stage-alerts-close"
-              onClick={dismissAlerts}
-              aria-label="Fechar avisos"
-            >
-              <svg viewBox="0 0 12 12" aria-hidden="true">
-                <path
-                  d="M3.4 3.4l5.2 5.2M8.6 3.4L3.4 8.6"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  fill="none"
-                />
-              </svg>
-            </button>
-            {shareError && <p className="stage-alert">{shareError}</p>}
-            {cameraError && <p className="stage-alert">{cameraError}</p>}
-            {micError && <p className="stage-alert">{micError}</p>}
-            {sharing && audioWarning && <p className="stage-alert">{audioWarning}</p>}
-            {sharing && frozen && (
-              <p className="stage-alert">
-                Quem está assistindo parou de receber imagem. Se o jogo está em{' '}
-                <strong>tela cheia exclusiva</strong>, o Windows não entrega essa imagem para a captura de
-                janela (só o modo <strong>janela sem bordas</strong> é capturável). Coloque o jogo nesse modo e
-                a imagem volta sozinha; se não voltar, encerre e transmita de novo.
-              </p>
-            )}
+            {alerts.map((alert) => (
+              <button
+                key={alert.id}
+                type="button"
+                className="stage-alert"
+                onClick={() => dismissAlert(alert.id)}
+              >
+                {alert.id === 'frozen' ? (
+                  <>
+                    Quem está assistindo parou de receber imagem. Se o jogo está em{' '}
+                    <strong>tela cheia exclusiva</strong>, o Windows não entrega essa imagem para a captura de
+                    janela (só o modo <strong>janela sem bordas</strong> é capturável). Coloque o jogo nesse
+                    modo e a imagem volta sozinha; se não voltar, encerre e transmita de novo.
+                  </>
+                ) : (
+                  alert.text
+                )}
+              </button>
+            ))}
           </div>
         )}
       </main>
 
-      <footer className={`dock${dockHidden ? ' is-hidden' : ''}`} ref={dockRef}>
+      <footer className="dock" ref={dockRef}>
 
         {gainMenu &&
           gainMember &&
@@ -1339,16 +1357,6 @@ function RoomView({
           )}
 
         <div className="dock-actions">
-          <button
-            type="button"
-            className="dock-icon"
-            onClick={() => setDockHidden(true)}
-            title="Ocultar participantes"
-            aria-label="Ocultar participantes"
-          >
-            <EyeIcon />
-          </button>
-
           <button
             type="button"
             className={`dock-icon${cameraOn ? ' is-on' : ''}`}
@@ -1539,27 +1547,6 @@ function RoomView({
       {[...peerMics].map(([id, mic]) => (
         <RemoteAudio key={`mic-${id}`} stream={mic.stream} volume={gains[mic.client]?.gain ?? 1} />
       ))}
-
-      {dockHidden && (
-        <button
-          type="button"
-          className="dock-handle"
-          onClick={() => setDockHidden(false)}
-          title="Mostrar participantes"
-          aria-label="Mostrar participantes"
-        >
-          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
-            <path
-              d="M6 15l6-6 6 6"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.8"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
-        </button>
-      )}
 
       {toast && (
         <div className="toast" role="status">

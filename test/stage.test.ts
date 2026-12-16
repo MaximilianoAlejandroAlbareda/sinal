@@ -153,7 +153,7 @@ describe('planStageTiles', () => {
     expect(tiles[0].self).toBe(true)
     expect(tiles[0].stream).toBe(camera)
     expect(tiles[0].cameraOnly).toBe(true)
-    expect(tiles[0].name).toBe('Max1 (você)')
+    expect(tiles[0].name).toBe('Max1')
   })
 
   it('preview local com tela e câmera mantém a câmera no PiP', () => {

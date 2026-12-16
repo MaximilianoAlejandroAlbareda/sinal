@@ -152,12 +152,12 @@ export default function StageTile({
 
   return (
     <div className={`video-frame is-live${focused ? ' is-focused' : ''}`}>
-      {focusable && !focused && (
+      {focusable && (
         <button
           type="button"
           className="tile-focus"
           onClick={() => onToggleFocus?.()}
-          aria-label={`Focar a transmissão de ${name}`}
+          aria-label={focused ? 'Voltar à grade' : `Focar a transmissão de ${name}`}
         />
       )}
 
@@ -204,7 +204,7 @@ export default function StageTile({
 
       <div className="tile-plate">
         <b aria-hidden="true">{initials(name)}</b>
-        <span className="tile-plate-name">{name}</span>
+        <span className="tile-plate-name">{self ? 'Você' : name}</span>
 
         {self && onHideSelf && (
           <button

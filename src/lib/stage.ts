@@ -36,7 +36,7 @@ export function planStageTiles<S extends VideoStreamLike>(input: {
       id: 'self',
       stream: (screenLive ? self.screen : self.camera) as S,
       camera: screenLive && cameraLive ? (self.camera as S) : undefined,
-      name: `${self.name} (você)`,
+      name: self.name,
       client: self.client,
       self: true,
       cameraOnly: !screenLive,
