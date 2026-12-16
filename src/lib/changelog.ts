@@ -14,6 +14,43 @@ export const KIND_LABEL: Record<ChangeKind, string> = {
 
 export const RELEASES: Release[] = [
   {
+    version: '0.12.0',
+    date: '2026-12-16',
+    groups: [
+      {
+        kind: 'novidade',
+        items: [
+          'Amigos ganhou um lugar próprio na barra lateral, com adicionar por código, pedidos, convites, lista e o seu código. O Início ficou só com criar e entrar em sala, as salas recentes e a prévia de quem está transmitindo.',
+          'Busca rápida com Ctrl+K, ou pelo botão na barra do topo: acha ações como criar sala, entrar com código e abrir configurações, além de salas recentes e amigos. Dá para navegar pelas setas e abrir com Enter.',
+          'Quando um amigo está transmitindo, o Início mostra a sala dele com o botão "Entrar na sala", a lista de amigos marca "transmitindo em ..." e as salas recentes ganham o aviso "Ao vivo".',
+          'Até seis pessoas podem transmitir com vídeo ao mesmo tempo na sala, em vez de três. Quem só assiste ou usa apenas o microfone não ocupa vaga.',
+        ],
+      },
+      {
+        kind: 'melhoria',
+        items: [
+          'O painel lateral pode ser recolhido em qualquer tamanho de janela pelo botão no topo dele; o palco fica com a largura toda e o trilho continua aparecendo.',
+          'No palco, três ou mais transmissões dividem a mesma grade, todas do mesmo tamanho. Antes a terceira ocupava a linha inteira.',
+          'A faixa "Na sala" e a placa do seu vídeo mostram "Você" no lugar de "Seu nome (você)".',
+          'O dock da sala aparece quando o mouse está sobre a sala ou quando o foco do teclado está nela. Saíram o olho que escondia o dock e o botão de mostrar participantes.',
+          'As Configurações agora têm uma folha mais larga, abas em pílula no topo sem rolagem e cartões separados de Microfone, Câmera e Áudio, com prévia da câmera.',
+          'A tela de boas-vindas ficou em duas colunas, com a inicial do seu nome aparecendo no campo enquanto você digita.',
+          'A barra de rolagem segue o tema escuro do app em todas as áreas que rolam, no lugar da barra padrão do Windows.',
+        ],
+      },
+      {
+        kind: 'correcao',
+        items: [
+          'A lista de versões das Novidades voltou a rolar quando passa da altura da janela.',
+          'Na busca Ctrl+K, o destaque da linha agora acompanha o mouse; antes ficava sempre na última opção.',
+          'Os avisos da sala fecham com um clique no próprio aviso e somem sozinhos depois de alguns segundos, sem o botão redondo de X.',
+          'Clicar de novo num vídeo em destaque na sala volta para a grade com todas as transmissões.',
+          'Sem conta do Google, o Amigos sai da barra lateral e a busca não lista amigos.',
+        ],
+      },
+    ],
+  },
+  {
     version: '0.11.0',
     date: '2026-12-15',
     groups: [
