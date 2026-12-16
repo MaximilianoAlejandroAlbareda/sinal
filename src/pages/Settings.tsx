@@ -1,7 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import WindowControls from '../components/WindowControls'
 import { useDialogFocus } from '../hooks/useDialogFocus'
-import Logo from '../components/Logo'
 import FriendCode from '../components/FriendCode'
 import SignOutButton from '../components/SignOutButton'
 import {
@@ -44,8 +42,7 @@ type Props = {
   onNameChange?: (name: string) => void
   onSignIn?: () => Promise<Account>
   onSignOut?: () => Promise<void>
-  embedded?: boolean
-  onClose?: () => void
+  onClose: () => void
 }
 
 export default function Settings({
@@ -54,7 +51,6 @@ export default function Settings({
   onNameChange,
   onSignIn,
   onSignOut,
-  embedded,
   onClose,
 }: Props) {
   const [settings, setSettings] = useState<Settings>(() => readSettings())
@@ -95,7 +91,7 @@ export default function Settings({
     }
   }
 
-  useDialogFocus(panelRef, { open: Boolean(embedded), onClose })
+  useDialogFocus(panelRef, { open: true, onClose })
 
   useEffect(() => {
     void refreshDevices()
@@ -282,32 +278,26 @@ export default function Settings({
     }
   }
 
-  const sections = SECTIONS
+  const cameraInitial = (draftName.trim() || name || account?.name || '').slice(0, 1).toUpperCase() || '?'
+
+  const nav = (
+    <nav className="settings-nav" aria-label="Seções das configurações">
+      {SECTIONS.map((item) => (
+        <button
+          key={item.id}
+          type="button"
+          onClick={() => goToSection(item.id)}
+          aria-current={section === item.id ? 'page' : undefined}
+        >
+          {item.label}
+        </button>
+      ))}
+    </nav>
+  )
 
   const content = (
-    <>
-                <nav className="settings-nav" aria-label="Seções das configurações">
-            {sections.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => goToSection(item.id)}
-                aria-current={section === item.id ? 'page' : undefined}
-              >
-                {item.label}
-              </button>
-            ))}
-          </nav>
-
-          <div className="home-copy settings">
-            <div className="settings-head">
-              <h1 className="settings-title">Configurações</h1>
-              <span className="settings-saved" role="status">
-                {saved ? 'Salvo' : ''}
-              </span>
-            </div>
-
-            <section className="card settings-section" id="config-conta" hidden={section !== 'conta'}>
+    <div className="settings">
+      <section className="card settings-section" id="config-conta" hidden={section !== 'conta'}>
               <label className="field">
                 <span>Seu nome</span>
                 <input
@@ -344,8 +334,9 @@ export default function Settings({
             </section>
 
             <section className="card settings-section" id="config-voz" hidden={section !== 'voz'}>
+              <h3 className="settings-card-title">Microfone</h3>
               <label className="audio-pick">
-                <span>Microfone</span>
+                <span>Aparelho</span>
                 <select value={micId} onChange={(event) => chooseMic(event.target.value)}>
                   <option value="">Padrão do sistema</option>
                   {mics.map((device, index) => (
@@ -356,7 +347,8 @@ export default function Settings({
                 </select>
               </label>
 
-              <div className="settings-row">
+              <div className="settings-row settings-test-row">
+                <span className="settings-row-label">Teste</span>
                 <button type="button" className="button ghost small" onClick={() => void toggleMicTest()}>
                   {testing ? 'Parar teste' : 'Testar microfone'}
                 </button>
@@ -369,7 +361,35 @@ export default function Settings({
                   {micError}
                 </p>
               )}
+              {deviceError && (
+                <p className="field-error" role="alert">
+                  {deviceError}
+                </p>
+              )}
+            </section>
 
+            <section className="card settings-section" hidden={section !== 'voz'}>
+              <h3 className="settings-card-title">Câmera</h3>
+              <div className="settings-device-row">
+                <label className="audio-pick">
+                  <span>Aparelho</span>
+                  <select value={cameraId} onChange={(event) => chooseCamera(event.target.value)}>
+                    <option value="">Padrão do sistema</option>
+                    {cameras.map((device, index) => (
+                      <option key={device.deviceId || index} value={device.deviceId}>
+                        {device.label || `Câmera ${index + 1}`}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <span className="settings-cam-prev" aria-hidden="true">
+                  {cameraInitial}
+                </span>
+              </div>
+            </section>
+
+            <section className="card settings-section" hidden={section !== 'voz'}>
+              <h3 className="settings-card-title">Áudio</h3>
               <label className="audio-pick">
                 <span>Ganho do microfone</span>
                 <input
@@ -385,24 +405,19 @@ export default function Settings({
                   {Math.round(micGain * 100)}%
                 </span>
               </label>
-
               <label className="audio-pick">
-                <span>Câmera</span>
-                <select value={cameraId} onChange={(event) => chooseCamera(event.target.value)}>
-                  <option value="">Padrão do sistema</option>
-                  {cameras.map((device, index) => (
-                    <option key={device.deviceId || index} value={device.deviceId}>
-                      {device.label || `Câmera ${index + 1}`}
+                <span>Áudio da transmissão</span>
+                <select
+                  value={settings.audioDefault}
+                  onChange={(event) => update({ audioDefault: event.target.value as AudioDefault })}
+                >
+                  {(Object.keys(AUDIO_LABEL) as AudioDefault[]).map((choice) => (
+                    <option key={choice} value={choice}>
+                      {AUDIO_LABEL[choice]}
                     </option>
                   ))}
                 </select>
               </label>
-
-              {deviceError && (
-                <p className="field-error" role="alert">
-                  {deviceError}
-                </p>
-              )}
             </section>
 
             <section
@@ -419,20 +434,6 @@ export default function Settings({
                   {(Object.keys(QUALITY_LABEL) as Quality[]).map((quality) => (
                     <option key={quality} value={quality}>
                       {QUALITY_LABEL[quality]}
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              <label className="audio-pick">
-                <span>Áudio</span>
-                <select
-                  value={settings.audioDefault}
-                  onChange={(event) => update({ audioDefault: event.target.value as AudioDefault })}
-                >
-                  {(Object.keys(AUDIO_LABEL) as AudioDefault[]).map((choice) => (
-                    <option key={choice} value={choice}>
-                      {AUDIO_LABEL[choice]}
                     </option>
                   ))}
                 </select>
@@ -500,55 +501,38 @@ export default function Settings({
               )}
             </section>
 
-            <p className="settings-version">Sinal {version || 'versão não informada'}</p>
-      </div>
-    </>
+        <p className="settings-version">Sinal {version || 'versão não informada'}</p>
+    </div>
   )
 
-  if (embedded) {
-    return (
-      <div
-        ref={panelRef}
-        className="settings-panel"
-        role="dialog"
-        aria-modal="true"
-        aria-label="Configurações"
-        tabIndex={-1}
-      >
-        <div className="settings-panel-head">
-          <button type="button" className="button ghost small" onClick={onClose}>
-            Fechar
-          </button>
-        </div>
-        <div className="settings-panel-body">{content}</div>
-      </div>
-    )
-  }
-
   return (
-    <div className="home">
-      <div className="home-bg" aria-hidden="true" />
-      <div className="home-drag" aria-hidden="true" />
-      <WindowControls className="home-controls" />
-
-      <div className="home-stage">
-        <header className="home-top">
-          <Logo />
-          <div className="home-top-actions">
-            <button
-              type="button"
-              className="button ghost small"
-              onClick={() => {
-                location.hash = '#/'
-              }}
-            >
-              Voltar
-            </button>
-          </div>
-        </header>
-
-        <main className="home-main settings-main">{content}</main>
+    <div
+      ref={panelRef}
+      className="settings-panel"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Configurações"
+      tabIndex={-1}
+    >
+      <div className="settings-panel-head">
+        <h2 className="settings-panel-title">Configurações</h2>
+        <span className="settings-saved" role="status">
+          {saved ? 'Salvo' : ''}
+        </span>
+        <button
+          type="button"
+          className="settings-panel-close"
+          onClick={onClose}
+          title="Fechar"
+          aria-label="Fechar"
+        >
+          <svg viewBox="0 0 12 12" width="13" height="13" aria-hidden="true">
+            <path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+          </svg>
+        </button>
       </div>
+      {nav}
+      <div className="settings-panel-body">{content}</div>
     </div>
   )
 }

@@ -204,7 +204,7 @@ export default function StageTile({
 
       <div className="tile-plate">
         <b aria-hidden="true">{initials(name)}</b>
-        <span className="tile-plate-name">{name}</span>
+        <span className="tile-plate-name">{self ? 'Você' : name}</span>
 
         {self && onHideSelf && (
           <button

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'bun:test'
 import { createMemoryStore } from '../server/store-memory.js'
 import { Presence } from '../server/presence.js'
-import { INVITES_PER_HOUR, REQUEST_TTL_MS, handleFriendMessage } from '../server/friends.js'
+import { INVITES_PER_HOUR, REQUEST_TTL_MS, friendsSnapshot, handleFriendMessage } from '../server/friends.js'
 
 type Message = Record<string, any>
 
@@ -183,6 +183,37 @@ describe('aceite e recusa', () => {
     expect(last(b.sent, 'friend-result')).toMatchObject({ ok: true })
     expect(await store.areFriends(ana.id, beto.id)).toBe(false)
     expect(await store.incomingFriendRequests(beto.id)).toHaveLength(0)
+  })
+})
+
+describe('presença ao vivo', () => {
+  it('mostra a sala em que o amigo está transmitindo e avisa quando muda', async () => {
+    const { store, presence, ana, beto } = await world()
+    const a = socket(ana.id)
+    const b = socket(beto.id)
+    presence.add(ana.id, a.ws)
+    presence.add(beto.id, b.ws)
+    await say(a, { type: 'friend-add', id: 'p1', code: beto.code }, store, presence)
+    await say(b, { type: 'friend-accept', id: last(b.sent, 'friends')?.incoming[0].id }, store, presence)
+
+    const live: string[] = []
+    presence.onLiveChange = (userId: string) => live.push(userId)
+
+    expect((await friendsSnapshot(store, presence, beto.id)).friends[0]).toMatchObject({ streaming: null })
+
+    presence.setRoom(ana.id, 'ABCD', 'cli-ana', true)
+    expect(live).toEqual([ana.id])
+    expect((await friendsSnapshot(store, presence, beto.id)).friends[0]).toMatchObject({
+      name: 'Ana',
+      streaming: 'ABCD',
+    })
+
+    presence.setRoom(ana.id, 'ABCD', 'cli-ana', false)
+    expect(live).toEqual([ana.id, ana.id])
+    expect((await friendsSnapshot(store, presence, beto.id)).friends[0].streaming).toBeNull()
+
+    presence.setRoom(ana.id, '', 'cli-ana', true)
+    expect(live).toEqual([ana.id, ana.id])
   })
 })
 

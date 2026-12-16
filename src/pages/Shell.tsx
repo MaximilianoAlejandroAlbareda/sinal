@@ -4,6 +4,7 @@ import Room from './Room'
 import Settings from './Settings'
 import WindowControls from '../components/WindowControls'
 import Changelog from '../components/Changelog'
+import CommandPalette, { SearchIcon, type PaletteItem } from '../components/CommandPalette'
 import FriendCode from '../components/FriendCode'
 import InviteFriends from '../components/InviteFriends'
 import Logo from '../components/Logo'
@@ -53,6 +54,37 @@ function PeopleIcon() {
   )
 }
 
+function HomeIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true">
+      <path
+        d="M4 10.5 12 4l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5.5h-5V20H5a1 1 0 0 1-1-1z"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.7"
+        strokeLinejoin="round"
+      />
+    </svg>
+  )
+}
+
+function PanelToggleIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
+      <rect x="3" y="4" width="18" height="16" rx="2.5" fill="none" stroke="currentColor" strokeWidth="1.7" />
+      <path d="M9 4v16" stroke="currentColor" strokeWidth="1.7" />
+      <path
+        d="M15.5 9.5 13 12l2.5 2.5"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.7"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  )
+}
+
 function GearIcon() {
   return (
     <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true">
@@ -75,6 +107,7 @@ type Props = {
   account?: Account | null
   name?: string
   onNameChange?: (name: string) => void
+  onShareChange?: (sharing: boolean) => void
   onSignIn?: () => Promise<Account>
   onSignOut?: () => Promise<void>
   friends?: FriendsState
@@ -104,6 +137,7 @@ export default function Shell({
   account = null,
   name = '',
   onNameChange,
+  onShareChange,
   onSignIn,
   onSignOut,
   friends = EMPTY_FRIENDS,
@@ -131,6 +165,8 @@ export default function Shell({
   const [notice, setNotice] = useState('')
   const [recent, setRecent] = useState<string[]>(readRecent)
   const [panelOpen, setPanelOpen] = useState(() => window.innerWidth > 1024)
+  const wasNarrow = useRef(window.innerWidth <= 1024)
+  const [section, setSection] = useState<'home' | 'friends'>('home')
   const [immersive, setImmersive] = useState(false)
   const [friendCode, setFriendCode] = useState('')
   const [friendBusy, setFriendBusy] = useState(false)
@@ -148,6 +184,9 @@ export default function Shell({
   const [groupError, setGroupError] = useState('')
   const [groupMessage, setGroupMessage] = useState('')
   const [copyFallback, setCopyFallback] = useState('')
+  const [paletteOpen, setPaletteOpen] = useState(false)
+  const [focusCode, setFocusCode] = useState(false)
+  const codeRef = useRef<HTMLInputElement>(null)
 
   const activeCode = room?.code ?? null
   const activeGroup = groups.groups.find((group) => group.id === selectedGroup) ?? null
@@ -173,7 +212,12 @@ export default function Shell({
   }, [copyFallback])
 
   useEffect(() => {
-    const onResize = () => setPanelOpen(window.innerWidth > 1024)
+    const onResize = () => {
+      const narrow = window.innerWidth <= 1024
+      if (narrow === wasNarrow.current) return
+      wasNarrow.current = narrow
+      setPanelOpen(!narrow)
+    }
     window.addEventListener('resize', onResize)
     return () => window.removeEventListener('resize', onResize)
   }, [])
@@ -236,6 +280,24 @@ export default function Shell({
     return () => window.removeEventListener('keydown', onKey)
   }, [route, room])
 
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey) || event.shiftKey || event.altKey) return
+      if (event.key.toLowerCase() !== 'k') return
+      event.preventDefault()
+      setPaletteOpen((open) => !open)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
+  useEffect(() => {
+    if (!focusCode) return
+    if (!panelOpen || activeGroup || creatingGroup || section !== 'home') return
+    codeRef.current?.focus()
+    setFocusCode(false)
+  }, [focusCode, panelOpen, activeGroup, creatingGroup, section])
+
   function closeSheet() {
     location.hash = room ? `#/sala/${room.code}${room.host ? '?host=1' : ''}` : ''
   }
@@ -288,13 +350,25 @@ export default function Shell({
     return done
   }
 
+  function openSection(next: 'home' | 'friends') {
+    const same = !selectedGroup && !creatingGroup && section === next
+    setSelectedGroup(null)
+    setSection(next)
+    setCreatingGroup(false)
+    setGroupError('')
+    setGroupMessage('')
+    if (route.name === 'settings') closeSheet()
+    if (same) setPanelOpen((open) => !open)
+    else setPanelOpen(true)
+  }
+
   function selectGroup(id: string | null) {
     setSelectedGroup(id)
     setCreatingGroup(false)
     setGroupError('')
     setGroupMessage('')
     if (location.hash === '#/config') closeSheet()
-    if (window.innerWidth <= 1024) setPanelOpen(true)
+    setPanelOpen(true)
   }
 
   async function runGroupAction(action?: () => Promise<GroupResult>) {
@@ -369,10 +443,67 @@ export default function Shell({
     if (!invited || !account) return
     if (usedInvite.current === invited) return
     usedInvite.current = invited
+    setSection('friends')
     setFriendCode(invited)
     void addByCode(invited).finally(() => onFriendInviteDone?.())
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [friendInvite, account])
+
+  function openJoin() {
+    setSection('home')
+    setSelectedGroup(null)
+    setCreatingGroup(false)
+    setError('')
+    if (room || route.name === 'settings') location.hash = ''
+    setPanelOpen(true)
+    setFocusCode(true)
+  }
+
+  function openFriends() {
+    setSection('friends')
+    setSelectedGroup(null)
+    setCreatingGroup(false)
+    setFriendError('')
+    setFriendMessage('')
+    if (route.name === 'settings') closeSheet()
+    setPanelOpen(true)
+  }
+
+  const liveFriend = friends.friends.find((person) => Boolean(person.streaming)) ?? null
+  const liveCode = liveFriend?.streaming ?? null
+  const liveIn = (code: string) => friends.friends.some((person) => person.streaming === code)
+  const paletteItems: PaletteItem[] = [
+    { id: 'action-create', group: 'Ações', label: 'Criar uma sala', icon: 'plus', run: createRoom },
+    { id: 'action-join', group: 'Ações', label: 'Entrar com código', icon: 'screen', run: openJoin },
+    {
+      id: 'action-settings',
+      group: 'Ações',
+      label: 'Abrir configurações',
+      icon: 'gear',
+      run: () => {
+        location.hash = '#/config'
+      },
+    },
+    ...recent.map((item) => ({
+      id: `room-${item}`,
+      group: 'Salas recentes',
+      label: `Sala ${item}`,
+      meta: liveIn(item) ? 'Ao vivo' : undefined,
+      icon: 'screen' as const,
+      run: () => joinRoom(item),
+    })),
+    ...friends.friends.map((person) => ({
+      id: `friend-${person.id}`,
+      group: 'Amigos',
+      label: person.name,
+      meta: person.streaming ? `transmitindo em ${person.streaming}` : person.online ? 'online' : undefined,
+      avatar: initials(person.name) || '?',
+      run: () => {
+        if (person.streaming) joinRoom(person.streaming)
+        else openFriends()
+      },
+    })),
+  ]
 
   const onlineCount = friends.friends.filter((person) => person.online).length
   const nobodyYet =
@@ -384,23 +515,30 @@ export default function Shell({
     groups.incoming.length === 0
 
   return (
-    <div className={`p-shell${immersive ? ' is-immersive' : ''}`}>
+    <div className={`p-shell${immersive ? ' is-immersive' : ''}${panelOpen ? '' : ' is-collapsed'}`}>
       <nav className="p-rail" aria-label="Seções">
         <span className="p-rail-drag" aria-hidden="true" />
         <button
           type="button"
           className="p-rail-item"
-          aria-current={selectedGroup ? undefined : 'true'}
+          aria-current={!selectedGroup && section === 'home' ? 'true' : undefined}
+          title="Início"
+          aria-label="Início"
+          aria-expanded={!selectedGroup && section === 'home' && panelOpen}
+          aria-controls="p-panel"
+          onClick={() => openSection('home')}
+        >
+          <HomeIcon />
+        </button>
+        <button
+          type="button"
+          className="p-rail-item"
+          aria-current={!selectedGroup && section === 'friends' ? 'true' : undefined}
           title="Amigos"
           aria-label="Amigos"
-          aria-expanded={panelOpen}
+          aria-expanded={!selectedGroup && section === 'friends' && panelOpen}
           aria-controls="p-panel"
-          onClick={() => {
-            setSelectedGroup(null)
-            setCreatingGroup(false)
-            if (route.name === 'settings') location.hash = ''
-            if (window.innerWidth <= 1024) setPanelOpen((open) => !open)
-          }}
+          onClick={() => openSection('friends')}
         >
           <PeopleIcon />
         </button>
@@ -421,8 +559,8 @@ export default function Shell({
               setCreatingGroup(false)
               setGroupError('')
               setGroupMessage('')
-              if (route.name === 'settings') location.hash = ''
-              if (window.innerWidth <= 1024) setPanelOpen(true)
+              if (route.name === 'settings') closeSheet()
+              setPanelOpen(true)
             }}
           >
             {group.name.trim().charAt(0).toUpperCase()}
@@ -454,16 +592,35 @@ export default function Shell({
 
       <aside id="p-panel" className={panelOpen ? 'p-panel is-open' : 'p-panel'} aria-label="Painel">
         <div className="p-panel-head">
-          {activeGroup ? (
-            <>
-              <span className="p-panel-title">{activeGroup.name}</span>
+          <span className="p-panel-title">
+            {activeGroup
+              ? activeGroup.name
+              : creatingGroup
+                ? 'Novo grupo'
+                : section === 'friends'
+                  ? 'Amigos'
+                  : 'Início'}
+          </span>
+          <span className="p-panel-head-right">
+            {activeGroup ? (
               <span className="p-note">{activeGroup.owner ? 'dono' : 'membro'}</span>
-            </>
-          ) : creatingGroup ? (
-            <span className="p-panel-title">Novo grupo</span>
-          ) : (
-            account && <span className="p-panel-title">Início</span>
-          )}
+            ) : (
+              !creatingGroup &&
+              section === 'friends' &&
+              account && <span className="p-note">{onlineCount} online</span>
+            )}
+            <button
+              type="button"
+              className="p-panel-toggle"
+              title="Recolher painel"
+              aria-label="Recolher painel"
+              aria-expanded={panelOpen}
+              aria-controls="p-panel"
+              onClick={() => setPanelOpen(false)}
+            >
+              <PanelToggleIcon />
+            </button>
+          </span>
         </div>
 
         <div className="p-panel-body">
@@ -588,7 +745,7 @@ export default function Shell({
             </div>
           )}
 
-          {!activeGroup && (
+          {!activeGroup && !creatingGroup && section === 'home' && (
             <div>
               <p className="p-label">Salas</p>
               <button type="button" className="button primary p-create" onClick={createRoom}>
@@ -597,11 +754,12 @@ export default function Shell({
             </div>
           )}
 
-          {!activeGroup && (
+          {!activeGroup && !creatingGroup && section === 'home' && (
             <div>
               <p className="p-label">Entrar numa sala</p>
               <div className="p-join p-mt-8">
                 <input
+                  ref={codeRef}
                   value={code}
                   onChange={(event) => setCode(event.target.value.toUpperCase())}
                   onKeyDown={(event) => {
@@ -623,7 +781,7 @@ export default function Shell({
             </div>
           )}
 
-          {!activeGroup && recent.length > 0 && (
+          {!activeGroup && !creatingGroup && section === 'home' && recent.length > 0 && (
             <div>
               <p className="p-label">Salas recentes</p>
               <ul className="p-list p-mt-6">
@@ -635,8 +793,9 @@ export default function Shell({
                       aria-current={activeCode === item}
                       onClick={() => joinRoom(item)}
                     >
-                      <span className="p-dot" aria-hidden="true" />
+                      <span className={liveIn(item) ? 'p-dot is-online' : 'p-dot'} aria-hidden="true" />
                       <span className="p-row-name">Sala {item}</span>
+                      {liveIn(item) && <span className="p-note">Ao vivo</span>}
                     </button>
                   </li>
                 ))}
@@ -644,13 +803,9 @@ export default function Shell({
             </div>
           )}
 
-          {!activeGroup && account && (
-            <div className="p-divider">
-              <div className="p-label-row">
-                <p className="p-label">Amigos</p>
-                <span className="p-note">{onlineCount} online</span>
-              </div>
-              <div className="p-join p-mt-8">
+          {!activeGroup && !creatingGroup && section === 'friends' && account && (
+            <div>
+              <div className="p-join">
                 <input
                   value={friendCode}
                   onChange={(event) => setFriendCode(event.target.value.toUpperCase())}
@@ -785,15 +940,15 @@ export default function Shell({
                         <span className={person.online ? 'p-dot is-online' : 'p-dot'} aria-hidden="true" />
                         <span className="p-item-text">
                           <b>{person.name}</b>
-                          <span className="p-note">
-                            {confirming === 'block'
-                              ? 'Bloquear apaga a amizade. Confirmar?'
-                              : confirming === 'remove'
-                                ? 'Remover desfaz a amizade. Confirmar?'
-                                : person.online
-                                  ? 'online'
-                                  : 'offline'}
-                          </span>
+                          {confirming ? (
+                            <span className="p-note">
+                              {confirming === 'block'
+                                ? 'Bloquear apaga a amizade. Confirmar?'
+                                : 'Remover desfaz a amizade. Confirmar?'}
+                            </span>
+                          ) : person.streaming ? (
+                            <span className="p-note">transmitindo em {person.streaming}</span>
+                          ) : null}
                         </span>
                         {confirming ? (
                           <span className="p-item-actions">
@@ -921,7 +1076,7 @@ export default function Shell({
           )}
           {groupMessage && <p className="p-note">{groupMessage}</p>}
 
-          {!activeGroup && account ? (
+          {!activeGroup && !creatingGroup && section === 'friends' && account ? (
             <div>
               <p className="p-label">Seu código</p>
               <FriendCode
@@ -979,6 +1134,16 @@ export default function Shell({
                 {copiedLink ? 'Link copiado' : 'Copiar link'}
               </button>
             )}
+            <button
+              type="button"
+              className="p-search"
+              onClick={() => setPaletteOpen(true)}
+              aria-label="Buscar (Ctrl+K)"
+            >
+              <SearchIcon />
+              <span>Buscar</span>
+              <kbd>Ctrl K</kbd>
+            </button>
             <Changelog />
             <WindowControls className="p-window-controls" />
           </div>
@@ -995,6 +1160,7 @@ export default function Shell({
               embedded
               onImmersiveChange={setImmersive}
               onJoined={rememberRecent}
+              onShareChange={onShareChange}
             />
           </div>
         ) : (
@@ -1006,20 +1172,46 @@ export default function Shell({
                 <span>Jogue junto.</span>
               </h1>
               {/* Arte do palco vazio: criar e entrar vivem no painel. */}
-              <div className="p-stage-art" aria-hidden="true">
-                <div className="p-art-window">
-                  <div className="p-art-bar">
-                    <span />
-                    <span />
-                    <span />
+              {liveFriend && liveCode ? (
+                <div className="p-live">
+                  <div className="p-live-prev" aria-hidden="true">
+                    <span className="p-live-moon" />
+                    <span className="p-live-hill h1" />
+                    <span className="p-live-hill h2" />
+                    <span className="p-live-plate">{liveFriend.name}</span>
+                    <span className="p-live-pip">
+                      <b />
+                      <i />
+                    </span>
                   </div>
-                  <div className="p-art-body">
-                    <div className="p-art-tile" />
-                    <div className="p-art-tile" />
+                  <div className="p-live-body">
+                    <b>Sala {liveCode}</b>
+                    <p>{liveFriend.name} está transmitindo</p>
                   </div>
-                  <div className="p-art-sweep" />
+                  <button
+                    type="button"
+                    className="button primary p-live-enter"
+                    onClick={() => joinRoom(liveCode)}
+                  >
+                    Entrar na sala
+                  </button>
                 </div>
-              </div>
+              ) : (
+                <div className="p-stage-art" aria-hidden="true">
+                  <div className="p-art-window">
+                    <div className="p-art-bar">
+                      <span />
+                      <span />
+                      <span />
+                    </div>
+                    <div className="p-art-body">
+                      <div className="p-art-tile" />
+                      <div className="p-art-tile" />
+                    </div>
+                    <div className="p-art-sweep" />
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         )}
@@ -1032,7 +1224,6 @@ export default function Shell({
               onClick={() => closeSheet()}
             />
             <Settings
-              embedded
               account={account}
               name={name}
               onNameChange={onNameChange}
@@ -1043,6 +1234,12 @@ export default function Shell({
           </div>
         )}
       </main>
+
+      <CommandPalette
+        open={paletteOpen}
+        onClose={() => setPaletteOpen(false)}
+        items={paletteItems}
+      />
 
       {notice && (
         <div className="toast" role="status">

@@ -4,7 +4,7 @@ import { signalingUrl } from './signaling'
 
 export type PresenceState = { status: 'open' | 'closed'; account: Account | null }
 
-export type Friend = { id: string; name: string; code: string; online: boolean }
+export type Friend = { id: string; name: string; code: string; online: boolean; streaming?: string | null }
 
 export type FriendRequestView = { id: string; expiresAt: number; user: Friend }
 
@@ -91,7 +91,7 @@ export class Presence {
   private inviteActions = new Map<string, { resolve: (result: InviteResult) => void; reject: (error: Error) => void; timer: number }>()
   private inviteSeq = 0
   private inviteListeners = new Set<(invite: RoomInvite) => void>()
-  private room: { code: string; client: string } | null = null
+  private room: { code: string; client: string; streaming: boolean } | null = null
   private groups: GroupsState = EMPTY_GROUPS
   private groupListeners = new Set<(state: GroupsState) => void>()
   private groupActions = new Map<string, { resolve: (result: GroupResult) => void; reject: (error: Error) => void; timer: number }>()
@@ -360,16 +360,28 @@ export class Presence {
   }
 
   setRoom(code: string | null, client: string) {
-    this.room = code ? { code: code.toUpperCase(), client } : null
+    this.room = code ? { code: code.toUpperCase(), client, streaming: false } : null
+    this.sendRoom()
+  }
+
+  setStreaming(on: boolean) {
+    const streaming = Boolean(on && this.room)
+    if (!this.room || this.room.streaming === streaming) return
+    this.room = { ...this.room, streaming }
     this.sendRoom()
   }
 
   private sendRoom() {
     if (!this.room) {
-      this.send({ type: 'room', code: '', client: '' })
+      this.send({ type: 'room', code: '', client: '', streaming: false })
       return
     }
-    this.send({ type: 'room', code: this.room.code, client: this.room.client })
+    this.send({
+      type: 'room',
+      code: this.room.code,
+      client: this.room.client,
+      streaming: this.room.streaming,
+    })
   }
 
   onInvite(listener: (invite: RoomInvite) => void): () => void {

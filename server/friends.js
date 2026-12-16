@@ -17,7 +17,11 @@ function result(ws, msg, ok, message) {
 }
 
 function publicFriend(user, presence) {
-  return { ...toPublicUser(user), online: presence ? presence.isOnline(user.id) : false }
+  return {
+    ...toPublicUser(user),
+    online: presence ? presence.isOnline(user.id) : false,
+    streaming: presence ? presence.streamingRoom(user.id) : null,
+  }
 }
 
 async function friendsSnapshot(store, presence, userId, now = Date.now()) {

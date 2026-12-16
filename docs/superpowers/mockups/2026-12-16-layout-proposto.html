@@ -1,0 +1,1739 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Sinal — proposta de layout</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap');
+  :root {
+    --bg: #050507;
+    --surface: #0a0c0f;
+    --surface-2: #101318;
+    --field: #0c0f13;
+    --menu: #14171c;
+    --line: rgba(255, 255, 255, .07);
+    --line-strong: rgba(255, 255, 255, .13);
+    --text: #f5f5f7;
+    --muted: #8a8a93;
+    --muted-strong: #a6a6b2;
+    --primary: #f0ecfb;
+    --primary-text: #1b1526;
+    --accent: #8b5cf6;
+    --accent-soft: #c4b5fd;
+    --green: #4ade80;
+    --danger: #f87171;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    background: #040405;
+    color: var(--text);
+    font-family: 'Inter', -apple-system, 'Segoe UI', system-ui, sans-serif;
+    font-size: 14px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    padding-bottom: 48px;
+  }
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    background:
+      radial-gradient(50% 40% at 15% 0%, rgba(139, 92, 246, .12), transparent 70%),
+      radial-gradient(40% 40% at 90% 10%, rgba(196, 181, 253, .06), transparent 70%);
+  }
+  /* ---------- página do mockup ---------- */
+  .doc-head {
+    position: relative;
+    max-width: 1280px;
+    margin: 0 auto;
+    padding: 18px 20px 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px 18px;
+  }
+  .doc-title { display: flex; align-items: center; gap: 10px; }
+  .doc-title svg { width: 22px; height: 22px; color: var(--text); }
+  .doc-title b { font-size: 13px; font-weight: 700; letter-spacing: .24em; }
+  .doc-title em {
+    font-style: normal;
+    font-size: 12px;
+    color: var(--muted);
+    padding-left: 12px;
+    border-left: 1px solid var(--line-strong);
+  }
+  .tabs {
+    margin-left: auto;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    padding: 4px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: #0b0d11;
+  }
+  .tabs button {
+    height: 32px;
+    padding: 0 14px;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    color: var(--muted);
+    font: inherit;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background .15s ease, color .15s ease;
+  }
+  .tabs button:hover { color: var(--text); background: rgba(255, 255, 255, .05); }
+  .tabs button[aria-selected="true"] { background: var(--primary); color: var(--primary-text); }
+  .doc-hint {
+    position: relative;
+    max-width: 1280px;
+    margin: 8px auto 0;
+    padding: 0 20px;
+    color: var(--muted);
+    font-size: 12px;
+  }
+  .doc-stage { position: relative; padding: 16px 20px 0; }
+  .view { display: none; max-width: 1280px; margin: 0 auto; }
+  .view.is-active { display: block; }
+  .frame-wrap {
+    position: relative;
+    max-width: 1280px;
+    margin: 0 auto;
+    border-radius: 18px;
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, .08), 0 40px 100px rgba(0, 0, 0, .6);
+    background: #050506;
+  }
+  .app {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 1280px;
+    height: 720px;
+    overflow: hidden;
+    border-radius: 18px;
+    transform-origin: 0 0;
+    background: var(--bg);
+    color: var(--text);
+    font-size: 14px;
+    line-height: 1.5;
+  }
+  .notes {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+    gap: 10px;
+    margin: 16px auto 0;
+  }
+  .note {
+    display: flex;
+    gap: 10px;
+    padding: 11px 13px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: rgba(255, 255, 255, .02);
+  }
+  .note::before {
+    content: '';
+    flex: none;
+    width: 6px;
+    height: 6px;
+    margin-top: 6px;
+    border-radius: 50%;
+    background: var(--accent-soft);
+    box-shadow: 0 0 0 3px rgba(139, 92, 246, .16);
+  }
+  .note b { display: block; font-size: 12.5px; font-weight: 600; }
+  .note span { display: block; color: var(--muted); font-size: 12px; line-height: 1.5; }
+  /* ---------- casca do app (Início) ---------- */
+  .app .shell { display: flex; height: 100%; }
+  .av {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    flex: none;
+    border-radius: 50%;
+    font-size: 11px;
+    font-weight: 700;
+    color: #fff;
+  }
+  .av.a { background: linear-gradient(140deg, #a78bfa, #7c3aed); }
+  .av.b { background: linear-gradient(140deg, #38bdf8, #0284c7); }
+  .av.c { background: linear-gradient(140deg, #fb7185, #e11d48); }
+  .av.d { background: linear-gradient(140deg, #34d399, #059669); }
+  .av.xs { width: 22px; height: 22px; font-size: 9px; }
+  .av.xl { width: 36px; height: 36px; font-size: 13px; }
+  .av .on {
+    position: absolute;
+    right: -1px;
+    bottom: -1px;
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: var(--green);
+    border: 2px solid #070809;
+  }
+  .app .rail {
+    width: 60px;
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    padding: 14px 0;
+    background: #070809;
+    border-right: 1px solid var(--line);
+  }
+  .app .rail-logo { width: 44px; height: 44px; display: grid; place-items: center; margin-bottom: 4px; }
+  .app .rail-logo svg { width: 26px; height: 26px; }
+  .app .rail-btn {
+    position: relative;
+    width: 42px;
+    height: 42px;
+    display: grid;
+    place-items: center;
+    border: 1px solid transparent;
+    border-radius: 12px;
+    background: transparent;
+    color: var(--muted);
+    cursor: pointer;
+  }
+  .app .rail-btn.is-current { background: var(--primary); color: var(--primary-text); }
+  .app .rail-btn.is-current::before {
+    content: '';
+    position: absolute;
+    left: -9px;
+    top: 50%;
+    width: 3px;
+    height: 20px;
+    transform: translateY(-50%);
+    border-radius: 0 3px 3px 0;
+    background: var(--accent-soft);
+  }
+  .app .rail-sep { width: 24px; height: 1px; margin: 2px 0; background: var(--line); }
+  .app .rail-group {
+    width: 40px;
+    height: 40px;
+    display: grid;
+    place-items: center;
+    border-radius: 12px;
+    border: 1px solid color-mix(in srgb, var(--g) 45%, transparent);
+    background: color-mix(in srgb, var(--g) 10%, transparent);
+    color: var(--g);
+    font-size: 13px;
+    font-weight: 700;
+  }
+  .app .rail-add {
+    width: 40px;
+    height: 40px;
+    display: grid;
+    place-items: center;
+    border-radius: 12px;
+    border: 1px dashed rgba(255, 255, 255, .16);
+    color: var(--muted);
+    font-size: 18px;
+  }
+  .app .rail-foot { margin-top: auto; display: flex; flex-direction: column; align-items: center; gap: 10px; }
+  .app .rail-foot .gear { width: 36px; height: 36px; display: grid; place-items: center; color: var(--muted); }
+
+  .app .panel {
+    width: 272px;
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    background: var(--surface);
+    border-right: 1px solid var(--line);
+  }
+  .app .panel-head {
+    flex: none;
+    height: 54px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 14px 0 16px;
+    border-bottom: 1px solid var(--line);
+  }
+  .app .panel-head b { font-size: 13px; font-weight: 700; letter-spacing: .02em; }
+  .app .panel-head-right { display: flex; align-items: center; gap: 8px; }
+  .app .panel-toggle {
+    width: 28px;
+    height: 28px;
+    display: grid;
+    place-items: center;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--muted);
+    cursor: pointer;
+  }
+  .app .panel-toggle:hover { background: rgba(255, 255, 255, .06); color: var(--text); }
+  .app .shell.is-collapsed .panel { display: none; }
+  .app .kbd-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 28px;
+    padding: 0 9px;
+    border-radius: 8px;
+    border: 1px solid var(--line);
+    background: rgba(255, 255, 255, .02);
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 600;
+  }
+  .app .panel-body {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    padding: 14px;
+    overflow: hidden;
+  }
+  .app .btn-primary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    height: 36px;
+    padding: 0 14px;
+    border: 0;
+    border-radius: 10px;
+    background: var(--primary);
+    color: var(--primary-text);
+    font-size: 13px;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  .app .btn-ghost {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    height: 36px;
+    padding: 0 14px;
+    border: 1px solid var(--line-strong);
+    border-radius: 10px;
+    background: rgba(255, 255, 255, .03);
+    color: var(--text);
+    font-size: 13px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .app .wide { width: 100%; }
+  .app .lg { height: 44px; padding: 0 18px; font-size: 14px; border-radius: 12px; }
+  .app .sm { height: 30px; padding: 0 12px; font-size: 12px; border-radius: 9px; }
+  .app .join { display: flex; gap: 6px; }
+  .app .join input {
+    flex: 1;
+    min-width: 0;
+    height: 36px;
+    padding: 0 11px;
+    border: 1px solid var(--line-strong);
+    border-radius: 10px;
+    background: var(--field);
+    color: var(--text);
+    font: inherit;
+    font-size: 12px;
+    letter-spacing: .08em;
+    outline: none;
+  }
+  .app .join input::placeholder { color: var(--muted); letter-spacing: .02em; }
+  .app .join .btn-ghost { height: 36px; padding: 0 12px; font-size: 12.5px; }
+  .app .label {
+    margin: 0 0 8px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: .14em;
+    text-transform: uppercase;
+    color: var(--muted-strong);
+  }
+  .app .label-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+  .app .label-row .label { margin: 0; }
+  .app .label-note { font-size: 11px; color: var(--muted); }
+  .app .room-card {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    margin-bottom: 6px;
+    padding: 8px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: rgba(255, 255, 255, .025);
+    color: inherit;
+    text-align: left;
+  }
+  .app .room-card.is-live {
+    border-color: rgba(196, 181, 253, .28);
+    background: linear-gradient(120deg, rgba(139, 92, 246, .15), rgba(139, 92, 246, .04));
+  }
+  .app .room-thumb {
+    position: relative;
+    flex: none;
+    width: 58px;
+    height: 42px;
+    display: flex;
+    gap: 2px;
+    padding: 3px;
+    border-radius: 8px;
+    overflow: hidden;
+    background: linear-gradient(140deg, #1a1f36, #171228 65%, #0d0e15);
+  }
+  .app .room-thumb i { display: block; border-radius: 3px; background: rgba(255, 255, 255, .1); }
+  .app .room-thumb i:first-child { flex: 1; background: linear-gradient(160deg, #3a2f66, #1b1a33); }
+  .app .room-thumb i:last-child { width: 13px; background: linear-gradient(180deg, #2a3a5c, #1a2238); }
+  .app .room-thumb em {
+    position: absolute;
+    left: 6px;
+    bottom: 5px;
+    width: 12px;
+    height: 12px;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    background: #38bdf8;
+    color: #fff;
+    font-size: 6px;
+    font-weight: 700;
+    font-style: normal;
+  }
+  .app .room-info { min-width: 0; }
+  .app .room-info b { display: block; font-size: 13px; font-weight: 600; }
+  .app .room-info small { display: flex; align-items: center; gap: 5px; color: var(--muted); font-size: 11.5px; }
+  .app .dot { width: 7px; height: 7px; flex: none; border-radius: 50%; background: #4c4c56; }
+  .app .dot.is-on { background: var(--green); box-shadow: 0 0 0 3px rgba(74, 222, 128, .14); }
+  .app .people { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+  .app .people li { display: flex; align-items: center; gap: 9px; padding: 6px; border-radius: 10px; }
+  .app .people .who { min-width: 0; display: flex; flex-direction: column; line-height: 1.3; }
+  .app .people .who b { font-size: 13px; font-weight: 600; }
+  .app .people .who small { color: var(--muted); font-size: 11.5px; }
+  .app .people .dot { margin-left: auto; }
+  .app .code-box {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 10px 8px 12px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--field);
+    color: var(--muted);
+  }
+  .app .code-box code { color: var(--text); font-size: 12px; font-weight: 700; letter-spacing: .18em; }
+  .app .panel-foot {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 12px;
+    border-top: 1px solid var(--line);
+  }
+  .app .panel-foot .me { display: flex; flex-direction: column; line-height: 1.25; }
+  .app .panel-foot .me b { font-size: 12px; }
+  .app .panel-foot .me small { color: var(--muted); font-size: 11px; }
+  .app .panel-foot .gear { margin-left: auto; width: 34px; height: 34px; display: grid; place-items: center; color: var(--muted); }
+
+  .app .main {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    background: radial-gradient(90% 70% at 70% 0%, #0e1018 0%, #050506 62%);
+  }
+  .app .topbar {
+    flex: none;
+    height: 54px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 0 8px 0 18px;
+    border-bottom: 1px solid var(--line);
+  }
+  .app .topbar-title { font-size: 13px; font-weight: 600; }
+  .app .topbar-right { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+  .app .search-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    height: 30px;
+    padding: 0 7px 0 10px;
+    border: 1px solid var(--line);
+    border-radius: 9px;
+    background: rgba(255, 255, 255, .02);
+    color: var(--muted);
+    font-size: 12px;
+  }
+  .app kbd {
+    font: inherit;
+    font-size: 10.5px;
+    font-weight: 600;
+    padding: 2px 5px;
+    border: 1px solid var(--line);
+    border-radius: 5px;
+    background: rgba(255, 255, 255, .06);
+    color: #cfcfd6;
+  }
+  .app .win { display: flex; gap: 2px; margin-left: 4px; }
+  .app .win span { width: 36px; height: 32px; display: grid; place-items: center; border-radius: 8px; color: #8d8d98; }
+  .app .win svg { width: 12px; height: 12px; }
+
+  .app .hero { flex: 1; min-height: 0; display: flex; align-items: center; gap: 34px; padding: 34px 36px 30px; }
+  .app .hero-copy { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 14px; }
+  .app .eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    color: var(--accent-soft);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: .16em;
+    text-transform: uppercase;
+  }
+  .app .hero h1 { margin: 0; font-size: 44px; line-height: 1.05; font-weight: 700; letter-spacing: -.035em; }
+  .app .hero h1 span, .app .w-copy h1 span {
+    background: linear-gradient(92deg, #c4b5fd, #8b5cf6 55%, #f0abfc);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+  .app .lead { margin: 0; max-width: 42ch; color: #a3a3ae; font-size: 14px; line-height: 1.6; }
+  .app .hero-actions { display: flex; gap: 10px; margin-top: 4px; }
+  .app .hero-hints { display: flex; flex-wrap: wrap; gap: 8px 16px; margin-top: 8px; color: var(--muted); font-size: 11.5px; }
+  .app .hero-hints kbd { margin-right: 4px; }
+  .app .hero-side { width: 332px; flex: none; display: flex; flex-direction: column; gap: 12px; }
+
+  .app .live-card {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 10px;
+    border: 1px solid var(--line-strong);
+    border-radius: 16px;
+    background: linear-gradient(160deg, #12151c, #0c0e12);
+    box-shadow: 0 24px 60px rgba(0, 0, 0, .45);
+    overflow: hidden;
+  }
+  .app .live-card::before {
+    content: '';
+    position: absolute;
+    inset: -40% -20% auto;
+    height: 90%;
+    background: radial-gradient(50% 50% at 50% 50%, rgba(139, 92, 246, .22), transparent 70%);
+    pointer-events: none;
+  }
+  .app .live-preview {
+    position: relative;
+    height: 168px;
+    display: flex;
+    gap: 6px;
+    padding: 8px;
+    border: 1px solid var(--line);
+    border-radius: 11px;
+    background: linear-gradient(135deg, #1b2136, #141024 60%, #0c0d14);
+    overflow: hidden;
+  }
+  .app .badge-live {
+    position: absolute;
+    top: 10px;
+    left: 10px;
+    z-index: 2;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 24px;
+    padding: 0 9px 0 8px;
+    border: 1px solid rgba(255, 255, 255, .12);
+    border-radius: 999px;
+    background: rgba(6, 8, 10, .7);
+    color: #d6ffe4;
+    font-size: 9.5px;
+    font-weight: 700;
+    letter-spacing: .1em;
+    text-transform: uppercase;
+    backdrop-filter: blur(10px);
+  }
+  .app .badge-live i { width: 6px; height: 6px; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 3px rgba(74, 222, 128, .16); }
+  .app .lp-main {
+    position: relative;
+    flex: 1;
+    border: 1px solid rgba(255, 255, 255, .07);
+    border-radius: 8px;
+    overflow: hidden;
+    background: linear-gradient(180deg, #1a2140, #3a2a5e 55%, #120f1f);
+  }
+  .app .lp-moon {
+    position: absolute;
+    top: 12px;
+    right: 18px;
+    width: 56px;
+    height: 56px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 42% 38%, #f5e8ff, #c4b5fd 55%, rgba(196, 181, 253, 0) 72%);
+  }
+  .app .lp-hill { position: absolute; left: -14%; right: -14%; height: 78%; border-radius: 50% 50% 0 0; background: #181a33; }
+  .app .lp-hill.h1 { bottom: -48%; transform: rotate(-4deg); }
+  .app .lp-hill.h2 { bottom: -60%; background: #0f0d1c; transform: rotate(3deg); }
+  .app .lp-plate {
+    position: absolute;
+    left: 8px;
+    bottom: 8px;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    padding: 2px 8px;
+    border: 1px solid rgba(255, 255, 255, .1);
+    border-radius: 999px;
+    background: rgba(6, 7, 9, .72);
+    font-size: 9px;
+    font-weight: 600;
+  }
+  .app .lp-pip {
+    position: absolute;
+    right: 8px;
+    bottom: 8px;
+    width: 46px;
+    height: 26px;
+    border: 1px solid rgba(255, 255, 255, .16);
+    border-radius: 6px;
+    overflow: hidden;
+    background: radial-gradient(70% 60% at 50% 35%, #37305a, #1a1626 72%);
+  }
+  .app .lp-pip i {
+    position: absolute;
+    left: 50%;
+    bottom: -8px;
+    width: 28px;
+    height: 17px;
+    transform: translateX(-50%);
+    border-radius: 12px 12px 0 0;
+    background: #2a2442;
+  }
+  .app .lp-pip b {
+    position: absolute;
+    left: 50%;
+    bottom: 8px;
+    width: 9px;
+    height: 9px;
+    transform: translateX(-50%);
+    border-radius: 50%;
+    background: #51457a;
+  }
+  .app .lp-strip { width: 52px; flex: none; display: flex; flex-direction: column; gap: 6px; }
+  .app .lp-sm {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 3px;
+    padding: 5px;
+    border: 1px solid rgba(255, 255, 255, .07);
+    border-radius: 6px;
+    background: #10131a;
+  }
+  .app .lp-sm i { display: block; height: 4px; width: 78%; border-radius: 2px; background: rgba(255, 255, 255, .14); }
+  .app .lp-sm i:first-child { background: rgba(196, 181, 253, .75); }
+  .app .lp-sm.c i:first-child { background: rgba(56, 189, 248, .65); }
+  .app .lp-sm.cam { align-items: center; background: radial-gradient(circle at 50% 35%, #2c2645, #15131d 75%); color: #d9d2ff; font-size: 10px; font-weight: 700; }
+  .app .live-body { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 2px; }
+  .app .live-body b { font-size: 14px; font-weight: 600; }
+  .app .live-body p { margin: 2px 0 0; color: var(--muted); font-size: 12px; }
+  .app .stack { display: flex; }
+  .app .stack .av { border: 2px solid #0d0f13; }
+  .app .stack .av + .av { margin-left: -8px; }
+  .app .invite-card {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 10px 12px;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: rgba(255, 255, 255, .02);
+  }
+  .app .invite-card .label { margin-bottom: 3px; }
+  .app .invite-card code { color: var(--accent-soft); font-size: 12px; font-weight: 700; letter-spacing: .16em; }
+  /* ---------- sala (protagonista + tira) ---------- */
+  .app.room-app { display: flex; flex-direction: column; background: #050506; }
+  .app .room-top {
+    flex: none;
+    height: 58px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 0 10px 0 18px;
+    border-bottom: 1px solid var(--line);
+    background: linear-gradient(180deg, #0a0c0f, #07080a);
+  }
+  .app .r-logo { display: flex; align-items: center; gap: 9px; }
+  .app .r-logo svg { width: 24px; height: 24px; }
+  .app .r-logo b { font-size: 12px; font-weight: 700; letter-spacing: .24em; }
+  .app .room-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    height: 30px;
+    padding: 0 10px 0 12px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: var(--surface-2);
+    color: var(--accent-soft);
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: .14em;
+  }
+  .app .room-pill svg { color: var(--muted); }
+  .app .room-people-pill {
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    height: 36px;
+    padding: 0 13px 0 5px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: rgba(255, 255, 255, .025);
+    color: #c9c9d1;
+    font-size: 12px;
+  }
+  .app .room-people-pill .stack .av { border-color: #090b0e; }
+  .app .room-top-right { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+  .app .room-people {
+    flex: none;
+    height: 30px;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 0 16px;
+    border-bottom: 1px solid var(--line);
+    background: rgba(10, 12, 14, .6);
+    font-size: 12px;
+    color: #c9c9d1;
+  }
+  .app .room-people-label { font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+  .app .rp-who { display: inline-flex; align-items: center; gap: 6px; }
+  .app .rp-mic { position: relative; width: 6px; height: 6px; border-radius: 50%; background: var(--green); }
+  .app .rp-mic.is-off { background: var(--muted); }
+  .app .rp-mic.is-off::after {
+    content: '';
+    position: absolute;
+    left: -2px;
+    right: -2px;
+    top: 50%;
+    height: 1.5px;
+    margin-top: -.75px;
+    border-radius: 1px;
+    background: #c9c9d1;
+    transform: rotate(-45deg);
+  }
+
+  .app .stage-b {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    padding: 14px 14px 82px;
+  }
+  .app .tile-main {
+    position: relative;
+    min-height: 0;
+    border: 1px solid var(--line-strong);
+    border-radius: 18px;
+    overflow: hidden;
+    background: #0a0b10;
+  }
+  .app .tile-main svg.game { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .app .tile-main::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: linear-gradient(180deg, rgba(0, 0, 0, .3), transparent 22%, transparent 66%, rgba(0, 0, 0, .5));
+  }
+  .app .live-badge {
+    position: absolute;
+    top: 14px;
+    left: 14px;
+    z-index: 3;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    height: 28px;
+    padding: 0 11px 0 9px;
+    border: 1px solid rgba(255, 255, 255, .12);
+    border-radius: 999px;
+    background: rgba(6, 8, 10, .66);
+    color: #f5f5f7;
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: .1em;
+    text-transform: uppercase;
+    backdrop-filter: blur(12px);
+  }
+  .app .live-badge i { width: 7px; height: 7px; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 3px rgba(74, 222, 128, .16); }
+  .app .cam-pip {
+    position: absolute;
+    top: 14px;
+    right: 14px;
+    z-index: 3;
+    width: 84px;
+    height: 84px;
+    padding: 3px;
+    border-radius: 50%;
+    background: linear-gradient(140deg, #c4b5fd, #8b5cf6 60%, #6d28d9);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, .5), 0 0 0 4px rgba(139, 92, 246, .14);
+  }
+  .app .cam-pip .face {
+    width: 100%;
+    height: 100%;
+    display: grid;
+    place-items: center;
+    border: 1px solid rgba(0, 0, 0, .45);
+    border-radius: 50%;
+    background: radial-gradient(circle at 50% 32%, #3b3260, #17131f 72%);
+    color: #ede9fe;
+    font-size: 22px;
+    font-weight: 800;
+  }
+  .app .cam-pip .cam-tag {
+    position: absolute;
+    right: -2px;
+    bottom: -2px;
+    width: 24px;
+    height: 24px;
+    display: grid;
+    place-items: center;
+    border: 1px solid var(--line-strong);
+    border-radius: 50%;
+    background: #0c0e12;
+    color: #cfcfd6;
+  }
+  .app .tile-plate {
+    position: absolute;
+    left: 14px;
+    bottom: 14px;
+    z-index: 3;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 34px;
+    padding: 0 12px 0 5px;
+    border: 1px solid rgba(255, 255, 255, .12);
+    border-radius: 999px;
+    background: rgba(6, 7, 9, .62);
+    font-size: 12.5px;
+    font-weight: 600;
+    backdrop-filter: blur(14px);
+  }
+  .app .tile-plate .av { width: 24px; height: 24px; font-size: 10px; }
+  .app .tile-plate em { font-style: normal; font-weight: 500; font-size: 11.5px; color: var(--muted); }
+  .app .tile-plate svg { color: var(--muted); margin-left: 2px; }
+  .app .tile-plate.sm { left: 8px; bottom: 8px; height: 28px; gap: 6px; padding: 0 9px 0 4px; font-size: 11.5px; }
+  .app .tile-plate.sm .av { width: 20px; height: 20px; font-size: 8.5px; }
+  .app .tile-pip-rect {
+    position: absolute;
+    right: 14px;
+    bottom: 14px;
+    z-index: 3;
+    width: 120px;
+    height: 68px;
+    border: 1px solid rgba(255, 255, 255, .16);
+    border-radius: 10px;
+    overflow: hidden;
+    background: radial-gradient(70% 60% at 50% 35%, #37305a, #1a1626 72%);
+    box-shadow: 0 10px 24px rgba(0, 0, 0, .45);
+  }
+  .app .tile-pip-rect i {
+    position: absolute;
+    left: 50%;
+    bottom: -18px;
+    width: 72px;
+    height: 44px;
+    transform: translateX(-50%);
+    border-radius: 28px 28px 0 0;
+    background: #2a2442;
+  }
+  .app .tile-pip-rect b {
+    position: absolute;
+    left: 50%;
+    bottom: 22px;
+    width: 24px;
+    height: 24px;
+    transform: translateX(-50%);
+    border-radius: 50%;
+    background: #51457a;
+  }
+  .app .tile-main .fake-window { padding: 20px; gap: 14px; background: linear-gradient(150deg, #12161e, #0b0d12 70%); }
+  .app .tile-main .fw-bar { gap: 8px; }
+  .app .tile-main .fw-bar i { width: 9px; height: 9px; }
+  .app .tile-main .fw-bar span { height: 8px; width: 34%; }
+  .app .tile-main .fw-body { gap: 14px; }
+  .app .tile-main .fw-side { border-radius: 10px; }
+  .app .tile-main .fw-main { gap: 12px; }
+  .app .tile-main .fw-media { height: 40%; border-radius: 10px; }
+  .app .tile-main .fw-main i { height: 9px; border-radius: 5px; }
+
+  .app .strip { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+  .app .tile-sm {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    overflow: hidden;
+    background: #0a0b10;
+  }
+  .app .tile-sm:hover { border-color: rgba(196, 181, 253, .32); }
+  .app .fake-window {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 9px;
+    background: linear-gradient(150deg, #11151c, #0b0d12 70%);
+  }
+  .app .fw-bar { display: flex; align-items: center; gap: 4px; }
+  .app .fw-bar i { width: 5px; height: 5px; border-radius: 50%; background: rgba(255, 255, 255, .18); }
+  .app .fw-bar span { margin-left: auto; width: 38%; height: 5px; border-radius: 3px; background: rgba(255, 255, 255, .07); }
+  .app .fw-body { flex: 1; min-height: 0; display: flex; gap: 6px; }
+  .app .fw-side { width: 24%; border-radius: 5px; background: rgba(255, 255, 255, .05); }
+  .app .fw-main { flex: 1; display: flex; flex-direction: column; gap: 5px; }
+  .app .fw-media { height: 38%; border-radius: 6px; background: linear-gradient(135deg, rgba(139, 92, 246, .5), rgba(56, 189, 248, .22)); }
+  .app .tile-sm.c .fw-media { background: linear-gradient(135deg, rgba(251, 113, 133, .42), rgba(56, 189, 248, .25)); }
+  .app .fw-main i { display: block; height: 5px; border-radius: 3px; background: rgba(255, 255, 255, .13); }
+  .app .fw-main i:nth-child(2) { width: 78%; }
+  .app .fw-main i:nth-child(3) { width: 52%; background: rgba(196, 181, 253, .6); }
+  .app .fake-cam {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    background: radial-gradient(70% 60% at 50% 35%, #2c2645, #15131d 70%, #0d0c12);
+    overflow: hidden;
+  }
+  .app .fake-cam .bust {
+    position: absolute;
+    bottom: -24px;
+    left: 50%;
+    width: 124px;
+    height: 66px;
+    transform: translateX(-50%);
+    border-radius: 36px 36px 0 0;
+    background: #221d36;
+  }
+  .app .fake-cam .face {
+    position: relative;
+    width: 56px;
+    height: 56px;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    background: linear-gradient(140deg, #a78bfa, #7c3aed);
+    box-shadow: 0 0 0 4px rgba(196, 181, 253, .14);
+    color: #fff;
+    font-size: 18px;
+    font-weight: 800;
+  }
+  .app .dock {
+    position: absolute;
+    bottom: 18px;
+    left: 50%;
+    z-index: 8;
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 9px;
+    border: 1px solid var(--line-strong);
+    border-radius: 999px;
+    background: rgba(11, 13, 16, .92);
+    box-shadow: 0 22px 55px rgba(0, 0, 0, .6);
+    backdrop-filter: blur(18px);
+  }
+  .app .dock-icon {
+    width: 40px;
+    height: 40px;
+    display: grid;
+    place-items: center;
+    border: 1px solid rgba(255, 255, 255, .08);
+    border-radius: 50%;
+    background: rgba(255, 255, 255, .04);
+    color: #d5d5dc;
+  }
+  .app .dock-icon.is-on {
+    border-color: rgba(196, 181, 253, .45);
+    background: rgba(196, 181, 253, .14);
+    color: var(--accent-soft);
+  }
+  .app .dock-sep { width: 1px; height: 24px; margin: 0 3px; background: rgba(255, 255, 255, .1); }
+  .app .dock-chev {
+    width: 24px;
+    height: 40px;
+    display: grid;
+    place-items: center;
+    border: 1px solid rgba(255, 255, 255, .07);
+    border-radius: 999px;
+    background: rgba(255, 255, 255, .03);
+    color: #8c8c96;
+  }
+  .app .dock-share {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    height: 40px;
+    padding: 0 15px;
+    border: 0;
+    border-radius: 999px;
+    background: var(--accent-soft);
+    color: var(--primary-text);
+    font-size: 13px;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  /* ---------- boas-vindas ---------- */
+  .app.welcome-app { display: flex; flex-direction: column; background: #050507; }
+  .app .w-bg {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background:
+      radial-gradient(46% 42% at 16% 4%, rgba(139, 92, 246, .24), transparent 70%),
+      radial-gradient(34% 34% at 86% 16%, rgba(196, 181, 253, .1), transparent 72%),
+      radial-gradient(80% 60% at 50% 122%, rgba(139, 92, 246, .12), transparent 70%);
+  }
+  .app .w-top {
+    position: relative;
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 22px 20px 0 34px;
+  }
+  .app .w-logo { display: flex; align-items: center; gap: 10px; }
+  .app .w-logo svg { width: 26px; height: 26px; }
+  .app .w-logo b { font-size: 13px; font-weight: 700; letter-spacing: .24em; }
+  .app .w-body {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    align-items: center;
+    gap: 56px;
+    padding: 8px 64px 40px;
+  }
+  .app .w-copy { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 14px; }
+  .app .w-copy h1 { margin: 0; font-size: 46px; line-height: 1.05; font-weight: 700; letter-spacing: -.035em; }
+  .app .w-art { width: 440px; max-width: 100%; margin-top: 8px; }
+  .app .w-window {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    aspect-ratio: 16 / 9;
+    border: 1px solid var(--line-strong);
+    border-radius: 16px;
+    background: linear-gradient(160deg, #12161c 0%, #0a0c0f 70%);
+    box-shadow: 0 26px 60px rgba(0, 0, 0, .5);
+    overflow: hidden;
+  }
+  .app .w-bar { display: flex; align-items: center; gap: 5px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+  .app .w-bar i { width: 7px; height: 7px; border-radius: 50%; background: #2a2d33; }
+  .app .w-bar span { margin-left: 8px; width: 120px; height: 7px; border-radius: 4px; background: rgba(255, 255, 255, .06); }
+  .app .w-stage { flex: 1; min-height: 0; display: flex; gap: 8px; padding: 12px; }
+  .app .w-main {
+    position: relative;
+    flex: 1;
+    border: 1px solid rgba(255, 255, 255, .08);
+    border-radius: 10px;
+    overflow: hidden;
+    background: linear-gradient(180deg, #1a2140, #3a2a5e 55%, #120f1f);
+  }
+  .app .w-main::before {
+    content: '';
+    position: absolute;
+    top: 16%;
+    right: 14%;
+    width: 42px;
+    height: 42px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 42% 38%, #f5e8ff, #c4b5fd 58%, rgba(196, 181, 253, 0) 74%);
+  }
+  .app .w-main::after {
+    content: '';
+    position: absolute;
+    left: -12%;
+    right: -12%;
+    bottom: -46%;
+    height: 78%;
+    border-radius: 50% 50% 0 0;
+    background: #14142b;
+    transform: rotate(-4deg);
+  }
+  .app .w-side { width: 74px; display: flex; flex-direction: column; gap: 8px; }
+  .app .w-tile { flex: 1; border: 1px solid rgba(255, 255, 255, .07); border-radius: 8px; background: linear-gradient(150deg, #171b22, #0e1116); }
+  .app .w-tile.is-cam { display: grid; place-items: center; background: radial-gradient(circle at 50% 35%, #2c2645, #15131d 75%); }
+  .app .w-tile.is-cam b {
+    width: 26px;
+    height: 26px;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    background: linear-gradient(140deg, #a78bfa, #7c3aed);
+    color: #fff;
+    font-size: 10px;
+  }
+  .app .w-sweep {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: linear-gradient(105deg, transparent 38%, rgba(139, 124, 255, .14) 50%, transparent 62%);
+  }
+  .app .w-card {
+    width: 384px;
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 26px;
+    border: 1px solid var(--line-strong);
+    border-radius: 20px;
+    background: linear-gradient(170deg, rgba(18, 21, 27, .97), rgba(10, 12, 15, .97));
+    box-shadow: 0 34px 80px rgba(0, 0, 0, .55);
+  }
+  .app .w-card-logo {
+    width: 40px;
+    height: 40px;
+    display: grid;
+    place-items: center;
+    margin-bottom: 2px;
+    border: 1px solid rgba(196, 181, 253, .3);
+    border-radius: 12px;
+    background: rgba(139, 92, 246, .14);
+    color: var(--accent-soft);
+  }
+  .app .w-card-logo svg { width: 22px; height: 22px; }
+  .app .w-card h2 { margin: 0; font-size: 20px; font-weight: 600; letter-spacing: -.02em; }
+  .app .w-sub { margin: -6px 0 2px; color: var(--muted); font-size: 13px; }
+  .app .w-field {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    height: 50px;
+    padding: 0 12px 0 8px;
+    border: 1px solid rgba(196, 181, 253, .55);
+    border-radius: 12px;
+    background: var(--field);
+    box-shadow: 0 0 0 3px rgba(139, 92, 246, .14);
+  }
+  .app .w-field .av { width: 34px; height: 34px; font-size: 13px; }
+  .app .w-field input {
+    flex: 1;
+    min-width: 0;
+    border: 0;
+    background: transparent;
+    color: var(--text);
+    font: inherit;
+    font-size: 14px;
+    outline: none;
+  }
+  .app .w-or { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 11px; }
+  .app .w-or::before, .app .w-or::after { content: ''; flex: 1; height: 1px; background: var(--line); }
+  .app .w-g { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: #fff; color: #4285f4; font-size: 11px; font-weight: 800; }
+  .app .w-fine { margin: 2px 0 0; text-align: center; color: var(--muted); font-size: 11.5px; }
+  /* ---------- configurações (folha) ---------- */
+  .app .sheet-layer { position: absolute; inset: 0; z-index: 20; display: flex; justify-content: flex-end; }
+  .app .sheet-backdrop { position: absolute; inset: 0; background: rgba(0, 0, 0, .55); backdrop-filter: blur(3px); }
+  .app .sheet {
+    position: relative;
+    z-index: 1;
+    width: 620px;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    background: var(--surface);
+    border-left: 1px solid var(--line-strong);
+    box-shadow: -30px 0 70px rgba(0, 0, 0, .55);
+  }
+  .app .sheet-head { flex: none; display: flex; align-items: flex-start; justify-content: space-between; padding: 20px 20px 12px 24px; }
+  .app .sheet-head h2 { margin: 0; font-size: 20px; font-weight: 600; letter-spacing: -.02em; }
+  .app .sheet-head p { margin: 4px 0 0; color: var(--muted); font-size: 12px; }
+  .app .sheet-close { width: 34px; height: 34px; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 50%; background: rgba(255, 255, 255, .03); color: #cfcfd6; }
+  .app .sheet-tabs { flex: none; display: flex; flex-wrap: wrap; gap: 6px; padding: 0 24px 14px; border-bottom: 1px solid var(--line); }
+  .app .sheet-tabs span {
+    display: inline-flex;
+    align-items: center;
+    height: 30px;
+    padding: 0 12px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .app .sheet-tabs span.is-on { border-color: rgba(196, 181, 253, .4); background: rgba(196, 181, 253, .12); color: var(--accent-soft); }
+  .app .sheet-body { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 14px; padding: 18px 24px 24px; overflow: hidden; }
+  .app .set-card {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 16px 18px;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: var(--surface-2);
+  }
+  .app .set-card h3 { margin: 0; color: var(--muted-strong); font-size: 11px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; }
+  .app .set-row { display: flex; align-items: center; gap: 10px; }
+  .app .set-label { flex: none; width: 124px; color: var(--muted); font-size: 12.5px; }
+  .app .set-select {
+    flex: 1;
+    min-width: 0;
+    height: 38px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 0 12px;
+    border: 1px solid var(--line-strong);
+    border-radius: 10px;
+    background: var(--field);
+    color: var(--text);
+    font-size: 12.5px;
+  }
+  .app .set-select svg { flex: none; color: var(--muted); }
+  .app .btn-xs {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 32px;
+    padding: 0 12px;
+    border: 1px solid var(--line-strong);
+    border-radius: 9px;
+    background: rgba(255, 255, 255, .03);
+    color: var(--text);
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .app .btn-xs.is-on { border-color: rgba(196, 181, 253, .45); background: rgba(196, 181, 253, .14); color: var(--accent-soft); }
+  .app .meter { position: relative; flex: 1; height: 8px; border: 1px solid var(--line); border-radius: 999px; background: var(--field); overflow: hidden; }
+  .app .meter i { position: absolute; top: 0; bottom: 0; left: 0; width: 38%; border-radius: 999px; background: linear-gradient(90deg, var(--accent), var(--accent-soft)); }
+  .app .slider { position: relative; flex: 1; height: 4px; border-radius: 999px; background: rgba(255, 255, 255, .14); }
+  .app .slider i { position: absolute; top: 0; bottom: 0; left: 0; width: 60%; border-radius: 999px; background: linear-gradient(90deg, var(--accent), var(--accent-soft)); }
+  .app .slider b { position: absolute; top: 50%; left: 60%; width: 14px; height: 14px; transform: translate(-50%, -50%); border-radius: 50%; background: #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, .5); }
+  .app .set-value { flex: none; width: 42px; text-align: right; font-size: 12px; font-variant-numeric: tabular-nums; }
+  .app .cam-prev {
+    width: 96px;
+    height: 54px;
+    flex: none;
+    display: grid;
+    place-items: center;
+    border: 1px solid var(--line);
+    border-radius: 9px;
+    background: radial-gradient(circle at 50% 32%, #2c2645, #15131d 75%);
+  }
+  .app .cam-prev b { width: 22px; height: 22px; display: grid; place-items: center; border-radius: 50%; background: linear-gradient(140deg, #a78bfa, #7c3aed); font-size: 9px; }
+
+  /* ---------- busca (Ctrl+K) ---------- */
+  .app .palette-layer {
+    position: absolute;
+    inset: 0;
+    z-index: 20;
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    padding-top: 104px;
+    background: rgba(0, 0, 0, .62);
+    backdrop-filter: blur(4px);
+  }
+  .app .palette {
+    width: 600px;
+    border: 1px solid var(--line-strong);
+    border-radius: 16px;
+    background: rgba(15, 17, 21, .98);
+    box-shadow: 0 36px 90px rgba(0, 0, 0, .65);
+    overflow: hidden;
+  }
+  .app .pal-input { display: flex; align-items: center; gap: 10px; padding: 14px 16px; border-bottom: 1px solid var(--line); color: var(--muted); }
+  .app .pal-input input { flex: 1; min-width: 0; border: 0; background: transparent; color: var(--text); font: inherit; font-size: 14px; outline: none; }
+  .app .pal-input input::placeholder { color: var(--muted-strong); }
+  .app .pal-list { display: flex; flex-direction: column; gap: 2px; padding: 8px; }
+  .app .pal-group { padding: 8px 10px 4px; color: var(--muted); font-size: 10.5px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; }
+  .app .pal-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 10px;
+    border-radius: 10px;
+    color: #dcdce4;
+    font-size: 13px;
+  }
+  .app .pal-item.is-sel { background: rgba(196, 181, 253, .11); color: #fff; box-shadow: inset 2px 0 0 var(--accent-soft); }
+  .app .pal-ico { width: 26px; height: 26px; flex: none; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 8px; background: rgba(255, 255, 255, .03); color: var(--muted-strong); }
+  .app .pal-item .av { width: 26px; height: 26px; font-size: 10px; }
+  .app .pal-meta { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 11.5px; }
+  .app .palette-foot { display: flex; align-items: center; gap: 14px; padding: 10px 16px; border-top: 1px solid var(--line); color: var(--muted); font-size: 11px; }
+</style>
+</head>
+<body>
+<header class="doc-head">
+  <div class="doc-title">
+    <svg viewBox="0 0 28 28" aria-hidden="true"><rect x="1" y="8" width="2" height="12" rx="1" fill="currentColor"/><rect x="5" y="5.5" width="2" height="17" rx="1" fill="currentColor"/><rect x="9" y="8" width="2" height="12" rx="1" fill="currentColor"/><rect x="13" y="11.5" width="2" height="5" rx="1" fill="currentColor"/><rect x="17" y="10.5" width="2" height="7" rx="1" fill="currentColor"/><rect x="21" y="7" width="2" height="14" rx="1" fill="currentColor"/><rect x="25" y="4" width="2" height="20" rx="1" fill="currentColor"/></svg>
+    <b>SINAL</b><em>Proposta de layout</em>
+  </div>
+  <nav class="tabs" role="tablist" aria-label="Telas do mockup">
+    <button type="button" role="tab" data-tab="inicio" aria-selected="true">Início</button>
+    <button type="button" role="tab" data-tab="amigos" aria-selected="false">Amigos</button>
+    <button type="button" role="tab" data-tab="sala" aria-selected="false">Sala</button>
+    <button type="button" role="tab" data-tab="boas-vindas" aria-selected="false">Boas-vindas</button>
+    <button type="button" role="tab" data-tab="config" aria-selected="false">Configurações</button>
+    <button type="button" role="tab" data-tab="busca" aria-selected="false">Busca (Ctrl+K)</button>
+  </nav>
+</header>
+<p class="doc-hint">Protótipo estático baseado no app atual. Clique nas abas para comparar as telas. O app não foi alterado.</p>
+
+<main class="doc-stage">
+  <section class="view is-active" data-view="inicio">
+    <div class="frame-wrap">
+      <div class="app">
+        <div class="shell">
+          <aside class="rail">
+            <span class="rail-btn is-current" title="Início"><svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><path d="M4 10.5 12 4l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5.5h-5V20H5a1 1 0 0 1-1-1z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg></span>
+            <span class="rail-btn" title="Amigos"><svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><path d="M9 11a3.2 3.2 0 1 0 0-6.4A3.2 3.2 0 0 0 9 11Zm-6 8v-1.1c0-2 1.7-3.4 4-3.4h4c2.3 0 4 1.4 4 3.4V19M16.4 5.2a3 3 0 0 1 0 5.6M18 15.2c1.9.3 3 1.6 3 3.3V19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+            <span class="rail-sep"></span>
+            <span class="rail-group" style="--g:#8b5cf6" title="Grupo dos amigos">G</span>
+            <span class="rail-group" style="--g:#38bdf8" title="Grupo da firma">C</span>
+            <span class="rail-add" title="Criar grupo">+</span>
+          </aside>
+
+          <aside class="panel">
+            <div class="panel-head">
+              <b>Início</b>
+              <button class="panel-toggle" type="button" title="Recolher painel" aria-label="Recolher painel" aria-expanded="true"><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M9 4v16" stroke="currentColor" stroke-width="1.7"/><path d="M15.5 9.5 13 12l2.5 2.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+            </div>
+            <div class="panel-body">
+              <button class="btn-primary wide" type="button">
+                <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/></svg>
+                Criar uma sala
+              </button>
+              <div class="join">
+                <input placeholder="Código ou link" readonly aria-label="Código ou link da sala">
+                <button class="btn-ghost" type="button">Entrar</button>
+              </div>
+
+              <div>
+                <p class="label">Salas recentes</p>
+                <div class="room-card is-live">
+                  <span class="room-thumb"><i></i><i></i></span>
+                  <span class="room-info"><b>Sala 7K2Q</b><small><i class="dot is-on"></i>Ao vivo</small></span>
+                </div>
+                <div class="room-card">
+                  <span class="room-thumb"><i></i><i></i></span>
+                  <span class="room-info"><b>Sala ABCD</b><small><i class="dot"></i>Ontem</small></span>
+                </div>
+              </div>
+            </div>
+            <div class="panel-foot">
+              <span class="av a">A</span>
+              <span class="me"><b>Ana</b></span>
+              <span class="gear"><svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><circle cx="12" cy="12" r="3.2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M18.5 5.5l-1.7 1.7M7.2 16.8l-1.7 1.7" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" fill="none"/></svg></span>
+            </div>
+          </aside>
+
+          <main class="main">
+            <header class="topbar">
+              <span class="r-logo"><svg viewBox="0 0 28 28" aria-hidden="true"><rect x="1" y="8" width="2" height="12" rx="1" fill="currentColor"/><rect x="5" y="5.5" width="2" height="17" rx="1" fill="currentColor"/><rect x="9" y="8" width="2" height="12" rx="1" fill="currentColor"/><rect x="13" y="11.5" width="2" height="5" rx="1" fill="currentColor"/><rect x="17" y="10.5" width="2" height="7" rx="1" fill="currentColor"/><rect x="21" y="7" width="2" height="14" rx="1" fill="currentColor"/><rect x="25" y="4" width="2" height="20" rx="1" fill="currentColor"/></svg><b>SINAL</b></span>
+              <div class="topbar-right">
+                <span class="search-pill"><svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><circle cx="11" cy="11" r="6.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M15.8 15.8 20 20" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" fill="none"/></svg>Buscar <kbd>Ctrl K</kbd></span>
+                <div class="win" aria-hidden="true">
+                  <span><svg viewBox="0 0 12 12"><path d="M1 6h10" stroke="currentColor" stroke-width="1.2"/></svg></span>
+                  <span><svg viewBox="0 0 12 12"><rect x="1.5" y="1.5" width="9" height="9" rx="1" fill="none" stroke="currentColor" stroke-width="1.2"/></svg></span>
+                  <span><svg viewBox="0 0 12 12"><path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg></span>
+                </div>
+              </div>
+            </header>
+
+            <div class="hero">
+              <div class="hero-copy">
+                <h1>Compartilhe sua tela.<br><span>Jogue junto.</span></h1>
+                <p class="lead">Crie uma sala e transmita em segundos. Quem assiste entra pelo navegador.</p>
+              </div>
+
+              <div class="hero-side">
+                <div class="live-card">
+                  <div class="live-preview">
+                    <div class="lp-main">
+                      <span class="lp-moon"></span>
+                      <span class="lp-hill h1"></span>
+                      <span class="lp-hill h2"></span>
+                      <span class="lp-plate">Beto</span>
+                      <span class="lp-pip"><b></b><i></i></span>
+                    </div>
+                  </div>
+                  <div class="live-body">
+                    <div><b>Sala 7K2Q</b><p>Beto está transmitindo</p></div>
+                  </div>
+                  <button class="btn-primary wide" type="button">Entrar na sala</button>
+                </div>
+              </div>
+            </div>
+          </main>
+        </div>
+      </div>
+    </div>
+    <div class="notes">
+      <div class="note"><div><b>Sala ao vivo no Início</b><span>Quando há uma sala ao vivo, o palco mostra a prévia com quem está transmitindo e o botão Entrar na sala.</span></div></div>
+      <div class="note"><div><b>Amigos saíram do Início</b><span>Amigos e o código de amigo ganharam destino próprio no trilho, em vez de dividir o painel com as salas.</span></div></div>
+      <div class="note"><div><b>Painel recolhível</b><span>O botão no topo do painel recolhe a coluna lateral e deixa o palco com a largura toda; o trilho de ícones fica. Clicar no ícone atual do trilho abre o painel de novo.</span></div></div>
+    </div>
+  </section>
+
+  <section class="view" data-view="amigos">
+    <div class="frame-wrap" data-clone="amigos"></div>
+    <div class="notes">
+      <div class="note"><div><b>Amigos em lugar próprio</b><span>O trilho ganha um destino de Amigos; o painel deixa de misturar salas, amigos e código.</span></div></div>
+      <div class="note"><div><b>Código em lugar próprio</b><span>O "Seu código" de amigo fica aqui, junto de adicionar por código, e sai do Início.</span></div></div>
+      <div class="note"><div><b>Status sem repetir</b><span>O ponto verde ou cinza já indica presença; texto só quando há algo diferente, como "transmitindo em 7K2Q".</span></div></div>
+    </div>
+  </section>
+
+  <section class="view" data-view="sala">
+    <div class="frame-wrap">
+      <div class="app room-app">
+        <header class="room-top">
+          <span class="r-logo"><svg viewBox="0 0 28 28" aria-hidden="true"><rect x="1" y="8" width="2" height="12" rx="1" fill="currentColor"/><rect x="5" y="5.5" width="2" height="17" rx="1" fill="currentColor"/><rect x="9" y="8" width="2" height="12" rx="1" fill="currentColor"/><rect x="13" y="11.5" width="2" height="5" rx="1" fill="currentColor"/><rect x="17" y="10.5" width="2" height="7" rx="1" fill="currentColor"/><rect x="21" y="7" width="2" height="14" rx="1" fill="currentColor"/><rect x="25" y="4" width="2" height="20" rx="1" fill="currentColor"/></svg><b>SINAL</b></span>
+          <span class="room-pill">7K2Q<svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M15 6.5V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span>
+          <div class="room-top-right">
+            <span class="btn-ghost sm"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><circle cx="9" cy="8" r="3.2" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M3 19c.4-2.8 2.7-4.4 6-4.4s5.6 1.6 6 4.4M18 8v6M15 11h6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>Convidar</span>
+            <div class="win" aria-hidden="true">
+              <span><svg viewBox="0 0 12 12"><path d="M1 6h10" stroke="currentColor" stroke-width="1.2"/></svg></span>
+              <span><svg viewBox="0 0 12 12"><rect x="1.5" y="1.5" width="9" height="9" rx="1" fill="none" stroke="currentColor" stroke-width="1.2"/></svg></span>
+              <span><svg viewBox="0 0 12 12"><path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg></span>
+            </div>
+          </div>
+        </header>
+
+        <div class="room-people">
+          <span class="room-people-label">Na sala</span>
+          <span class="rp-who">Você<i class="rp-mic"></i></span>
+          <span class="rp-who">Beto<i class="rp-mic"></i></span>
+          <span class="rp-who">Carla<i class="rp-mic is-off"></i></span>
+        </div>
+
+        <main class="stage-b">
+          <div class="tile-main">
+            <svg class="game" viewBox="0 0 960 540" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+              <defs>
+                <linearGradient id="g-sky" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0" stop-color="#151b35"/>
+                  <stop offset=".5" stop-color="#3b2a62"/>
+                  <stop offset="1" stop-color="#120f1f"/>
+                </linearGradient>
+                <radialGradient id="g-moon" cx=".5" cy=".5" r=".5">
+                  <stop offset="0" stop-color="#f3e8ff" stop-opacity=".95"/>
+                  <stop offset=".35" stop-color="#c4b5fd" stop-opacity=".45"/>
+                  <stop offset="1" stop-color="#c4b5fd" stop-opacity="0"/>
+                </radialGradient>
+                <linearGradient id="g-hp" x1="0" y1="0" x2="1" y2="0">
+                  <stop offset="0" stop-color="#8b5cf6"/><stop offset="1" stop-color="#c4b5fd"/>
+                </linearGradient>
+              </defs>
+              <rect width="960" height="540" fill="url(#g-sky)"/>
+              <g fill="#fff" opacity=".55">
+                <circle cx="86" cy="64" r="1.6"/><circle cx="180" cy="120" r="1.2"/><circle cx="310" cy="58" r="1.5"/><circle cx="430" cy="104" r="1.1"/><circle cx="560" cy="52" r="1.4"/><circle cx="650" cy="140" r="1.2"/><circle cx="880" cy="70" r="1.5"/><circle cx="820" cy="210" r="1.1"/><circle cx="120" cy="200" r="1.2"/>
+              </g>
+              <circle cx="700" cy="150" r="190" fill="url(#g-moon)"/>
+              <circle cx="700" cy="150" r="52" fill="#efe6ff" opacity=".9"/>
+              <path d="M0 360 L120 290 L220 335 L360 240 L470 330 L600 270 L720 345 L840 290 L960 350 L960 540 L0 540 Z" fill="#1a1c38"/>
+              <path d="M0 410 L150 340 L280 400 L430 320 L590 410 L740 350 L880 415 L960 380 L960 540 L0 540 Z" fill="#121228"/>
+              <path d="M0 470 L180 420 L340 468 L520 410 L700 475 L860 435 L960 462 L960 540 L0 540 Z" fill="#0a0a18"/>
+              <g transform="translate(470 300)">
+                <ellipse cx="0" cy="70" rx="34" ry="8" fill="#000" opacity=".35"/>
+                <path d="M-20 66 L-14 8 Q0 -6 14 8 L20 66 Z" fill="#0c0b1a"/>
+                <circle cx="0" cy="-6" r="11" fill="#0c0b1a"/>
+                <path d="M12 16 L44 2" stroke="#c4b5fd" stroke-width="4" stroke-linecap="round" opacity=".85"/>
+              </g>
+              <g transform="translate(160 24)">
+                <rect x="26" y="24" width="186" height="100" rx="16" fill="#080a12" fill-opacity=".72" stroke="#ffffff" stroke-opacity=".14"/>
+                <rect x="38" y="36" width="72" height="76" rx="10" fill="#1d2340"/>
+                <path d="M48 100 L62 72 L74 86 L86 66 L98 100 Z" fill="#2c3560"/>
+                <circle cx="78" cy="54" r="4" fill="#c4b5fd"/>
+                <text x="124" y="52" fill="#c4b5fd" font-family="Inter, sans-serif" font-size="10" font-weight="700" letter-spacing="1.4">MISSÃO 04</text>
+                <text x="124" y="72" fill="#f5f5f7" font-family="Inter, sans-serif" font-size="14" font-weight="600">Estação Órbita</text>
+                <rect x="124" y="84" width="70" height="6" rx="3" fill="#ffffff" fill-opacity=".14"/>
+                <rect x="124" y="84" width="44" height="6" rx="3" fill="url(#g-hp)"/>
+              </g>
+            </svg>
+            <span class="tile-plate"><span class="av b">B</span>Beto</span>
+            <span class="tile-pip-rect"><b></b><i></i></span>
+          </div>
+
+          <div class="tile-main">
+            <div class="fake-window">
+              <div class="fw-bar"><i></i><i></i><i></i><span></span></div>
+              <div class="fw-body"><div class="fw-side"></div><div class="fw-main"><div class="fw-media" style="background:linear-gradient(135deg,rgba(251,113,133,.42),rgba(56,189,248,.24))"></div><i></i><i></i><i></i></div></div>
+            </div>
+            <span class="tile-plate"><span class="av c">C</span>Carla</span>
+            <span class="tile-pip-rect"><b></b><i></i></span>
+          </div>
+        </main>
+
+        <footer class="dock">
+          <span class="dock-icon is-on" title="Câmera (V)"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><rect x="3" y="7" width="12" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M15 11l6-3v8l-6-3z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg></span>
+          <span class="dock-icon is-on" title="Microfone (M)"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><rect x="9" y="2.8" width="6" height="11.4" rx="3" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M5.4 11.4a6.6 6.6 0 0013.2 0M12 18v3M8.6 21h6.8" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></span>
+          <span class="dock-chev" title="Escolher câmera e microfone"><svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><path d="M7 9.5l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+          <span class="dock-sep"></span>
+          <span class="dock-share" title="Transmitir tela (S)"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><rect x="3" y="5" width="18" height="12" rx="2.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M9 20h6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>Transmitir</span>
+          <span class="dock-icon" title="Mais"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="6" cy="12" r="1.5" fill="currentColor"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/><circle cx="18" cy="12" r="1.5" fill="currentColor"/></svg></span>
+        </footer>
+      </div>
+    </div>
+    <div class="notes">
+      <div class="note"><div><b>Grade igual a partir de três</b><span>Com três ou mais transmissões, todas entram na mesma grade; nenhuma ocupa duas colunas.</span></div></div>
+      <div class="note"><div><b>Você na faixa "Na sala"</b><span>A própria pessoa aparece como "Você" na faixa "Na sala", em vez de nome com "(você)".</span></div></div>
+      <div class="note"><div><b>Dock só no hover</b><span>O dock some quando o mouse não está sobre a sala e aparece ao passar o mouse no palco. O olho que escondia o dock sai; não há mais botão para ocultá-lo.</span></div></div>
+    </div>
+  </section>
+
+  <section class="view" data-view="boas-vindas">
+    <div class="frame-wrap">
+      <div class="app welcome-app">
+        <div class="w-bg" aria-hidden="true"></div>
+        <header class="w-top">
+          <span class="w-logo"><svg viewBox="0 0 28 28" aria-hidden="true"><rect x="1" y="8" width="2" height="12" rx="1" fill="currentColor"/><rect x="5" y="5.5" width="2" height="17" rx="1" fill="currentColor"/><rect x="9" y="8" width="2" height="12" rx="1" fill="currentColor"/><rect x="13" y="11.5" width="2" height="5" rx="1" fill="currentColor"/><rect x="17" y="10.5" width="2" height="7" rx="1" fill="currentColor"/><rect x="21" y="7" width="2" height="14" rx="1" fill="currentColor"/><rect x="25" y="4" width="2" height="20" rx="1" fill="currentColor"/></svg><b>SINAL</b></span>
+          <div class="win" aria-hidden="true">
+            <span><svg viewBox="0 0 12 12"><path d="M1 6h10" stroke="currentColor" stroke-width="1.2"/></svg></span>
+            <span><svg viewBox="0 0 12 12"><rect x="1.5" y="1.5" width="9" height="9" rx="1" fill="none" stroke="currentColor" stroke-width="1.2"/></svg></span>
+            <span><svg viewBox="0 0 12 12"><path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg></span>
+          </div>
+        </header>
+
+        <div class="w-body">
+          <div class="w-copy">
+            <h1>Compartilhe sua tela.<br><span>Jogue junto.</span></h1>
+            <p class="lead">Crie uma sala, mande o link e transmita em segundos. Quem assiste entra pelo navegador.</p>
+            <div class="w-art" aria-hidden="true">
+              <div class="w-window">
+                <div class="w-bar"><i></i><i></i><i></i><span></span></div>
+                <div class="w-stage">
+                  <div class="w-main"></div>
+                  <div class="w-side">
+                    <div class="w-tile"></div>
+                    <div class="w-tile is-cam"><b>B</b></div>
+                  </div>
+                </div>
+                <div class="w-sweep"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="w-card">
+            <h2>Como podemos te chamar?</h2>
+            <div class="w-field">
+              <span class="av a">A</span>
+              <input value="Ana" readonly aria-label="Seu nome">
+            </div>
+            <button class="btn-primary wide lg" type="button">Continuar</button>
+            <div class="w-or"><span>ou</span></div>
+            <button class="btn-ghost wide lg" type="button"><span class="w-g">G</span>Entrar com Google</button>
+            <p class="w-fine">Você pode mudar o nome depois em Configurações.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="notes">
+      <div class="note"><div><b>Duas colunas</b><span>A tela ganha o texto e a arte do Início à esquerda, com o cartão do nome à direita.</span></div></div>
+      <div class="note"><div><b>Prévia do avatar</b><span>O campo mostra a inicial enquanto o nome é digitado, e o cartão lembra que o nome pode mudar em Configurações.</span></div></div>
+    </div>
+  </section>
+
+  <section class="view" data-view="config">
+    <div class="frame-wrap" data-clone="config"></div>
+    <div class="notes">
+      <div class="note"><div><b>Painel largo</b><span>Folha de 620 px com abas em pílula no topo, sem rolagem horizontal.</span></div></div>
+      <div class="note"><div><b>Cartões por assunto</b><span>Microfone, Câmera e Áudio em cartões separados, com a prévia da câmera ao lado do aparelho.</span></div></div>
+    </div>
+  </section>
+
+  <section class="view" data-view="busca">
+    <div class="frame-wrap" data-clone="busca"></div>
+    <div class="notes">
+      <div class="note"><div><b>Ctrl+K em qualquer tela</b><span>Um campo acha salas, amigos e ações sem navegar pelo painel.</span></div></div>
+      <div class="note"><div><b>Ações primeiro</b><span>Criar sala, entrar com código e abrir configurações aparecem no topo.</span></div></div>
+      <div class="note"><div><b>Teclado</b><span>Setas navegam, Enter abre e Esc fecha; o item atual fica destacado.</span></div></div>
+    </div>
+  </section>
+</main>
+
+<script>
+(function () {
+    const home = document.querySelector('[data-view="inicio"] .frame-wrap .app');
+    const chevron = '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M7 9.5l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    const panelToggle = '<button class="panel-toggle" type="button" title="Recolher painel" aria-label="Recolher painel" aria-expanded="true"><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M9 4v16" stroke="currentColor" stroke-width="1.7"/><path d="M15.5 9.5 13 12l2.5 2.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button>';
+
+    const sheet = `
+      <div class="sheet-layer">
+        <div class="sheet-backdrop"></div>
+        <aside class="sheet">
+          <div class="sheet-head">
+            <div><h2>Configurações</h2></div>
+            <span class="sheet-close"><svg viewBox="0 0 12 12" width="13" height="13" aria-hidden="true"><path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></span>
+          </div>
+          <div class="sheet-tabs">
+            <span>Conta</span><span class="is-on">Voz e vídeo</span><span>Transmissão</span><span>Sistema e avisos</span><span>Padrões</span>
+          </div>
+          <div class="sheet-body">
+            <div class="set-card">
+              <h3>Microfone</h3>
+              <div class="set-row">
+                <span class="set-label">Aparelho</span>
+                <span class="set-select">Padrão do sistema — Microfone (Realtek) ${chevron}</span>
+              </div>
+              <div class="set-row">
+                <span class="set-label">Teste</span>
+                <span class="btn-xs is-on">Parar teste</span>
+                <span class="meter"><i></i></span>
+              </div>
+            </div>
+            <div class="set-card">
+              <h3>Câmera</h3>
+              <div class="set-row">
+                <span class="set-label">Aparelho</span>
+                <span class="set-select">Padrão do sistema — HD Webcam ${chevron}</span>
+                <span class="cam-prev"><b>A</b></span>
+              </div>
+            </div>
+            <div class="set-card">
+              <h3>Áudio</h3>
+              <div class="set-row">
+                <span class="set-label">Ganho do microfone</span>
+                <span class="slider"><i></i><b></b></span>
+                <span class="set-value">100%</span>
+              </div>
+              <div class="set-row">
+                <span class="set-label">Áudio da transmissão</span>
+                <span class="set-select">Automático (o aplicativo da janela) ${chevron}</span>
+              </div>
+            </div>
+          </div>
+        </aside>
+      </div>`;
+
+    const plusIco = '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/></svg>';
+    const screenIco = '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><rect x="3" y="5" width="18" height="12" rx="2.2" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M9 20h6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>';
+    const gearIco = '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><circle cx="12" cy="12" r="3.2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M18.5 5.5l-1.7 1.7M7.2 16.8l-1.7 1.7" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" fill="none"/></svg>';
+    const searchIco = '<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><circle cx="11" cy="11" r="6.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M15.8 15.8 20 20" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" fill="none"/></svg>';
+
+    const palette = `
+      <div class="palette-layer">
+        <div class="palette">
+          <div class="pal-input">${searchIco}<input placeholder="Buscar salas, amigos ou ações…" readonly aria-label="Buscar"><kbd>Esc</kbd></div>
+          <div class="pal-list">
+            <div class="pal-group">Ações</div>
+            <div class="pal-item is-sel"><span class="pal-ico">${plusIco}</span>Criar uma sala<span class="pal-meta"><kbd>Enter</kbd></span></div>
+            <div class="pal-item"><span class="pal-ico">${screenIco}</span>Entrar com código</div>
+            <div class="pal-item"><span class="pal-ico">${gearIco}</span>Abrir configurações<span class="pal-meta"><kbd>Ctrl ,</kbd></span></div>
+            <div class="pal-group">Salas recentes</div>
+            <div class="pal-item"><span class="pal-ico">${screenIco}</span>Sala 7K2Q<span class="pal-meta">Ao vivo</span></div>
+            <div class="pal-item"><span class="pal-ico">${screenIco}</span>Sala ABCD<span class="pal-meta">Ontem</span></div>
+            <div class="pal-group">Amigos</div>
+            <div class="pal-item"><span class="av b">B</span>Beto<span class="pal-meta">transmitindo em 7K2Q</span></div>
+            <div class="pal-item"><span class="av c">C</span>Carla<span class="pal-meta">online</span></div>
+          </div>
+          <div class="palette-foot"><span><kbd>↑</kbd> <kbd>↓</kbd> navegar</span><span><kbd>Enter</kbd> abrir</span><span><kbd>Esc</kbd> fechar</span></div>
+        </div>
+      </div>`;
+
+    const amigosBody = `
+      <div class="join">
+        <input placeholder="Código do amigo" readonly aria-label="Código do amigo">
+        <button class="btn-ghost" type="button">Adicionar</button>
+      </div>
+      <ul class="people">
+        <li><span class="av b">B</span><span class="who"><b>Beto</b><small>transmitindo em 7K2Q</small></span><i class="dot is-on"></i></li>
+        <li><span class="av c">C</span><span class="who"><b>Carla</b></span><i class="dot is-on"></i></li>
+        <li><span class="av d">D</span><span class="who"><b>Duda</b></span><i class="dot"></i></li>
+      </ul>
+      <div>
+        <p class="label">Seu código</p>
+        <div class="code-box">
+          <code>H3F9·K2PD</code>
+          <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M15 6.5V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        </div>
+      </div>`;
+
+    document.querySelectorAll('[data-clone="amigos"]').forEach((slot) => {
+      const clone = home.cloneNode(true);
+      clone.querySelector('.panel-head').innerHTML = '<b>Amigos</b><span class="panel-head-right"><span class="label-note">2 online</span>' + panelToggle + '</span>';
+      clone.querySelector('.panel-body').innerHTML = amigosBody;
+      clone.querySelectorAll('.rail-btn').forEach((button, index) => {
+        button.classList.toggle('is-current', index === 1);
+      });
+      slot.appendChild(clone);
+    });
+    document.querySelectorAll('[data-clone="config"]').forEach((slot) => {
+      const clone = home.cloneNode(true);
+      clone.querySelector('.main').insertAdjacentHTML('beforeend', sheet);
+      slot.appendChild(clone);
+    });
+    document.querySelectorAll('[data-clone="busca"]').forEach((slot) => {
+      const clone = home.cloneNode(true);
+      clone.insertAdjacentHTML('beforeend', palette);
+      slot.appendChild(clone);
+    });
+
+    document.querySelectorAll('.app').forEach((app) => {
+      const shell = app.querySelector('.shell');
+      if (!shell) return;
+      const toggle = shell.querySelector('.panel-toggle');
+      const current = shell.querySelector('.rail-btn.is-current');
+      const setCollapsed = (collapsed) => {
+        shell.classList.toggle('is-collapsed', collapsed);
+        if (toggle) {
+          toggle.setAttribute('aria-expanded', String(!collapsed));
+          toggle.title = collapsed ? 'Mostrar painel' : 'Recolher painel';
+          toggle.setAttribute('aria-label', toggle.title);
+        }
+      };
+      if (toggle) toggle.addEventListener('click', () => setCollapsed(true));
+      if (current) current.addEventListener('click', () => setCollapsed(!shell.classList.contains('is-collapsed')));
+    });
+
+    const views = document.querySelectorAll('.view');
+    const tabs = document.querySelectorAll('.tabs button');
+
+    function fit() {
+      const wrap = document.querySelector('.view.is-active .frame-wrap');
+      if (!wrap) return;
+      const availW = wrap.parentElement.clientWidth;
+      const availH = window.innerHeight - 210;
+      const scale = Math.max(0.35, Math.min(availW / 1280, availH / 720, 1));
+      wrap.style.width = (1280 * scale) + 'px';
+      wrap.style.height = (720 * scale) + 'px';
+      const app = wrap.querySelector('.app');
+      if (app) app.style.transform = 'scale(' + scale + ')';
+    }
+
+    tabs.forEach((tab) => {
+      tab.addEventListener('click', () => {
+        tabs.forEach((other) => other.setAttribute('aria-selected', String(other === tab)));
+        views.forEach((view) => view.classList.toggle('is-active', view.dataset.view === tab.dataset.tab));
+        fit();
+      });
+    });
+    window.addEventListener('resize', fit);
+    fit();
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(fit);
+  })();
+</script>
+</body>
+</html>
