@@ -2,7 +2,7 @@
 
 Data: 2026-12-16
 Origem: revisão do mockup `docs/superpowers/mockups/2026-12-16-layout-proposto.html` (abas Início, Amigos, Sala, Boas-vindas, Configurações e Busca).
-Estado: fases 1 a 4 feitas na branch `feat/layout-proposto-fase-1`, sem commit.
+Estado: fases 1 a 4 feitas na branch `feat/layout-proposto-fase-1`, commit `aeb6d4b` e PR #44.
 
 ## Diagnóstico
 
