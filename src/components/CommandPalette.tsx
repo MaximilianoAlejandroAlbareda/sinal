@@ -154,16 +154,17 @@ export default function CommandPalette({ open, onClose, items }: Props) {
               <div className="pal-group">{entry.group}</div>
               {entry.entries.map((item) => {
                 index += 1
-                const current = index === activeIndex
+                const itemIndex = index
+                const current = itemIndex === activeIndex
                 return (
                   <button
                     key={item.id}
                     type="button"
                     role="option"
                     aria-selected={current}
-                    data-index={index}
+                    data-index={itemIndex}
                     className={current ? 'pal-item is-sel' : 'pal-item'}
-                    onMouseMove={() => setSelected(index)}
+                    onMouseMove={() => setSelected(itemIndex)}
                     onClick={() => choose(item)}
                   >
                     <ItemIcon item={item} />
