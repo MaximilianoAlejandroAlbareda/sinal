@@ -1,21 +1,22 @@
 import { debugLog, describeError, recordMetric } from './diagnostics'
 import { qualityProfile, type Quality } from './settings'
 
-export const SCREEN_BOOTSTRAP_KBPS = 50_000
+export const SCREEN_VIEWER_CAP_KBPS = 8_000
 
-export const SCREEN_CAP_HEADROOM = 1.25
-export const SCREEN_MIN_CAP_KBPS = 600
-
-export function screenCapKbps(availableKbps: number | null, targetKbps: number | null): number {
-  const available = availableKbps !== null && availableKbps > 0 ? availableKbps : 0
-  const target = targetKbps !== null && targetKbps > 0 ? targetKbps : 0
-  const base = Math.max(available * SCREEN_CAP_HEADROOM, target * 2)
-  if (base <= 0) return SCREEN_BOOTSTRAP_KBPS
-  return Math.max(SCREEN_MIN_CAP_KBPS, Math.round(base))
-}
-
-export function viewerProfile(_viewers: number): { maxBitrate: number; maxHeight: number } {
-  return { maxBitrate: SCREEN_BOOTSTRAP_KBPS * 1000, maxHeight: 0 }
+export function viewerProfile(
+  viewers: number,
+  quality: Quality = 'auto',
+): { maxBitrate: number; maxHeight: number } {
+  const base =
+    viewers <= 1
+      ? SCREEN_VIEWER_CAP_KBPS
+      : viewers === 2
+        ? 6_000
+        : viewers === 3
+          ? 4_000
+          : 2_500
+  const kbps = quality === 'fluid' ? base * 2 : base
+  return { maxBitrate: kbps * 1000, maxHeight: 0 }
 }
 
 export type VideoRole = 'screen' | 'camera'
@@ -91,17 +92,13 @@ export async function tuneVideoSender(
   sourceHeight: number,
   role: VideoRole = 'screen',
   quality: Quality = 'auto',
-  capKbps: number | null = null,
 ) {
   const camera = role === 'camera'
   const chosen = qualityProfile(quality)
   const profile = camera
     ? { maxBitrate: cameraProfile().maxBitrate, maxHeight: 0 }
-    : viewerProfile(viewers)
-  const maxBitrate =
-    !camera && capKbps !== null && capKbps > 0
-      ? Math.max(SCREEN_MIN_CAP_KBPS, Math.round(capKbps)) * 1000
-      : profile.maxBitrate
+    : viewerProfile(viewers, quality)
+  const maxBitrate = profile.maxBitrate
   const height = Number(sourceHeight) || 0
   const scale = profile.maxHeight && height > profile.maxHeight ? height / profile.maxHeight : 1
   try {
@@ -112,7 +109,7 @@ export async function tuneVideoSender(
     params.encodings[0].scaleResolutionDownBy = camera
       ? 1
       : Math.max(1, Math.min(4, Math.round(scale * 100) / 100))
-    params.degradationPreference = camera ? 'maintain-framerate' : 'maintain-resolution'
+    params.degradationPreference = 'maintain-framerate'
     await sender.setParameters(params)
     const applied = appliedMaxBitrate(sender, maxBitrate)
     recordMetric('rtc.maxBitrateKbps', Math.round(applied / 1000))
@@ -126,22 +123,6 @@ export async function tuneVideoSender(
     })
   } catch (error) {
     debugLog('rtc', 'setParameters recusado pelo navegador', describeError(error))
-  }
-}
-
-export async function setSenderCap(sender: RTCRtpSender, maxBitrateKbps: number) {
-  try {
-    const params = sender.getParameters()
-    params.encodings = params.encodings?.length ? params.encodings : [{}]
-    const valor = Math.max(SCREEN_MIN_CAP_KBPS, Math.round(maxBitrateKbps)) * 1000
-    if (params.encodings[0].maxBitrate === valor) return
-    params.encodings[0].maxBitrate = valor
-    await sender.setParameters(params)
-    const applied = appliedMaxBitrate(sender, valor)
-    recordMetric('rtc.maxBitrateKbps', Math.round(applied / 1000))
-    debugLog('rtc', 'teto pela banda medida', { kbps: Math.round(valor / 1000) })
-  } catch (error) {
-    debugLog('rtc', 'setParameters de teto recusado', describeError(error))
   }
 }
 

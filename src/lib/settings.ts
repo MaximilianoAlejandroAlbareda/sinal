@@ -4,7 +4,7 @@ export type StorageLike = {
   removeItem?: (key: string) => void
 }
 
-export type Quality = 'auto' | 'sharp'
+export type Quality = 'auto' | 'sharp' | 'fluid'
 
 export type AudioDefault = 'auto' | 'system' | 'none'
 
@@ -18,6 +18,7 @@ export type Settings = {
 }
 
 export const CONFIG_KEY = 'sinal:config'
+export const SETTINGS_EVENT = 'sinal:settings'
 export const SOUNDS_KEY = 'sinal:sons'
 export const NOTIFY_KEY = 'sinal:notificacao'
 
@@ -31,16 +32,18 @@ export const DEFAULT_SETTINGS: Settings = {
 export const QUALITY_LABEL: Record<Quality, string> = {
   auto: 'Automático',
   sharp: 'Nitidez',
+  fluid: '120 fps',
 }
 
 export type QualityProfile = {
   fps: number
-  contentHint: 'detail' | 'text'
+  contentHint: 'detail' | 'text' | 'motion'
 }
 
 const PROFILES: Record<Quality, QualityProfile> = {
   auto: { fps: 60, contentHint: 'detail' },
   sharp: { fps: 60, contentHint: 'text' },
+  fluid: { fps: 120, contentHint: 'motion' },
 }
 
 export function qualityProfile(quality: Quality): QualityProfile {
@@ -48,7 +51,7 @@ export function qualityProfile(quality: Quality): QualityProfile {
 }
 
 export function parseQuality(value: unknown): Quality {
-  return value === 'sharp' ? value : 'auto'
+  return value === 'sharp' || value === 'fluid' ? value : 'auto'
 }
 
 export function parseAudioDefault(value: unknown): AudioDefault {
@@ -111,6 +114,9 @@ export function writeSettings(settings: Settings, storage?: StorageLike | null) 
     store.setItem(SOUNDS_KEY, JSON.stringify(settings.sounds))
     store.setItem(NOTIFY_KEY, settings.notify ? '1' : '0')
   } catch {
+  }
+  if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
+    window.dispatchEvent(new CustomEvent(SETTINGS_EVENT, { detail: settings }))
   }
 }
 

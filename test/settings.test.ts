@@ -32,6 +32,7 @@ function fakeStorage(initial: Record<string, string> = {}): StorageLike & { data
 describe('parseQuality / parseAudioDefault', () => {
   it('aceita só os valores conhecidos e cai no padrão no resto', () => {
     expect(parseQuality('sharp')).toBe('sharp')
+    expect(parseQuality('fluid')).toBe('fluid')
     expect(parseQuality('auto')).toBe('auto')
     expect(parseQuality('4k')).toBe('auto')
     expect(parseQuality(undefined)).toBe('auto')
@@ -136,6 +137,10 @@ describe('qualityProfile', () => {
 
   it('Nitidez prioriza texto sem cortar fps nem banda', () => {
     expect(qualityProfile('sharp')).toEqual({ fps: 60, contentHint: 'text' })
+  })
+
+  it('120 fps usa movimento a 120 fps', () => {
+    expect(qualityProfile('fluid')).toEqual({ fps: 120, contentHint: 'motion' })
   })
 
   it('valor desconhecido cai no Automático', () => {

@@ -396,6 +396,26 @@ describe('capacidade real do receptor', () => {
     expect(plan.action).toEqual({ kind: 'scale', scale: 1, reason: 'folga' })
   })
 
+  it('não devolve resolução quando os fps caem para 1 ou 2', () => {
+    for (const fps of [1, 2]) {
+      const plan = planAdaptive(
+        sample({
+          at: 20_000,
+          qp: null,
+          fps,
+          sourceFps: fps,
+          receiverFps: fps,
+          kbps: 3_000,
+          targetKbps: 3_262,
+          availableKbps: 3_534,
+        }),
+        state({ scale: 2, lastScaleChangeAt: 0, qpLowSince: 16_000 }),
+      )
+      expect(plan.action.kind).toBe('none')
+      expect(plan.state.scale).toBe(2)
+    }
+  })
+
   it('relatório velho do receptor não derruba a resolução', () => {
     const plan = planAdaptive(
       sample({ at: 20_000, qp: 22, receiverFps: 30, receiverAgeMs: 5_000 }),
@@ -485,5 +505,80 @@ describe('QP por codec', () => {
       state({ fpsCap: 50, lastFpsChangeAt: 0 }),
     )
     expect(plan.action).toEqual({ kind: 'fps', maxFramerate: 60, reason: 'folga' })
+  })
+})
+
+describe('teto de fps por perfil', () => {
+  it('o estado inicial usa o teto pedido e o padrão continua 60', () => {
+    expect(initialAdaptiveState().fpsCap).toBe(INITIAL_FPS)
+    expect(initialAdaptiveState().fpsCeiling).toBe(INITIAL_FPS)
+    expect(initialAdaptiveState(120).fpsCap).toBe(120)
+    expect(initialAdaptiveState(120).fpsCeiling).toBe(120)
+  })
+
+  it('baixa o frame rate em CPU de 10 em 10 a partir de 120', () => {
+    const plan = planAdaptive(
+      sample({ at: 10_000, limiter: 'cpu', qp: 20, kbps: 3_000, fps: 120, sourceFps: 120, receiverFps: 120 }),
+      initialAdaptiveState(120),
+    )
+    expect(plan.action).toEqual({ kind: 'fps', maxFramerate: 110, reason: 'cpu' })
+    expect(plan.state.fpsCap).toBe(110)
+    expect(plan.state.fpsCeiling).toBe(120)
+  })
+
+  it('sobe o frame rate pela folga até o teto do perfil e para nele', () => {
+    let stateNow = { ...initialAdaptiveState(120), fpsCap: 100, lastFpsChangeAt: 0 }
+    let at = 10_000
+    const seen: number[] = []
+    for (let step = 0; step < 3; step += 1) {
+      const plan = planAdaptive(
+        sample({ at, qp: 20, fps: 120, sourceFps: 120, receiverFps: 120 }),
+        stateNow,
+      )
+      if (plan.action.kind === 'fps') seen.push(plan.action.maxFramerate)
+      stateNow = plan.state
+      at += 2_500
+    }
+    expect(seen).toEqual([110, 120])
+    expect(stateNow.fpsCap).toBe(120)
+  })
+
+  it('devolve resolução e volta o frame rate ao teto do perfil', () => {
+    const first = planAdaptive(
+      sample({ at: 20_000, qp: 20, fps: 120, sourceFps: 120, receiverFps: 120, kbps: 8_000, targetKbps: 9_000 }),
+      { ...initialAdaptiveState(120), scale: 2, lastScaleChangeAt: 0, qpLowSince: 16_000, fpsCap: 60 },
+    )
+    expect(first.action.kind).toBe('none')
+
+    const second = planAdaptive(
+      sample({
+        at: 20_000 + SCALE_RECOVER_MS,
+        qp: 20,
+        fps: 120,
+        sourceFps: 120,
+        receiverFps: 120,
+        kbps: 8_000,
+        targetKbps: 9_000,
+      }),
+      first.state,
+    )
+    expect(second.action).toEqual({ kind: 'scale', scale: 1, reason: 'folga' })
+    expect(second.state.fpsCap).toBe(120)
+  })
+
+  it('recuperação de alvo travado volta o frame rate ao teto do perfil', () => {
+    const starting = { ...initialAdaptiveState(120), highWaterKbps: 20_000, lastFpsChangeAt: 30_000, fpsCap: 80 }
+    const first = planAdaptive(
+      sample({ at: 10_000, kbps: 72, targetKbps: 72, qp: 45, limiter: 'none', fps: 120, sourceFps: 120, receiverFps: 120 }),
+      starting,
+    )
+    expect(first.action.kind).toBe('none')
+
+    const second = planAdaptive(
+      sample({ at: 22_000, kbps: 72, targetKbps: 72, qp: 45, limiter: 'none', fps: 120, sourceFps: 120, receiverFps: 120 }),
+      first.state,
+    )
+    expect(second.action).toEqual({ kind: 'recover', reason: 'alvo-travado' })
+    expect(second.state.fpsCap).toBe(120)
   })
 })

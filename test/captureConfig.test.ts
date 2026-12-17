@@ -42,6 +42,7 @@ describe('captureVideoFor', () => {
     expect(captureVideoFor()).toMatchObject({ frameRate: { ideal: 60 } })
     expect(captureVideoFor('auto')).toMatchObject({ frameRate: { ideal: 60, max: 60 } })
     expect(captureVideoFor('sharp')).toMatchObject({ frameRate: { ideal: 60, max: 60 } })
+    expect(captureVideoFor('fluid')).toMatchObject({ frameRate: { ideal: 120, max: 120 } })
   })
 
   it('o perfil Automático é a captura padrão exportada', () => {
