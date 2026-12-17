@@ -4,6 +4,8 @@ const { execFileSync } = require('node:child_process')
 const { VelopackApp, UpdateManager, HttpSource } = require('velopack')
 const { app, BrowserWindow, Menu, Tray, dialog, desktopCapturer, ipcMain, nativeImage, safeStorage, session } = require('electron')
 
+app.commandLine.appendSwitch('disable-features', 'AllowWgcScreenCapturer')
+
 const PROTOCOL = 'sinal'
 const PROTOCOL_KEY = `HKCU\\Software\\Classes\\${PROTOCOL}`
 const PROTOCOL_COMMAND_KEY = `${PROTOCOL_KEY}\\shell\\open\\command`

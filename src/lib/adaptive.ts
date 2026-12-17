@@ -29,6 +29,7 @@ export type AdaptiveState = {
   lowSince: number | null
   lastResetAt: number
   fpsCap: number
+  fpsCeiling: number
   lastFpsChangeAt: number
   qpHighSince: number | null
   qpLowSince: number | null
@@ -86,12 +87,13 @@ export const RECOVER_COOLDOWN_MS = 60_000
 export const MAX_RECOVERIES = 2
 export const SEVERE_KBPS = 300
 
-export function initialAdaptiveState(): AdaptiveState {
+export function initialAdaptiveState(fpsCeiling: number = INITIAL_FPS): AdaptiveState {
   return {
     highWaterKbps: MIN_HIGH_WATER_KBPS,
     lowSince: null,
     lastResetAt: 0,
-    fpsCap: INITIAL_FPS,
+    fpsCap: fpsCeiling,
+    fpsCeiling,
     lastFpsChangeAt: 0,
     qpHighSince: null,
     qpLowSince: null,
@@ -116,8 +118,8 @@ export function qpUsable(sample: AdaptiveSample): boolean {
   )
 }
 
-function clampFps(value: number): number {
-  return Math.max(MIN_FPS, Math.min(INITIAL_FPS, value))
+function clampFps(value: number, ceiling: number): number {
+  return Math.max(MIN_FPS, Math.min(ceiling, value))
 }
 
 function estimatedNativeBpp(sample: AdaptiveSample, scale: number): number | null {
@@ -175,7 +177,8 @@ export function planAdaptive(
   const starved =
     knownQp && sample.qp! >= STARVED_QP && frameBpp !== null && frameBpp < STARVED_BPP
   const fpsMatchesSource =
-    sample.sourceFps <= 0 || sample.fps >= sample.sourceFps * RECOVER_FPS_RATIO
+    sample.fps >= MIN_FPS &&
+    (sample.sourceFps <= 0 || sample.fps >= sample.sourceFps * RECOVER_FPS_RATIO)
   const scaleEligible =
     sample.role === 'screen' &&
     /H\.?264|H\.?265/i.test(sample.codec) &&
@@ -241,7 +244,7 @@ export function planAdaptive(
 
   if (sample.limiter === 'cpu') {
     if (next.fpsCap > MIN_FPS && now - next.lastFpsChangeAt >= 5_000) {
-      const fps = clampFps(next.fpsCap - FPS_STEP)
+      const fps = clampFps(next.fpsCap - FPS_STEP, next.fpsCeiling)
       next.fpsCap = fps
       next.lastFpsChangeAt = now
       return { state: next, action: { kind: 'fps', maxFramerate: fps, reason: 'cpu' } }
@@ -306,7 +309,7 @@ export function planAdaptive(
         next.lastScaleChangeAt = now
         next.lastRestoreAt = now
         next.lastFailedRestoreAt = 0
-        next.fpsCap = INITIAL_FPS
+        next.fpsCap = next.fpsCeiling
         next.lastFpsChangeAt = now
         return { state: next, action: { kind: 'scale', scale: 1, reason: 'folga' } }
       }
@@ -318,11 +321,11 @@ export function planAdaptive(
 
   if (
     comfortableQp &&
-    next.fpsCap < INITIAL_FPS &&
+    next.fpsCap < next.fpsCeiling &&
     now - next.lastFpsChangeAt >= FPS_RECOVER_MS &&
     sample.limiter !== 'cpu'
   ) {
-    const fps = clampFps(next.fpsCap + FPS_STEP)
+    const fps = clampFps(next.fpsCap + FPS_STEP, next.fpsCeiling)
     next.fpsCap = fps
     next.lastFpsChangeAt = now
     return { state: next, action: { kind: 'fps', maxFramerate: fps, reason: 'folga' } }
@@ -365,7 +368,7 @@ function planRecovery(
     next.lowSince = null
     next.lastResetAt = now
     next.recoveries += 1
-    next.fpsCap = INITIAL_FPS
+    next.fpsCap = next.fpsCeiling
     next.lastFpsChangeAt = now
     next.qpHighSince = null
     return { state: next, action: { kind: 'recover', reason: 'alvo-travado' } }

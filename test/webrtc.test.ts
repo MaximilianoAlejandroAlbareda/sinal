@@ -15,10 +15,6 @@ import {
   rtcConfig,
   SCREEN_RECOVERY_TRIES,
   sdpDirections,
-  screenCapKbps,
-  SCREEN_BOOTSTRAP_KBPS,
-  SCREEN_MIN_CAP_KBPS,
-  setSenderCap,
   setSenderFramerate,
   setSenderScale,
   tuneVideoSender,
@@ -45,10 +41,18 @@ function fakeSender() {
 }
 
 describe('viewerProfile', () => {
-  it('não reduz a qualidade pelo número de espectadores', () => {
-    for (const viewers of [0, 1, 2, 3, 4, 10]) {
-      expect(viewerProfile(viewers)).toEqual({ maxBitrate: 50_000_000, maxHeight: 0 })
-    }
+  it('usa teto fixo por número de espectadores, como antes', () => {
+    expect(viewerProfile(0)).toEqual({ maxBitrate: 8_000_000, maxHeight: 0 })
+    expect(viewerProfile(1)).toEqual({ maxBitrate: 8_000_000, maxHeight: 0 })
+    expect(viewerProfile(2)).toEqual({ maxBitrate: 6_000_000, maxHeight: 0 })
+    expect(viewerProfile(3)).toEqual({ maxBitrate: 4_000_000, maxHeight: 0 })
+    expect(viewerProfile(4)).toEqual({ maxBitrate: 2_500_000, maxHeight: 0 })
+    expect(viewerProfile(10)).toEqual({ maxBitrate: 2_500_000, maxHeight: 0 })
+  })
+
+  it('o perfil 120 fps dobra o teto fixo', () => {
+    expect(viewerProfile(1, 'fluid')).toEqual({ maxBitrate: 16_000_000, maxHeight: 0 })
+    expect(viewerProfile(4, 'fluid')).toEqual({ maxBitrate: 5_000_000, maxHeight: 0 })
   })
 })
 
@@ -56,16 +60,16 @@ describe('tuneVideoSender', () => {
   it('aplica degradationPreference no topo dos parâmetros', async () => {
     const { sender, calls } = fakeSender()
     await tuneVideoSender(sender, 1, 1440)
-    expect(calls[0].degradationPreference).toBe('maintain-resolution')
-    expect(calls[0].encodings[0].maxBitrate).toBe(50_000_000)
+    expect(calls[0].degradationPreference).toBe('maintain-framerate')
+    expect(calls[0].encodings[0].maxBitrate).toBe(8_000_000)
     expect(calls[0].encodings[0].maxFramerate).toBe(60)
     expect(calls[0].encodings[0].scaleResolutionDownBy).toBe(1)
   })
 
-  it('a tela protege a resolução e a câmera protege o frame rate', async () => {
+  it('a tela e a câmera protegem o frame rate', async () => {
     const screen = fakeSender()
     await tuneVideoSender(screen.sender, 1, 1080, 'screen')
-    expect(screen.calls[0].degradationPreference).toBe('maintain-resolution')
+    expect(screen.calls[0].degradationPreference).toBe('maintain-framerate')
 
     const camera = fakeSender()
     await tuneVideoSender(camera.sender, 1, 720, 'camera')
@@ -75,7 +79,7 @@ describe('tuneVideoSender', () => {
   it('mantém a resolução com dois espectadores', async () => {
     const { sender, calls } = fakeSender()
     await tuneVideoSender(sender, 2, 1440)
-    expect(calls[0].encodings[0].maxBitrate).toBe(50_000_000)
+    expect(calls[0].encodings[0].maxBitrate).toBe(6_000_000)
     expect(calls[0].encodings[0].scaleResolutionDownBy).toBe(1)
   })
 
@@ -94,8 +98,8 @@ describe('tuneVideoSender', () => {
       },
     } as unknown as RTCRtpSender
     await tuneVideoSender(sender, 1, 1080)
-    expect(applied).toBe(50_000_000)
-    expect(readMetrics()['rtc.maxBitrateKbps']?.value).toBe(50_000)
+    expect(applied).toBe(8_000_000)
+    expect(readMetrics()['rtc.maxBitrateKbps']?.value).toBe(8_000)
   })
 
   it('setParameters recusado não derruba a transmissão', async () => {
@@ -106,77 +110,6 @@ describe('tuneVideoSender', () => {
       },
     } as unknown as RTCRtpSender
     await expect(tuneVideoSender(sender, 1, 1080)).resolves.toBeUndefined()
-  })
-
-  it('usa o teto medido quando recebe um, no mesmo setParameters do perfil', async () => {
-    const { sender, calls } = fakeSender()
-    await tuneVideoSender(sender, 1, 1080, 'screen', 'auto', 7_000)
-    expect(calls.length).toBe(1)
-    expect(calls[0].encodings[0].maxBitrate).toBe(7_000_000)
-    expect(calls[0].encodings[0].maxFramerate).toBe(60)
-  })
-
-  it('a câmera mantém o teto dela mesmo com teto medido', async () => {
-    const { sender, calls } = fakeSender()
-    await tuneVideoSender(sender, 1, 720, 'camera', 'auto', 7_000)
-    expect(calls[0].encodings[0].maxBitrate).toBe(1_200_000)
-  })
-})
-
-describe('screenCapKbps', () => {
-  it('segue a banda medida com folga', () => {
-    expect(screenCapKbps(40_000, 30_000)).toBe(60_000)
-    expect(screenCapKbps(200_000, 150_000)).toBe(300_000)
-    expect(screenCapKbps(4_000, 3_500)).toBe(7_000)
-    expect(screenCapKbps(30_000, 5_000)).toBe(37_500)
-  })
-
-  it('deixa o alvo crescer quando a estimativa ainda está baixa', () => {
-    expect(screenCapKbps(4_000, 3_500)).toBeGreaterThan(3_500 * 2 - 1)
-  })
-
-  it('sem medição usa o valor de partida da oferta', () => {
-    expect(screenCapKbps(null, null)).toBe(SCREEN_BOOTSTRAP_KBPS)
-    expect(screenCapKbps(0, 0)).toBe(SCREEN_BOOTSTRAP_KBPS)
-  })
-
-  it('não desce abaixo do piso do encoder', () => {
-    expect(screenCapKbps(100, 50)).toBe(SCREEN_MIN_CAP_KBPS)
-  })
-})
-
-describe('setSenderCap', () => {
-  it('aplica só o teto, sem tocar em frame rate nem resolução', async () => {
-    const { sender, calls } = fakeSender()
-    await setSenderCap(sender, 7_000)
-    expect(calls[0].encodings[0].maxBitrate).toBe(7_000_000)
-    expect(calls[0].encodings[0].maxFramerate).toBeUndefined()
-    expect(calls[0].encodings[0].scaleResolutionDownBy).toBeUndefined()
-  })
-
-  it('não chama o navegador quando o teto já é o pedido', async () => {
-    const calls: SendParams[] = []
-    const params: SendParams = { encodings: [{}] }
-    const sender = {
-      getParameters: () => params as unknown as RTCRtpSendParameters,
-      setParameters: async (novo: RTCRtpSendParameters) => {
-        calls.push(novo as unknown as SendParams)
-        params.encodings[0].maxBitrate = novo.encodings[0].maxBitrate
-      },
-    } as unknown as RTCRtpSender
-    await setSenderCap(sender, 7_000)
-    await setSenderCap(sender, 7_000)
-    expect(calls.length).toBe(1)
-  })
-
-  it('tolera o navegador recusar', async () => {
-    const sender = {
-      getParameters: () => ({ encodings: [{}] }),
-      setParameters: async () => {
-        throw new Error('recusado')
-      },
-    } as unknown as RTCRtpSender
-    await expect(setSenderCap(sender, 5_000)).resolves.toBeUndefined()
   })
 })
 
@@ -212,17 +145,32 @@ describe('setSenderFramerate', () => {
 })
 
 describe('tuneVideoSender com perfil de qualidade', () => {
-  it('Nitidez mantém 60 fps e o teto cheio', async () => {
+  it('Nitidez mantém 60 fps e o teto fixo', async () => {
     const { sender, calls } = fakeSender()
     await tuneVideoSender(sender, 1, 1080, 'screen', 'sharp')
     expect(calls[0].encodings[0].maxFramerate).toBe(60)
-    expect(calls[0].encodings[0].maxBitrate).toBe(50_000_000)
-    expect(calls[0].degradationPreference).toBe('maintain-resolution')
+    expect(calls[0].encodings[0].maxBitrate).toBe(8_000_000)
+    expect(calls[0].degradationPreference).toBe('maintain-framerate')
   })
 
   it('a câmera não muda com o perfil da tela', async () => {
     const { sender, calls } = fakeSender()
     await tuneVideoSender(sender, 1, 720, 'camera', 'sharp')
+    expect(calls[0].encodings[0].maxFramerate).toBe(30)
+    expect(calls[0].encodings[0].maxBitrate).toBe(1_200_000)
+  })
+
+  it('120 fps envia a 120 fps com teto fixo maior', async () => {
+    const { sender, calls } = fakeSender()
+    await tuneVideoSender(sender, 1, 1080, 'screen', 'fluid')
+    expect(calls[0].encodings[0].maxFramerate).toBe(120)
+    expect(calls[0].encodings[0].maxBitrate).toBe(16_000_000)
+    expect(calls[0].degradationPreference).toBe('maintain-framerate')
+  })
+
+  it('a câmera continua em 30 fps com o perfil de 120 fps', async () => {
+    const { sender, calls } = fakeSender()
+    await tuneVideoSender(sender, 1, 720, 'camera', 'fluid')
     expect(calls[0].encodings[0].maxFramerate).toBe(30)
     expect(calls[0].encodings[0].maxBitrate).toBe(1_200_000)
   })

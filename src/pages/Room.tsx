@@ -25,7 +25,7 @@ import {
   type Volumes,
 } from '../lib/volumes'
 import { appInviteLink } from '../lib/invite'
-import { readSettings } from '../lib/settings'
+import { readSettings, SETTINGS_EVENT } from '../lib/settings'
 import { useDialogFocus } from '../hooks/useDialogFocus'
 import { hasAudibleAudio, planStageTiles } from '../lib/stage'
 import InviteFriends from '../components/InviteFriends'
@@ -268,7 +268,7 @@ function RoomView({
 
   const [picker, setPicker] = useState<CaptureSource[] | null>(null)
   const [shareMenu, setShareMenu] = useState(false)
-  const [prefs] = useState(readSettings)
+  const [prefs, setPrefs] = useState(readSettings)
   const [includeAudio, setIncludeAudio] = useState(prefs.audioDefault !== 'none')
   const [frozen, setFrozen] = useState(false)
   const [frozenHidden, setFrozenHidden] = useState(false)
@@ -317,6 +317,12 @@ function RoomView({
 
   const audio = useAudioCapture({ includeAudio, audioChoice, audioApps, quality: prefs.quality })
   const audioWarning = audio.warning
+
+  useEffect(() => {
+    const onSettings = () => setPrefs(readSettings())
+    window.addEventListener(SETTINGS_EVENT, onSettings)
+    return () => window.removeEventListener(SETTINGS_EVENT, onSettings)
+  }, [])
 
   const sharing = Boolean(localStream || localCameraStream)
 
