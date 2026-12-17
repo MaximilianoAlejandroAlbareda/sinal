@@ -397,8 +397,18 @@ describe('preferHardwareEncoding', () => {
     { mimeType: 'video/VP9' },
   ] as VideoCodecCapability[]
 
-  it('põe H.265 e H.264 na frente e mantém os outros na ordem original', () => {
+  it('põe H.264 na frente da tela para evitar o H.265 do Media Foundation', () => {
     expect(preferHardwareCodecs(codecs).map((codec) => codec.mimeType)).toEqual([
+      'video/H264',
+      'video/H265',
+      'video/VP8',
+      'video/rtx',
+      'video/VP9',
+    ])
+  })
+
+  it('mantém H.265 na frente da câmera', () => {
+    expect(preferHardwareCodecs(codecs, 'camera').map((codec) => codec.mimeType)).toEqual([
       'video/H265',
       'video/H264',
       'video/VP8',
@@ -429,9 +439,9 @@ describe('preferHardwareEncoding', () => {
       const transceiver = {
         setCodecPreferences: (list: VideoCodecCapability[]) => applied.push(list),
       } as unknown as RTCRtpTransceiver
-      const order = preferHardwareEncoding(transceiver)
-      expect(order[0]).toBe('video/H265')
-      expect(applied[0][0].mimeType).toBe('video/H265')
+      const order = preferHardwareEncoding(transceiver, 'screen')
+      expect(order[0]).toBe('video/H264')
+      expect(applied[0][0].mimeType).toBe('video/H264')
     } finally {
       globals.RTCRtpSender = original
     }
@@ -447,7 +457,7 @@ describe('preferHardwareEncoding', () => {
           throw new Error('recusado')
         },
       } as unknown as RTCRtpTransceiver
-      expect(preferHardwareEncoding(transceiver)).toEqual([])
+      expect(preferHardwareEncoding(transceiver, 'screen')).toEqual([])
     } finally {
       globals.RTCRtpSender = original
     }

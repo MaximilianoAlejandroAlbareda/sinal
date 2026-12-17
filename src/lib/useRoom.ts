@@ -368,7 +368,7 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
         ['screen', screenTx],
         ['camera', cameraTx],
       ] as const) {
-        const codecs = preferHardwareEncoding(transceiver)
+        const codecs = preferHardwareEncoding(transceiver, role)
         debugLog('rtc', 'codecs de vídeo oferecidos', {
           papel: role,
           preferido: codecs[0] ?? '',
