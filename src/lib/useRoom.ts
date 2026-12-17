@@ -304,8 +304,19 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
         if (dirOf(key) !== 'out') continue
         const sender = sendersRef.current.get(key)?.[role]
         if (!sender || sender.track === track) continue
-        void sender.replaceTrack(track).catch(() => {})
+        const swap = sender.replaceTrack(track).catch(() => {})
         if (role === 'camera' && track) void tuneSender(sender, Math.max(1, outCount()), 'camera')
+        if (role === 'screen' && track) {
+          void swap.then(async () => {
+            await tuneSender(sender, Math.max(1, outCount()), 'screen', screenCapRef.current.get(key))
+            const state = adaptiveRef.current.get(key)
+            if (state) {
+              if (state.scale !== 1) await setSenderScale(sender, state.scale)
+              if (state.fpsCap !== 60) await setSenderFramerate(sender, state.fpsCap)
+            }
+            ensureScreenDeliveryRef.current(key)
+          })
+        }
       }
     },
     [outCount, tuneSender],
