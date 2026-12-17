@@ -14,6 +14,18 @@ export const KIND_LABEL: Record<ChangeKind, string> = {
 
 export const RELEASES: Release[] = [
   {
+    version: '0.12.2',
+    date: '2026-12-17',
+    groups: [
+      {
+        kind: 'correcao',
+        items: [
+          'A transmissão de tela no Windows parou de travar em jogos e vídeos: antes a imagem podia congelar e cair para poucos quadros por segundo, ficando cada vez mais lenta.',
+        ],
+      },
+    ],
+  },
+  {
     version: '0.12.1',
     date: '2026-12-16',
     groups: [

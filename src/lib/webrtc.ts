@@ -234,20 +234,27 @@ export function withH264Level42(sdp: string): string {
 
 export type VideoCodecCapability = { mimeType: string }
 
-export function preferHardwareCodecs<T extends VideoCodecCapability>(codecs: T[]): T[] {
+export function preferHardwareCodecs<T extends VideoCodecCapability>(
+  codecs: T[],
+  role: VideoRole = 'screen',
+): T[] {
   const isH265 = (codec: T) => /^video\/h265/i.test(codec.mimeType)
   const isH264 = (codec: T) => /^video\/h264/i.test(codec.mimeType)
   const h265 = codecs.filter(isH265)
   const h264 = codecs.filter(isH264)
   if (!h265.length && !h264.length) return codecs
-  return [...h265, ...h264, ...codecs.filter((codec) => !isH265(codec) && !isH264(codec))]
+  const h26x = role === 'screen' ? [...h264, ...h265] : [...h265, ...h264]
+  return [...h26x, ...codecs.filter((codec) => !isH265(codec) && !isH264(codec))]
 }
 
-export function preferHardwareEncoding(transceiver: RTCRtpTransceiver): string[] {
+export function preferHardwareEncoding(
+  transceiver: RTCRtpTransceiver,
+  role: VideoRole = 'screen',
+): string[] {
   try {
     const capabilities = RTCRtpSender.getCapabilities?.('video')
     if (!capabilities?.codecs?.length) return []
-    const ordered = preferHardwareCodecs(capabilities.codecs as VideoCodecCapability[])
+    const ordered = preferHardwareCodecs(capabilities.codecs as VideoCodecCapability[], role)
     transceiver.setCodecPreferences(ordered as unknown as Parameters<RTCRtpTransceiver['setCodecPreferences']>[0])
     return ordered.map((codec) => codec.mimeType)
   } catch {
