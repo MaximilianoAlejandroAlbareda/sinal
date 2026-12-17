@@ -14,6 +14,26 @@ export const KIND_LABEL: Record<ChangeKind, string> = {
 
 export const RELEASES: Release[] = [
   {
+    version: '0.13.0',
+    date: '2026-12-17',
+    groups: [
+      {
+        kind: 'novidade',
+        items: [
+          'Nova qualidade "120 fps" em Configurações › Transmissão › Qualidade: em monitores acima de 60 Hz, a transmissão de tela pode chegar perto de 120 quadros por segundo. O Automático e o Nitidez continuam como estavam, e a opção só vale para quem escolher.',
+        ],
+      },
+      {
+        kind: 'correcao',
+        items: [
+          'A transmissão de tela parou de subir a banda sem controle: cada espectador tem um teto fixo e, se a internet apertar, a imagem perde resolução em vez de travar os quadros. Antes, numa partida, o envio passou de 30 Mb/s e quem assistia viu a imagem travando.',
+          'Mudar a qualidade em Configurações durante uma transmissão agora vale na hora, sem precisar parar e compartilhar a tela de novo.',
+          'Uma parada curta de um ou dois quadros na captura não faz mais a transmissão voltar para a resolução cheia e cair de novo logo em seguida.',
+        ],
+      },
+    ],
+  },
+  {
     version: '0.12.3',
     date: '2026-12-17',
     groups: [
