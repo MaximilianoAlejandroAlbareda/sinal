@@ -14,6 +14,18 @@ export const KIND_LABEL: Record<ChangeKind, string> = {
 
 export const RELEASES: Release[] = [
   {
+    version: '0.12.3',
+    date: '2026-12-17',
+    groups: [
+      {
+        kind: 'correcao',
+        items: [
+          'Ao começar a transmitir a tela com a câmera ou o áudio já ligados, a tela parou de cair para uma resolução menor e de travar.',
+        ],
+      },
+    ],
+  },
+  {
     version: '0.12.2',
     date: '2026-12-17',
     groups: [
