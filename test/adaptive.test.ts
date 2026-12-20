@@ -214,6 +214,52 @@ describe('planAdaptive', () => {
     expect(plan.action.kind).toBe('none')
   })
 
+  it('no perfil de 120 fps não corta resolução por compressão quando o limitador é a banda', () => {
+    const first = planAdaptive(
+      sample({ at: 10_000, qp: 40, targetKbps: 5_000, kbps: 4_500, limiter: 'bandwidth' }),
+      initialAdaptiveState(120),
+    )
+    expect(first.action.kind).toBe('none')
+    expect(first.state.qpHighSince).toBeNull()
+
+    let stateNow = first.state
+    for (let at = 10_500; at <= 14_000; at += 500) {
+      const plan = planAdaptive(
+        sample({ at, qp: 40, targetKbps: 5_000, kbps: 4_500, limiter: 'bandwidth' }),
+        stateNow,
+      )
+      expect(plan.action.kind).toBe('none')
+      stateNow = plan.state
+    }
+    expect(stateNow.scale).toBe(1)
+  })
+
+  it('no perfil de 120 fps ainda corta resolução por compressão sem limitador de banda', () => {
+    const first = planAdaptive(
+      sample({ at: 10_000, qp: 40, targetKbps: 5_000, kbps: 4_500, limiter: 'none' }),
+      initialAdaptiveState(120),
+    )
+    expect(first.action.kind).toBe('none')
+    const second = planAdaptive(
+      sample({ at: 10_000 + SCALE_CONFIRM_MS, qp: 40, targetKbps: 5_000, kbps: 4_500, limiter: 'none' }),
+      first.state,
+    )
+    expect(second.action).toEqual({ kind: 'scale', scale: 2, reason: 'compressed' })
+  })
+
+  it('nos perfis de 60 fps o limitador de banda não impede o corte por compressão', () => {
+    const first = planAdaptive(
+      sample({ at: 10_000, qp: 35, targetKbps: 5_000, kbps: 4_500, limiter: 'bandwidth' }),
+      state(),
+    )
+    expect(first.action.kind).toBe('none')
+    const second = planAdaptive(
+      sample({ at: 10_000 + SCALE_CONFIRM_MS, qp: 35, targetKbps: 5_000, kbps: 4_500, limiter: 'bandwidth' }),
+      first.state,
+    )
+    expect(second.action).toEqual({ kind: 'scale', scale: 2, reason: 'compressed' })
+  })
+
   it('não reduz resolução em software nem na câmera', () => {
     const software = planAdaptive(
       sample({ at: 14_000, qp: 38, powerEfficient: false }),

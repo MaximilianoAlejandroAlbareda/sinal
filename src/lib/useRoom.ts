@@ -25,6 +25,7 @@ import {
   SCREEN_RECOVERY_TRIES,
   setSenderScale,
   tuneAudioSender,
+  tuneVideoReceiver,
   tuneVideoSender,
   withH264Level42,
   sdpDirections,
@@ -205,6 +206,8 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
     Map<string, { bytes: number; at: number; frames: number; qpSum: number }>
   >(new Map())
   const offerToRef = useRef<(peerId: string) => Promise<void>>(async () => {})
+  const tunedSourceFpsRef = useRef<Map<string, number>>(new Map())
+  const sourceFpsStableRef = useRef<Map<string, { last: number; count: number }>>(new Map())
 
   const send = useCallback((message: Record<string, unknown>) => {
     sigRef.current?.send(message)
@@ -260,6 +263,8 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
     sendersRef.current.delete(key)
     candidateQueue.current.delete(key)
     adaptivePrevRef.current.delete(key)
+    tunedSourceFpsRef.current.delete(key)
+    sourceFpsStableRef.current.delete(key)
     pc.close()
   }, [])
 
@@ -278,15 +283,18 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
   }, [])
 
   const tuneSender = useCallback(
-    async (sender: RTCRtpSender, viewers: number, role: VideoRole) => {
+    async (key: string, sender: RTCRtpSender, viewers: number, role: VideoRole, fpsOverride = 0) => {
       const track = role === 'camera' ? publishedRef.current.camera : publishedRef.current.screen
       const settings = track?.getSettings()
+      const sourceFps = Number(settings?.frameRate ?? 0) || fpsOverride
+      if (role === 'screen') tunedSourceFpsRef.current.set(key, sourceFps)
       await tuneVideoSender(
         sender,
         viewers,
         Number(settings?.height ?? 0),
         role,
         quality,
+        { width: Number(settings?.width ?? 0), fps: sourceFps },
       )
     },
     [quality],
@@ -299,10 +307,10 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
         const sender = sendersRef.current.get(key)?.[role]
         if (!sender || sender.track === track) continue
         const swap = sender.replaceTrack(track).catch(() => {})
-        if (role === 'camera' && track) void tuneSender(sender, Math.max(1, outCount()), 'camera')
+        if (role === 'camera' && track) void tuneSender(key, sender, Math.max(1, outCount()), 'camera')
         if (role === 'screen' && track) {
           void swap.then(async () => {
-            await tuneSender(sender, Math.max(1, outCount()), 'screen')
+            await tuneSender(key, sender, Math.max(1, outCount()), 'screen')
             const state = adaptiveRef.current.get(key)
             if (state) {
               if (state.scale !== 1) await setSenderScale(sender, state.scale)
@@ -324,14 +332,14 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
       if (!senders) continue
       if (senders.screen.track) {
         const screen = senders.screen
-        void tuneSender(screen, viewers, 'screen').then(() => {
+        void tuneSender(key, screen, viewers, 'screen').then(() => {
           const state = adaptiveRef.current.get(key)
           if (!state) return
           if (state.scale !== 1) void setSenderScale(screen, state.scale)
           if (state.fpsCap !== qualityProfile(quality).fps) void setSenderFramerate(screen, state.fpsCap)
         })
       }
-      if (senders.camera.track) void tuneSender(senders.camera, viewers, 'camera')
+      if (senders.camera.track) void tuneSender(key, senders.camera, viewers, 'camera')
     }
   }, [outCount, quality, tuneSender])
 
@@ -418,14 +426,14 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
 
       const viewers = Math.max(1, outCount())
       if (screenTx.sender.track) {
-        await tuneSender(screenTx.sender, viewers, 'screen')
+        await tuneSender(key, screenTx.sender, viewers, 'screen')
         const state = adaptiveRef.current.get(key)
         if (state) {
           if (state.scale !== 1) await setSenderScale(screenTx.sender, state.scale)
           if (state.fpsCap !== qualityProfile(quality).fps) await setSenderFramerate(screenTx.sender, state.fpsCap)
         }
       }
-      if (cameraTx.sender.track) await tuneSender(cameraTx.sender, viewers, 'camera')
+      if (cameraTx.sender.track) await tuneSender(key, cameraTx.sender, viewers, 'camera')
       if (audioTx.sender.track) tuneAudioSender(audioTx.sender)
       if (micTx.sender.track) tuneAudioSender(micTx.sender)
 
@@ -458,18 +466,18 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
       const vivo = () => screenWatchRef.current.get(key) === geracao
 
       const quadros = async (): Promise<{ quadros: number; bytes: number; encoder: string } | null> => {
-        const pc = pcsRef.current.get(key)
-        if (!pc) return null
+        const sender = sendersRef.current.get(key)?.screen
+        if (!sender?.track) return null
         try {
           let quadros = 0
           let bytes = 0
           let encoder = ''
-          const relatorio = await pc.getStats()
+          const relatorio = await sender.getStats()
           relatorio.forEach((entrada: any) => {
             if (entrada.type === 'outbound-rtp' && entrada.kind === 'video') {
-              quadros = Number(entrada.framesEncoded ?? entrada.framesSent ?? 0)
-              bytes = Number(entrada.bytesSent ?? 0)
-              encoder = String(entrada.encoderImplementation ?? '')
+              quadros = Math.max(quadros, Number(entrada.framesEncoded ?? entrada.framesSent ?? 0))
+              bytes += Number(entrada.bytesSent ?? 0)
+              encoder = String(entrada.encoderImplementation ?? encoder)
             }
           })
           return { quadros, bytes, encoder }
@@ -494,6 +502,8 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
         const pc = pcsRef.current.get(key)
         const sender = sendersRef.current.get(key)?.screen
         if (!pc || !sender?.track || pc.connectionState !== 'connected') return
+        await esperar(2_500)
+        if (!vivo()) return
         const antes = await quadros()
         await esperar(1_500)
         if (!vivo()) return
@@ -654,6 +664,7 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
         }
 
         pc.ontrack = (event) => {
+          if (event.track.kind === 'video') tuneVideoReceiver(event.receiver)
           if (!peersRef.current.get(from)?.live) return
           const entry = ensureRemote(from)
           if (event.track.kind === 'audio') {
@@ -1435,6 +1446,32 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
           receiverAgeMs,
         }
 
+        let retuneFps = 0
+        if (current.sourceFps > 0) {
+          const stable = sourceFpsStableRef.current.get(key)
+          if (stable && Math.abs(current.sourceFps - stable.last) < 2) {
+            stable.last = current.sourceFps
+            stable.count += 1
+          } else {
+            sourceFpsStableRef.current.set(key, { last: current.sourceFps, count: 1 })
+          }
+          const tuned = tunedSourceFpsRef.current.get(key) ?? 0
+          const samples = sourceFpsStableRef.current.get(key)?.count ?? 0
+          if (samples >= 3 && (tuned <= 0 || Math.abs(tuned - current.sourceFps) >= 2)) {
+            retuneFps = current.sourceFps
+          }
+        }
+        if (retuneFps > 0) {
+          const viewers = Math.max(1, outCount())
+          await tuneSender(key, sender, viewers, 'screen', retuneFps)
+          const applied = adaptiveRef.current.get(key)
+          if (applied) {
+            if (applied.scale !== 1) await setSenderScale(sender, applied.scale)
+            if (applied.fpsCap !== qualityProfile(quality).fps)
+              await setSenderFramerate(sender, applied.fpsCap)
+          }
+        }
+
         const state = adaptiveRef.current.get(key) ?? initialAdaptiveState(qualityProfile(quality).fps)
         const plan = planAdaptive(current, state, current.at)
         adaptiveRef.current.set(key, plan.state)
@@ -1487,7 +1524,7 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
       stopped = true
       window.clearInterval(timer)
     }
-  }, [quality])
+  }, [outCount, quality, tuneSender])
 
   useEffect(() => {
     if (remoteStreams.size === 0) {
