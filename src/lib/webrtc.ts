@@ -2,6 +2,12 @@ import { debugLog, describeError, recordMetric } from './diagnostics'
 import { qualityProfile, type Quality } from './settings'
 
 export const SCREEN_VIEWER_CAP_KBPS = 8_000
+export const SCREEN_BITS_PER_PIXEL = 0.08
+
+export function sourceBitrateCap(width: number, height: number, fps: number): number | null {
+  if (!(width > 0) || !(height > 0) || !(fps > 0)) return null
+  return Math.round((width * height * fps * SCREEN_BITS_PER_PIXEL) / 100_000) * 100_000
+}
 
 export function viewerProfile(
   viewers: number,
@@ -92,20 +98,29 @@ export async function tuneVideoSender(
   sourceHeight: number,
   role: VideoRole = 'screen',
   quality: Quality = 'auto',
+  source: { width?: number; fps?: number } = {},
 ) {
   const camera = role === 'camera'
   const chosen = qualityProfile(quality)
   const profile = camera
     ? { maxBitrate: cameraProfile().maxBitrate, maxHeight: 0 }
     : viewerProfile(viewers, quality)
-  const maxBitrate = profile.maxBitrate
   const height = Number(sourceHeight) || 0
+  const width = Number(source.width) || 0
+  const sourceFps = Number(source.fps) || 0
+  const pixelCap = !camera && quality === 'fluid' ? sourceBitrateCap(width, height, sourceFps) : null
+  const maxBitrate = pixelCap === null ? profile.maxBitrate : Math.min(profile.maxBitrate, pixelCap)
+  const sourceCeiling = sourceFps > 0 ? Math.max(1, Math.round(sourceFps)) : 0
   const scale = profile.maxHeight && height > profile.maxHeight ? height / profile.maxHeight : 1
   try {
     const params = sender.getParameters()
     params.encodings = params.encodings?.length ? params.encodings : [{}]
     params.encodings[0].maxBitrate = maxBitrate
-    params.encodings[0].maxFramerate = camera ? cameraProfile().maxFramerate : chosen.fps
+    params.encodings[0].maxFramerate = camera
+      ? cameraProfile().maxFramerate
+      : sourceCeiling > 0
+        ? Math.min(chosen.fps, sourceCeiling)
+        : chosen.fps
     params.encodings[0].scaleResolutionDownBy = camera
       ? 1
       : Math.max(1, Math.min(4, Math.round(scale * 100) / 100))
@@ -118,8 +133,11 @@ export async function tuneVideoSender(
       viewers,
       maxBitrate,
       appliedMaxBitrate: applied,
+      maxFramerate: params.encodings[0].maxFramerate,
       scale: params.encodings[0].scaleResolutionDownBy,
+      sourceWidth: width,
       sourceHeight: height,
+      sourceFps,
     })
   } catch (error) {
     debugLog('rtc', 'setParameters recusado pelo navegador', describeError(error))
@@ -240,6 +258,14 @@ export function preferHardwareEncoding(
     return ordered.map((codec) => codec.mimeType)
   } catch {
     return []
+  }
+}
+
+export function tuneVideoReceiver(receiver: RTCRtpReceiver) {
+  try {
+    const target = receiver as RTCRtpReceiver & { jitterBufferTarget?: number }
+    if ('jitterBufferTarget' in receiver) target.jitterBufferTarget = 100
+  } catch {
   }
 }
 

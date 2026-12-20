@@ -15,8 +15,10 @@ import {
   rtcConfig,
   SCREEN_RECOVERY_TRIES,
   sdpDirections,
+  sourceBitrateCap,
   setSenderFramerate,
   setSenderScale,
+  tuneVideoReceiver,
   tuneVideoSender,
   videoRoleForMid,
   viewerProfile,
@@ -109,7 +111,7 @@ describe('tuneVideoSender', () => {
         throw new Error('recusado')
       },
     } as unknown as RTCRtpSender
-    await expect(tuneVideoSender(sender, 1, 1080)).resolves.toBeUndefined()
+    await expect(tuneVideoSender(sender, 1, 1080, 'screen', 'fluid', { width: 1366, fps: 100 })).resolves.toBeUndefined()
   })
 })
 
@@ -173,6 +175,48 @@ describe('tuneVideoSender com perfil de qualidade', () => {
     await tuneVideoSender(sender, 1, 720, 'camera', 'fluid')
     expect(calls[0].encodings[0].maxFramerate).toBe(30)
     expect(calls[0].encodings[0].maxBitrate).toBe(1_200_000)
+  })
+
+  it('usa o fps real da fonte como teto de envio no perfil de 120 fps', async () => {
+    const { sender, calls } = fakeSender()
+    await tuneVideoSender(sender, 1, 1080, 'screen', 'fluid', { width: 1920, fps: 100 })
+    expect(calls[0].encodings[0].maxFramerate).toBe(100)
+    expect(calls[0].encodings[0].maxBitrate).toBe(16_000_000)
+  })
+
+  it('limita o teto de bitrate pelo custo de pixel no perfil de 120 fps', async () => {
+    const { sender, calls } = fakeSender()
+    await tuneVideoSender(sender, 1, 768, 'screen', 'fluid', { width: 1366, fps: 100 })
+    expect(calls[0].encodings[0].maxFramerate).toBe(100)
+    expect(calls[0].encodings[0].maxBitrate).toBe(8_400_000)
+  })
+
+  it('não sobe o teto de bitrate acima do teto fixo por espectadores', async () => {
+    const { sender, calls } = fakeSender()
+    await tuneVideoSender(sender, 4, 1080, 'screen', 'fluid', { width: 1920, fps: 120 })
+    expect(calls[0].encodings[0].maxBitrate).toBe(5_000_000)
+    expect(calls[0].encodings[0].maxFramerate).toBe(120)
+  })
+
+  it('não muda o teto nem o fps dos perfis de 60 fps com os dados da fonte', async () => {
+    const { sender, calls } = fakeSender()
+    await tuneVideoSender(sender, 1, 768, 'screen', 'sharp', { width: 1366, fps: 60 })
+    expect(calls[0].encodings[0].maxFramerate).toBe(60)
+    expect(calls[0].encodings[0].maxBitrate).toBe(8_000_000)
+  })
+})
+
+describe('sourceBitrateCap', () => {
+  it('calcula 0,08 bit por pixel e arredonda para 100 kb/s', () => {
+    expect(sourceBitrateCap(1920, 1080, 100)).toBe(16_600_000)
+    expect(sourceBitrateCap(1366, 768, 100)).toBe(8_400_000)
+    expect(sourceBitrateCap(1920, 1080, 60)).toBe(10_000_000)
+  })
+
+  it('sem dimensões ou fps devolve null', () => {
+    expect(sourceBitrateCap(0, 1080, 100)).toBeNull()
+    expect(sourceBitrateCap(1920, 0, 100)).toBeNull()
+    expect(sourceBitrateCap(1920, 1080, 0)).toBeNull()
   })
 })
 
@@ -444,6 +488,18 @@ describe('planSenderRecovery', () => {
   it('sem leitura de stats não mexe na conexão', () => {
     expect(planSenderRecovery(null, 5, 0)).toBe('ok')
     expect(planSenderRecovery(5, null, 0)).toBe('ok')
+  })
+})
+
+describe('tuneVideoReceiver', () => {
+  it('ajusta o alvo do buffer de jitter quando o navegador suporta', () => {
+    const receiver = { jitterBufferTarget: 200 } as unknown as RTCRtpReceiver
+    tuneVideoReceiver(receiver)
+    expect((receiver as unknown as { jitterBufferTarget: number }).jitterBufferTarget).toBe(100)
+  })
+
+  it('não falha quando o navegador não tem jitterBufferTarget', () => {
+    expect(() => tuneVideoReceiver({} as RTCRtpReceiver)).not.toThrow()
   })
 })
 

@@ -263,12 +263,15 @@ export function planAdaptive(
   }
   Object.assign(next, recovered.state)
 
+  const bandwidthHandled = next.fpsCeiling > INITIAL_FPS && sample.limiter === 'bandwidth'
   if (
     scaleEligible &&
     next.scale === 1 &&
     now - next.lastRestoreAt > SETTLE_AFTER_RESTORE_MS
   ) {
-    if ((highQp && !targetRising) || fpsBelowSource || starved) {
+    if (bandwidthHandled) {
+      next.qpHighSince = null
+    } else if ((highQp && !targetRising) || fpsBelowSource || starved) {
       if (next.qpHighSince === null) next.qpHighSince = now
       if (now - next.qpHighSince >= SCALE_CONFIRM_MS) {
         scaleDown(next, now)
