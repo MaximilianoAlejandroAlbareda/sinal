@@ -32,15 +32,18 @@ export function planStageTiles<S extends VideoStreamLike>(input: {
   if (self && (self.screen || self.camera)) {
     const screenLive = hasLiveVideo(self.screen)
     const cameraLive = hasLiveVideo(self.camera)
-    tiles.push({
-      id: 'self',
-      stream: (screenLive ? self.screen : self.camera) as S,
-      camera: screenLive && cameraLive ? (self.camera as S) : undefined,
-      name: self.name,
-      client: self.client,
-      self: true,
-      cameraOnly: !screenLive,
-    })
+    const stream = screenLive ? self.screen : cameraLive ? self.camera : null
+    if (stream) {
+      tiles.push({
+        id: 'self',
+        stream,
+        camera: screenLive && cameraLive ? (self.camera as S) : undefined,
+        name: self.name,
+        client: self.client,
+        self: true,
+        cameraOnly: !screenLive,
+      })
+    }
   }
 
   for (const peer of input.peers) {
