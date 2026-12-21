@@ -2,7 +2,7 @@
 
 Data: 2026-12-20
 Origem: prova de conceito da branch `poc/windows-capture` (commit `67b830f`) e investigação do descarte em 120 fps (`docs/planos/2026-12-19-descarte-apresentacao-fluid.md`).
-Estado: em implementação na branch `feat/captura-windows-capture` (2026-12-20). O núcleo nativo já funciona atrás de `SINAL_CAPTURE_NATIVE=on`; a captura do Chromium continua sendo a padrão. Correções dos defeitos 1–4 retestadas no app real em 2026-12-21. Mudanças commitadas na branch em 2026-12-21, sem push; o cursor em janela (2026-12-21) ainda está sem commit.
+Estado: em implementação na branch `feat/captura-windows-capture` (2026-12-20). O núcleo nativo já funciona atrás de `SINAL_CAPTURE_NATIVE=on`; a captura do Chromium continua sendo a padrão. Correções dos defeitos 1–4 retestadas no app real em 2026-12-21. Mudanças commitadas na branch em 2026-12-21 (cursor em janela inclusive), sem push. Testes de pacote, janela e ciclo de vida feitos em 2026-12-21 (seção no fim, sem commit).
 
 ## Por que trocar
 
@@ -135,9 +135,18 @@ Broadcaster `teste` com `SINAL_CAPTURE_NATIVE=on` e `ELECTRON_ENABLE_LOGGING=1`,
 - Observação: no último teste a Tela 1 baixou para escala 2 logo ao iniciar (`escala adaptativa` com motivo `compressed`, `qp 30.2`, `fps 17`, `bandaKbps 1763`) e a troca para o Bloco de notas herdou a escala 2; não veio da parada e é o comportamento do adaptativo em banda baixa.
 - Trocar de fonte pelo "Alterar janela" com o build final passou: o picker fechou, a sessão nativa 2 do Bloco de notas iniciou, `fonte da transmissão alterada` foi registrada e não houve exceção no renderer.
 
+### Testes de pacote, janela e ciclo de vida (2026-12-21)
+
+App de desenvolvimento com `SINAL_CAPTURE_NATIVE=on` (conta `teste`, sala `N2L5`) e janela do Bloco de notas (`sinal-janela.txt`) como fonte.
+
+- Pacote: `node scripts/package.mjs` concluiu em 16 s com o `.node` novo em `release/win-unpacked/resources/sinal_capture_native.node` (mesmo sha256 de `build/native/sinal_capture_native.node`). A primeira execução falhou com `EBUSY` ao copiar o `.node` porque o app de desenvolvimento aberto mantém o arquivo carregado; com o app fechado passou. O `.node` do pacote foi testado direto no Node no monitor principal: 3 texturas 1920×1080, cursor `with_cursor`, 147 quadros em 1,5 s (~98 fps); o `stopCapture` informou 25 erros de estatística (a causa não foi separada; o teste direto anterior tinha 0). O app empacotado não foi aberto porque o app instalado aberto segura a instância única e o pacote não aceita `SINAL_DEV_ACCOUNT`; fica para quando o instalado puder ser fechado.
+- Janela redimensionada, maximizada e movida: a janela do Bloco de notas passou de 707×526 para 1000×1100, foi maximizada (1920×1080), movida para a Tela 2 e voltou para a Tela 1. A captura nativa redimensionou as texturas sem reiniciar (só apareceu `formato da fonte mudou; recapturando`, e o `refit` é ignorado enquanto a captura é nativa); o preview acompanhou cada formato e o cursor apareceu. No diagnóstico: `CAPTURA NO AR`, 697×1095 @ 0 fps (janela parada), track `live`.
+- Ciclo pausar/retomar/encerrar 10×: 11 capturas nativas iniciadas (1 inicial + 10), 10 encerradas pelo usuário, 0 términos por queda, 0 falhas, 0 `Uncaught` no renderer. `capture.startAttempts 11` e `capture.videoHeight 1095` no diagnóstico. Do clique na fonte até `captura por aplicativo pronta` foram cerca de 0,5–0,7 s nos logs. O picker só lista a janela quando ela está visível: com o jogo em primeiro plano cobrindo-a, a janela do Bloco de notas saiu da lista até ser trazida para a frente.
+- Desempenho básico: com a janela do Bloco de notas parada transmitida, os 6 processos do Electron somaram 0,8% de CPU (12 núcleos) e 620,6 MB de memória de trabalho em 10 s. Sem comparação com a captura do Chromium nem com cena animada.
+
 Ainda falta:
 
-- Testar no app real: UAC e bloqueio de tela, janela redimensionada, movida e troca de resolução/escala/DPI, desconectar monitor, desempenho (CPU, GPU, memória, tempo até o primeiro quadro), ciclo de vida longo (pausar/retomar/encerrar 10×, 30 minutos, bandeja), Windows 10 e 11, pacote `win-unpacked` e instalado, monitor HDR/10 bits real.
+- Testar no app real: UAC e bloqueio de tela, troca de resolução/escala/DPI, desconectar monitor, desempenho comparado ao Chromium (CPU, GPU, memória, tempo até o primeiro quadro), transmissão de 30 minutos e bandeja, Windows 10 e 11, app `win-unpacked` e instalado, monitor HDR/10 bits real.
 - Revisar os canais IPC novos e o `.node` no antivírus/SmartScreen.
 - Registrar a mudança no changelog quando a captura nativa virar padrão.
 
@@ -175,4 +184,5 @@ Ainda falta:
 - Teste direto do módulo nativo no monitor principal (1920×1080, cursor ligado): 3 texturas, 207 quadros, 0 erros, parada limpa.
 - Teste ponta a ponta em janela oculta com o preload real (`contextIsolation` e `sandbox` ligados): texturas importadas e enviadas, `VideoFrame` escrito no `VideoTrackGenerator`: 220 quadros em cerca de 2,2 s, 1920×1080, timestamps monotônicos, parada limpa.
 - Teste real das fontes restantes, áudio por aplicativo, microfone e perfis: feito em 2026-12-20 (ver seção acima), com os defeitos 1–4 anotados, corrigidos e retestados em 2026-12-21 (ver seção "Reteste das correções dos defeitos 1–4 no app real").
-- Não testado ainda: cursor em janela, UAC e bloqueio de tela, janela redimensionada/movida, desempenho, ciclo longo, Windows 10 e 11, empacotado/instalado e monitor HDR/10 bits real.
+- Testes de pacote, janela redimensionada/maximizada/movida, ciclo de 10 transmissões e medição básica de CPU/memória: feitos em 2026-12-21 (ver seção acima).
+- Não testado ainda: UAC e bloqueio de tela, troca de resolução/escala/DPI, desconectar monitor, desempenho comparado ao Chromium, transmissão de 30 minutos e bandeja, Windows 10 e 11, app empacotado/instalado e monitor HDR/10 bits real.
