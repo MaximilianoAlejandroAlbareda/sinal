@@ -28,6 +28,12 @@
       "dist/**/*",
       "build/icon.ico"
     ],
+    "extraResources": [
+      {
+        "from": "build/native/sinal_capture_native.node",
+        "to": "sinal_capture_native.node"
+      }
+    ],
     "win": {
       "icon": "build/icon.ico",
       "target": [

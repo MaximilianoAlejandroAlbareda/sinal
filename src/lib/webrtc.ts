@@ -1,4 +1,5 @@
 import { debugLog, describeError, recordMetric } from './diagnostics'
+import { sourceInfoFor } from './captureConfig'
 import { qualityProfile, type Quality } from './settings'
 
 export const SCREEN_VIEWER_CAP_KBPS = 8_000
@@ -177,12 +178,8 @@ export function evenScaleFactor(width: number, height: number, target = 2): numb
 
 export async function setSenderScale(sender: RTCRtpSender, scaleResolutionDownBy: number) {
   try {
-    const settings = sender.track?.getSettings()
-    const factor = evenScaleFactor(
-      Number(settings?.width ?? 0),
-      Number(settings?.height ?? 0),
-      scaleResolutionDownBy,
-    )
+    const info = sender.track ? sourceInfoFor(sender.track) : { width: 0, height: 0, fps: 0 }
+    const factor = evenScaleFactor(info.width, info.height, scaleResolutionDownBy)
     const params = sender.getParameters()
     params.encodings = params.encodings?.length ? params.encodings : [{}]
     if (params.encodings[0].scaleResolutionDownBy === factor) return
@@ -191,7 +188,7 @@ export async function setSenderScale(sender: RTCRtpSender, scaleResolutionDownBy
     recordMetric('rtc.adaptiveScale', factor)
     debugLog('rtc', 'resolução adaptada', {
       scale: factor,
-      fonte: settings?.width && settings?.height ? `${settings.width}×${settings.height}` : null,
+      fonte: info.width && info.height ? `${info.width}×${info.height}` : null,
     })
   } catch (error) {
     debugLog('rtc', 'setParameters de resolução recusado', describeError(error))

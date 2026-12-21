@@ -13,12 +13,14 @@ import type { Quality } from '../lib/settings'
 import { debugLog, describeError, infoLog, warnLog } from '../lib/diagnostics'
 import { createMixer, type Mixer } from '../lib/mixer'
 import type { AudioProcess } from '../env'
+import { startNativeVideo } from '../lib/nativeCapture'
 
 type Options = {
   includeAudio: boolean
   audioChoice: string
   audioApps: AudioProcess[]
   quality: Quality
+  onNativeEnded?: (sourceId: string) => void
 }
 
 export type AudioCapture = {
@@ -31,6 +33,7 @@ export type AudioCapture = {
   release: () => void
   captureSystem: (sourceId: string, audio: boolean, sourceName?: string) => Promise<MediaStream>
   captureSelection: (sourceId: string, sourceName: string) => Promise<MediaStream>
+  hasNative: () => boolean
   micOn: boolean
   startMic: (stream: MediaStream) => MediaStreamTrack | null
   stopMic: () => void
@@ -50,6 +53,8 @@ export function useAudioCapture(options: Options): AudioCapture {
   const micGainRef = useRef(1)
   const optionsRef = useRef(options)
   optionsRef.current = options
+  const nativeDisabledRef = useRef<Set<string>>(new Set())
+  const activeNativeRef = useRef<{ sourceId: string; stop: () => void } | null>(null)
 
   const stopCheck = useCallback(() => {
     const running = checkRef.current
@@ -184,6 +189,8 @@ export function useAudioCapture(options: Options): AudioCapture {
 
   const release = useCallback(() => {
     stopCheck()
+    activeNativeRef.current?.stop()
+    activeNativeRef.current = null
     mixerRef.current?.setApp(null)
     chainRef.current?.dispose()
     chainRef.current = null
@@ -192,9 +199,86 @@ export function useAudioCapture(options: Options): AudioCapture {
     modeRef.current = { kind: 'none' }
   }, [stopCheck])
 
+  const hasNative = useCallback(() => Boolean(activeNativeRef.current), [])
+
+  const nativeVideoFor = useCallback(
+    async (sourceId: string): Promise<{ track: MediaStreamTrack } | null> => {
+      if (!window.sinal?.nativeCapture || nativeDisabledRef.current.has(sourceId)) return null
+      activeNativeRef.current?.stop()
+      activeNativeRef.current = null
+      const result = await startNativeVideo(sourceId, {
+        onEnded: (reason) => {
+          nativeDisabledRef.current.add(sourceId)
+          if (activeNativeRef.current?.sourceId === sourceId) activeNativeRef.current = null
+          warnLog('capture', 'captura nativa terminou; trocando para a captura do Chromium', {
+            sourceId,
+            reason,
+          })
+          optionsRef.current.onNativeEnded?.(sourceId)
+        },
+      })
+      if (!result.video) {
+        nativeDisabledRef.current.add(sourceId)
+        warnLog('capture', 'captura nativa indisponível; usando a captura do Chromium', {
+          sourceId,
+          reason: result.reason,
+        })
+        return null
+      }
+      activeNativeRef.current = { sourceId, stop: result.video.stop }
+      infoLog('capture', 'captura nativa iniciada', {
+        sourceId,
+        session: result.video.session,
+        video: result.video.info(),
+      })
+      return { track: result.video.track }
+    },
+    [],
+  )
+
   const captureSystem = useCallback(
     async (sourceId: string, audio: boolean, sourceName = ''): Promise<MediaStream> => {
       infoLog('capture', 'abrindo captura do sistema', { sourceId, sourceName, audio })
+      const native = await nativeVideoFor(sourceId)
+      if (native) {
+        if (!audio) {
+          const stream = new MediaStream([native.track])
+          infoLog('capture', 'captura do sistema pronta (vídeo nativo, sem áudio)', {
+            video: describeVideoTrack(stream),
+          })
+          return boost(stream)
+        }
+        await window.sinal?.selectSource(sourceId, true, sourceName)
+        let captured: MediaStream
+        try {
+          captured = await navigator.mediaDevices.getDisplayMedia({
+            video: captureVideoFor(optionsRef.current.quality),
+            audio: CAPTURE_AUDIO,
+          })
+        } catch (error) {
+          activeNativeRef.current?.stop()
+          activeNativeRef.current = null
+          try {
+            await window.sinal?.clearSource?.()
+          } catch {
+          }
+          warnLog('capture', 'getDisplayMedia falhou (áudio do sistema)', {
+            sourceId,
+            sourceName,
+            ...describeError(error),
+          })
+          throw error
+        }
+        const audioTracks = captured.getAudioTracks()
+        captured.getVideoTracks().forEach((track) => track.stop())
+        const stream = new MediaStream([native.track, ...audioTracks])
+        infoLog('capture', 'captura do sistema pronta (vídeo nativo)', {
+          video: describeVideoTrack(stream),
+          audio: describeAudioTracks(stream),
+        })
+        check(stream, 'system')
+        return boost(stream)
+      }
       await window.sinal?.selectSource(sourceId, audio, sourceName)
       let captured: MediaStream
       try {
@@ -216,7 +300,7 @@ export function useAudioCapture(options: Options): AudioCapture {
       if (audio) check(captured, 'system')
       return boost(captured)
     },
-    [boost, check],
+    [boost, check, nativeVideoFor],
   )
 
   const captureSelection = useCallback(
@@ -247,6 +331,27 @@ export function useAudioCapture(options: Options): AudioCapture {
       }
 
       if (mode.kind === 'app') {
+        const native = await nativeVideoFor(sourceId)
+        if (native) {
+          const processAudio = await startProcessAudio(mode.pid)
+          if (processAudio) {
+            processRef.current = processAudio
+            check(processAudio.stream, 'app', paused)
+            const boosted = boost(processAudio.stream)
+            infoLog('capture', 'captura por aplicativo pronta (vídeo nativo)', {
+              pid: mode.pid,
+              video: describeVideoTrack(new MediaStream([native.track])),
+              audio: describeAudioTracks(boosted),
+            })
+            return new MediaStream([native.track, ...boosted.getAudioTracks()])
+          }
+          modeRef.current = { kind: 'none' }
+          warnLog('audio', 'captura por aplicativo indisponível (vídeo nativo)', { pid: mode.pid })
+          setWarning(
+            'Não foi possível capturar o áudio desse aplicativo. A transmissão saiu sem som — confira em "Áudio de" se ele aparece tocando e use "Alterar janela" para tentar de novo.',
+          )
+          return new MediaStream([native.track])
+        }
         await window.sinal?.selectSource(sourceId, false, sourceName)
         let video: MediaStream
         try {
@@ -290,7 +395,7 @@ export function useAudioCapture(options: Options): AudioCapture {
 
       return captureSystem(sourceId, mode.kind === 'system', sourceName)
     },
-    [boost, captureSystem, check, release],
+    [boost, captureSystem, check, nativeVideoFor, release],
   )
 
   useEffect(
@@ -305,6 +410,8 @@ export function useAudioCapture(options: Options): AudioCapture {
       chainRef.current = null
       processRef.current?.dispose()
       processRef.current = null
+      activeNativeRef.current?.stop()
+      activeNativeRef.current = null
       micStreamRef.current?.getTracks().forEach((track) => track.stop())
       micStreamRef.current = null
       mixerRef.current?.dispose()
@@ -323,6 +430,7 @@ export function useAudioCapture(options: Options): AudioCapture {
     release,
     captureSystem,
     captureSelection,
+    hasNative,
     micOn,
     startMic,
     stopMic,

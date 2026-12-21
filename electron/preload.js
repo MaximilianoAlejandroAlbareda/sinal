@@ -2,14 +2,149 @@
 
 const { contextBridge, ipcRenderer } = require('electron')
 
-contextBridge.exposeInMainWorld('velopackApi', {
+const NATIVE = String(process.env.SINAL_CAPTURE_NATIVE || '').trim().toLowerCase() === 'on'
+
+let activeRequestId = 0
+let currentSession = 0
+let activeImports = []
+let incoming = []
+let pendingMeta = null
+const sessionRequests = new Map()
+
+if (NATIVE) {
+  const { sharedTexture } = require('electron')
+
+  function releaseImports(list) {
+    for (const imported of list || []) {
+      try {
+        imported.release()
+      } catch {
+      }
+    }
+  }
+
+  function promoteBatch() {
+    if (!pendingMeta || incoming.length < pendingMeta.slots) return
+    const meta = pendingMeta
+    const imports = incoming.splice(0, meta.slots)
+    pendingMeta = null
+    const previous = activeImports
+    activeImports = imports
+    currentSession = meta.session
+    if (activeRequestId) sessionRequests.set(meta.session, activeRequestId)
+    releaseImports(previous)
+    ipcRenderer.send('native-capture:textures-ready', { session: meta.session, batch: meta.batch })
+  }
+
+  sharedTexture.setSharedTextureReceiver(async (data) => {
+    const imported = data && data.importedSharedTexture
+    if (!imported) return
+    if (incoming.length >= 64) {
+      releaseImports([imported])
+      return
+    }
+    incoming.push(imported)
+    promoteBatch()
+  })
+
+  ipcRenderer.on('native-capture:textures', (_event, meta) => {
+    if (!meta || !Number.isInteger(meta.slots) || meta.slots <= 0) return
+    if (pendingMeta) {
+      releaseImports(incoming)
+      incoming = []
+    }
+    pendingMeta = {
+      session: Number(meta.session) || 0,
+      batch: Number(meta.batch) || 0,
+      slots: Number(meta.slots) || 0,
+    }
+    promoteBatch()
+  })
+
+  ipcRenderer.on('native-capture:frame', (_event, info) => {
+    if (!info || !activeImports.length) return
+    if (!activeRequestId) return
+    if (Number(info.session) !== currentSession) return
+    const imported = activeImports[Number(info.slot)]
+    if (!imported) return
+    let frame
+    try {
+      frame = imported.getVideoFrame()
+    } catch {
+      return
+    }
+    try {
+      window.postMessage(
+        {
+          __sinalNative: true,
+          kind: 'frame',
+          requestId: activeRequestId,
+          session: currentSession,
+          slot: Number(info.slot) || 0,
+          timestamp: Number(info.timestamp) || 0,
+          frame,
+        },
+        '*',
+        [frame],
+      )
+    } catch {
+      try {
+        frame.close()
+      } catch {
+      }
+    }
+  })
+
+  function clearNativeState() {
+    releaseImports(activeImports)
+    releaseImports(incoming)
+    activeImports = []
+    incoming = []
+    pendingMeta = null
+    currentSession = 0
+  }
+
+  function terminate(kind, info) {
+    const session = Number(info && info.session) || 0
+    const requestId = sessionRequests.get(session) ?? activeRequestId
+    sessionRequests.delete(session)
+    if (activeRequestId === requestId) activeRequestId = 0
+    if (currentSession === 0 || session === currentSession) clearNativeState()
+    const reason = String((info && info.reason) || 'captura encerrada')
+    window.postMessage({ __sinalNative: true, kind, requestId, session, reason }, '*')
+  }
+
+  ipcRenderer.on('native-capture:stopped', (_event, info) => terminate('stopped', info))
+
+  ipcRenderer.on('native-capture:ended', (_event, info) => terminate('ended', info))
+}
+
+async function startNativeCapture(sourceId, requestId) {
+  const request = Number(requestId) || 0
+  activeRequestId = request
+  let result
+  try {
+    result = await ipcRenderer.invoke('native-capture:start', String(sourceId || ''))
+  } catch (err) {
+    if (activeRequestId === request) activeRequestId = 0
+    return { ok: false, reason: err && err.message ? err.message : String(err) }
+  }
+  if (!result || !result.ok) {
+    if (activeRequestId === request) activeRequestId = 0
+    return result && !result.ok ? result : { ok: false, reason: 'captura nativa falhou' }
+  }
+  if (activeRequestId === request) currentSession = Number(result.session) || currentSession
+  return result
+}
+
+const velopackApi = {
   getVersion: () => ipcRenderer.invoke('velopack:get-version'),
   checkForUpdates: () => ipcRenderer.invoke('velopack:check-for-update'),
   downloadUpdates: (updateInfo) => ipcRenderer.invoke('velopack:download-update', updateInfo),
   applyUpdates: (updateInfo) => ipcRenderer.invoke('velopack:apply-update', updateInfo),
-})
+}
 
-contextBridge.exposeInMainWorld('sinal', {
+const sinalApi = {
   isDesktop: true,
   listSources: () => ipcRenderer.invoke('capture:list'),
   selectSource: (id, audio, name) => ipcRenderer.invoke('capture:select', { id, audio, name }),
@@ -57,4 +192,13 @@ contextBridge.exposeInMainWorld('sinal', {
     ipcRenderer.on('capture:refit', handler)
     return () => ipcRenderer.removeListener('capture:refit', handler)
   },
-})
+}
+
+if (NATIVE) {
+  sinalApi.nativeCapture = true
+  sinalApi.startNativeCapture = (sourceId, requestId) => startNativeCapture(sourceId, requestId)
+  sinalApi.stopNativeCapture = () => ipcRenderer.invoke('native-capture:stop')
+}
+
+contextBridge.exposeInMainWorld('velopackApi', velopackApi)
+contextBridge.exposeInMainWorld('sinal', sinalApi)

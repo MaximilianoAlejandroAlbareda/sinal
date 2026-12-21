@@ -1,0 +1,188 @@
+# Troca da captura do Chromium pelo windows-capture
+
+Data: 2026-12-20
+Origem: prova de conceito da branch `poc/windows-capture` (commit `67b830f`) e investigação do descarte em 120 fps (`docs/planos/2026-12-19-descarte-apresentacao-fluid.md`).
+Estado: em implementação na branch `feat/captura-windows-capture` (2026-12-20). O núcleo nativo já funciona atrás de `SINAL_CAPTURE_NATIVE=on`; a captura do Chromium continua sendo a padrão. Correções dos defeitos 1–4 retestadas no app real em 2026-12-21. Mudanças commitadas na branch em 2026-12-21 (cursor em janela inclusive), sem push. Testes de pacote, janela e ciclo de vida feitos em 2026-12-21 (seção no fim, sem commit).
+
+## Por que trocar
+
+- A captura do Chromium (`desktopCapturer` + `getDisplayMedia`) limita o fps, não entrega largura, altura e fps confiáveis da fonte (o `frameRate` veio nulo ou ruidoso no ajuste inicial) e cuida do cursor do jeito dela. O ajuste de envio precisou compensar isso no plano de 2026-12-19.
+- A captura nativa com `windows-capture` (WGC) entrega quadros na taxa da tela com timestamp do próprio Windows. A POC mostrou 100 fps estáveis com timestamp de 10 ms, envio e recepção em 100 fps, 0 descarte RTP e 0 congelamentos.
+
+## O que a POC mostrou
+
+- Módulo nativo em Rust (`poc/bridge/native`) com `windows-capture` 2.0.1 e `napi`. Captura monitor ou janela por WGC, sem borda, sem cursor, intervalo mínimo de 8 ms.
+- Pool de 3 texturas D3D11 compartilhadas (NT handle + keyed mutex). O Electron importa cada uma com `sharedTexture.importSharedTexture` e envia a textura por IPC para a janela.
+- No renderer, `imported.getVideoFrame()` vira um `VideoFrame` com timestamp e duração da captura, escrito num `VideoTrackGenerator`. A track gerada é a fonte de vídeo do `MediaStream`.
+- O gancho no app (`SINAL_POC_CAPTURE=monitor|window`) troca só a track de vídeo. O áudio do sistema e por aplicativo continua pelo caminho atual (`getDisplayMedia` para loopback e `process-audio-capture` para aplicativo). Para o áudio do sistema, a POC ainda chama `getDisplayMedia` e descarta a track de vídeo do Chromium.
+- O `.node` vai no pacote por `extraResources`.
+- Os ganchos da POC só ligam com a variável `SINAL_POC_CAPTURE`; o app normal não muda.
+
+## O que a POC não resolve
+
+- A POC desliga `contextIsolation` e `sandbox` e expõe a API direto em `window`. O app precisa manter `contextIsolation: true`, `nodeIntegration: false` e o `sandbox` como estão hoje.
+- A POC escolhe a fonte por índice de monitor e por título de janela. A lista do app vem do Chromium (`screen:...` e `window:<handle>:...`). A captura nativa precisa usar o mesmo handle da janela e o monitor certo, inclusive na troca de fonte.
+- A POC captura uma fonte só, sempre ligada, e não tem pausa, troca de fonte, parada e nova transmissão.
+- A POC usa intervalo fixo de 8 ms e cursor sempre desligado.
+- Não há fallback se o módulo não carregar, o Windows recusar a captura ou a captura parar no meio.
+- A track do `VideoTrackGenerator` não informa sozinha largura, altura e fps em `track.getSettings()` como a track do Chromium. O ajuste de envio (`tuneVideoSender`), o adaptativo e os diagnósticos dependem desses dados.
+- O `.node` só foi compilado nesta máquina e só para x64. Não há build repetível.
+
+## Plano proposto (na ordem)
+
+1. Decidir os itens da seção "Decisões" e registrar as escolhas neste arquivo (feito em 2026-12-20).
+2. Abrir branch a partir da `main` atualizada e trazer da POC só o que serve: o crate Rust, a ponte de texturas, o trecho de `VideoTrackGenerator` com timestamps e o gancho no renderer. A branch `poc/windows-capture` continua como referência.
+3. Módulo nativo definitivo:
+   - capturar monitor e janela pelo handle (`HWND`) e pelo monitor escolhido, sem busca por título;
+   - cursor e intervalo mínimo de quadros conforme decisão;
+   - pool de texturas com tratamento de redimensionamento (janela redimensionada, troca de resolução ou escala) e política de descarte quando o renderer atrasa;
+   - parada limpa, com liberação de threads, texturas e handles;
+   - erros com mensagem legível para aparecer no diagnóstico.
+4. Processo principal (`electron/main.js`):
+   - serviço de captura com ciclo de vida: iniciar, pausar, retomar, trocar fonte, parar;
+   - importar e enviar as texturas à janela; ignorar avisos de uma captura que já foi trocada ou parada;
+   - fallback para a captura do Chromium quando o módulo não carregar, a captura falhar ou terminar sozinha;
+   - manter `disable-features=AllowWgcScreenCapturer` para o caminho do Chromium.
+5. Preload e página:
+   - manter `contextIsolation` e `sandbox`; expor só o necessário por `contextBridge`;
+   - definir onde a track é criada (preload ou página);
+   - ajustar timestamps (monotônicos, duração plausível) e publicar largura, altura e fps reais para o renderer.
+6. Renderer (`src/hooks/useAudioCapture.ts`, `src/lib/useRoom.ts`, `src/lib/webrtc.ts`):
+   - usar a track nativa no lugar da track de vídeo do Chromium quando a captura nativa estiver ativa;
+   - manter os caminhos de áudio atuais;
+   - passar a fonte real (largura, altura, fps) para o ajuste de envio e para o adaptativo, sem depender do `frameRate` instável;
+   - pausar e retomar junto com a transmissão e trocar de fonte sem reiniciar o app.
+7. Áudio: manter sistema por loopback e aplicativo por `process-audio-capture`, com a captura nativa só para vídeo. Evitar duas capturas de vídeo ao mesmo tempo, conforme a decisão sobre o áudio do sistema.
+8. Empacotamento:
+   - etapa de build do `.node` (Rust + napi) para a arquitetura escolhida, executada antes do `package.mjs`;
+   - cópia do `.node` para `resources` no pacote;
+   - binário fora do repositório;
+   - conferir no `win-unpacked` e no instalador Velopack.
+9. Ligar primeiro por chave própria (`SINAL_CAPTURE_NATIVE=on`). Só vira padrão depois de cumprir as decisões e a lista de testes abaixo, com aprovação explícita.
+10. Changelog e Configurações só se houver algo visível para quem usa. Nada de texto novo na interface sem necessidade.
+
+## Decisões (fechadas em 2026-12-20)
+
+Cada item traz a recomendação curta e a escolha registrada.
+
+1. Versão mínima do Windows. Recomendação: usar o WGC onde existir e cair no Chromium no resto. Escolha: sem versão mínima própria; testar em Windows 10 e Windows 11 atualizados. Módulo ausente ou erro vira fallback.
+2. Segurança da janela. Recomendação: manter `contextIsolation: true`, `nodeIntegration: false` e `sandbox` ligado. Escolha: testar `sharedTexture` no preload com essas opções; se não funcionar, a track nasce numa janela oculta do próprio app, com preload mínimo e sem navegação, e a janela principal não muda.
+3. Identificação da fonte. Recomendação: usar o handle da janela que já vem no `id` e o `display_id` para achar o monitor. Escolha: usar a mesma fonte escolhida na lista atual; se a janela sumir entre listar e capturar, cair para o Chromium e, se falhar também, mostrar o erro atual.
+4. Cursor. Recomendação: manter o que a captura do Chromium faz hoje. Escolha: conferir primeiro; capturar com cursor se ele aparece hoje, sem cursor se não aparece. Sem opção nova na interface. Ajustada em 2026-12-21: cursor ligado também na captura de janela (o teste no The Bazaar mostrou o cursor personalizado do jogo pelo WGC).
+5. Taxa de captura. Recomendação: capturar até 120 fps e deixar o WebRTC limitar por perfil (30/60/120). Escolha: intervalo mínimo fixo de 8 ms para todos os perfis; telas de 100, 144 e 165 Hz entregam até 120 fps. Largura e altura vêm do quadro; o fps real é medido por segundo e publicado para o app. Sem limite por perfil no módulo nativo.
+6. Áudio do sistema. Recomendação: manter o caminho atual na primeira versão. Escolha: `getDisplayMedia` só para o loopback, com a track de vídeo do Chromium encerrada logo depois; medir o custo e o indicador do sistema. Loopback próprio no módulo fica fora da primeira versão.
+7. Formatos de tela. Recomendação: primeira versão só com SDR 8 bits BGRA. Escolha: SDR 8 bits BGRA; HDR e 10 bits caem para o Chromium; tela rotacionada e escalas de DPI diferentes entram na primeira versão se o WGC entregar BGRA, com fallback se der erro.
+8. Janelas protegidas. Recomendação: registrar como limitação, sem tela nova. Escolha: conteúdo protegido aparece preto como hoje, sem aviso e sem tentativas repetidas; janela elevada que o WGC não capturar cai para o Chromium uma vez e, se falhar também, mostra o erro atual. Registrar no diagnóstico.
+9. Borda e indicador do WGC. Recomendação: borda sempre desligada onde o Windows deixar. Escolha: `DrawBorderSettings::WithoutBorder`; se a versão do Windows exigir borda ou mostrar indicador próprio, aceitar e registrar como limitação. Sem contorno no código.
+10. Tela parada. Recomendação: tratar período sem quadros novos como tela parada, não como fonte fraca. Escolha: o último quadro continua na tela; o adaptativo e o diagnóstico ignoram o tempo parado, sem baixar bitrate nem trocar de perfil por causa disso.
+11. Arquitetura e build. Recomendação: x64 apenas, como hoje; build por script na máquina de desenvolvimento. Escolha: x64 apenas; um script no repositório compila o `.node` com Rust MSVC antes de `package.mjs` e falha com mensagem clara se faltar Rust; o binário fica fora do repositório e entra no pacote por `extraResources`. Conferir as licenças de `windows-capture`, `napi` e `windows` e registrar no changelog do projeto. Sem assinatura se o instalador atual também não tiver.
+12. Critério de fallback. Recomendação: cair para o Chromium sozinho, sem aviso novo na interface. Escolha: fallback quando o módulo falta ou não carrega, a captura falha ao iniciar, não vem o primeiro quadro em 5 segundos, a captura termina sozinha ou a fonte sumiu. Em UAC e bloqueio de tela, tentar religar a captura nativa quando a área de trabalho voltar; se falhar, fallback. Registrar no diagnóstico.
+13. Escolha de fonte. Recomendação: manter a lista e as miniaturas como hoje. Escolha: mesma tela de escolha, mesma lista e miniaturas; a captura nativa só usa o id escolhido e não muda a experiência.
+14. Remoção da chave temporária. Recomendação: chave de teste só até os testes e a aprovação. Escolha: usar `SINAL_CAPTURE_NATIVE=on` nos testes; quando a lista de testes passar e houver aprovação explícita, um único commit liga a captura nativa por padrão, remove a chave e deixa o Chromium só como fallback.
+
+## Situação da implementação (2026-12-20)
+
+Feito na branch `feat/captura-windows-capture` (commits na branch, sem push):
+
+- Crate `native/capture` com `windows-capture` 2.0.1: WGC por handle de janela (`hwnd`) ou por monitor (nome do display e índice), intervalo mínimo fixo de 8 ms, pool de 3 texturas com redimensionamento (nova geração de texturas), parada limpa e erros legíveis. Cursor ligado em tela e em janela.
+- Cursor em janela (2026-12-21): `WINDOW_CURSOR = true` em `electron/capture-source.js`. Testado no The Bazaar com o app real: a janela do jogo na transmissão mostrou o desenho correto do mouse do jogo, e não o cursor padrão. O desenho próprio do cursor no módulo nativo fica descartado por enquanto. `createCapture` não bloqueia; avisa texturas, quadros e fim por callbacks.
+- `scripts/build-native.mjs` compila com Rust MSVC x64 para `build/native/sinal_capture_native.node` (fora do repositório) e falha com mensagem clara se faltar Rust. `scripts/package.mjs` chama esse script antes do build; `package.json` copia o `.node` por `extraResources`.
+- `electron/capture-source.js`: escolha da fonte pelo `id` do Chromium (`window:<hwnd>` e `screen:<display_id>`, com o nome do display achado em `screen.getAllDisplays()`).
+- `electron/native-capture.js`: serviço do processo principal com iniciar, parar, trocar fonte, importar e enviar texturas, confirmar texturas só depois do aviso do renderer, ignorar avisos de captura antiga, timeout de 5 s para o primeiro quadro, fallback quando o módulo falta ou a captura termina sozinha, liberação de texturas e religação depois do bloqueio de tela (`unlock-screen`).
+- Decisão 2 verificada sem janela oculta: com `contextIsolation: true`, `sandbox: true` e `nodeIntegration: false`, o preload ainda acessa `sharedTexture` e `VideoTrackGenerator`, e um `VideoFrame` transferido por `postMessage` do preload chega inteiro à página. A janela principal mantém essas opções, agora com `sandbox: true` explícito.
+- `electron/preload.js`: só com a chave expõe `startNativeCapture` e `stopNativeCapture`; importa as texturas, recebe os quadros e os entrega à página por `postMessage`; limpa e libera texturas ao parar, falhar ou trocar de fonte.
+- `src/lib/nativeCapture.ts`: track com `VideoTrackGenerator`, timestamps monotônicos e duração plausível, descarte de quadro fora de ordem, limite de fila, medição de fps por segundo e fallback automático quando a captura nativa falha ou termina. `src/lib/captureConfig.ts` guarda largura, altura e fps reais da track gerada; `useRoom.ts` e `webrtc.ts` usam esses dados no ajuste de envio, no adaptativo (fps da fonte limitado ao teto do perfil), no diagnóstico e na escala adaptativa.
+- `src/hooks/useAudioCapture.ts`: usa o vídeo nativo quando ativo; áudio do sistema continua por `getDisplayMedia` só para loopback, com a track de vídeo do Chromium encerrada logo depois; áudio por aplicativo continua por `process-audio-capture`; se a nativa falhar ou terminar, a mesma fonte volta para a captura do Chromium sem aviso novo na interface, uma vez por fonte.
+- `src/pages/Room.tsx`: ao perder a captura nativa, restaura a fonte pelo caminho do Chromium; a recaptura por refit é ignorada enquanto a nativa estiver ativa (ela cuida do redimensionamento).
+- Decisão 7 (SDR 8 bits BGRA): o crate `native/capture` consulta o monitor da fonte (pelo handle da janela ou pelo monitor escolhido) com `IDXGIOutput6::GetDesc1` antes de iniciar: espaço de cor fora de sRGB (HDR PQ ou linear) ou `BitsPerColor` acima de 8 devolve `HDR ou 10 bits não suportado pela captura nativa`; o mesmo vale para quadro com formato diferente de `B8G8R8A8_UNORM`. O processo principal encerra a sessão com esse motivo e o renderer cai para o Chromium na mesma fonte, sem aviso novo.
+- Licenças conferidas: `windows-capture` MIT; `napi` e `napi-derive` MIT; `windows` MIT OR Apache-2.0. O empacotamento segue sem assinatura, igual ao instalador atual.
+
+- Teste no app real com `SINAL_CAPTURE_NATIVE=on` (2026-12-20): monitor Tela 1 gerou vídeo nativo 1920×1080 a ~100 fps no diagnóstico, com troca de fonte ao vivo; janela estática mostrou o primeiro quadro; janela que sumiu entre listar e capturar caiu para o Chromium na mesma fonte; áudio do sistema por loopback conviveu com vídeo nativo (1 faixa de áudio, aviso de nível mudo como antes); parada limpa levou o diagnóstico a "CAPTURA PARADA".
+- Correções do teste real: `sourceInfoFor` ignora `frameRate` não finito (a track gerada informava `Infinity` no diagnóstico); o crate guarda o último quadro recebido antes de armar e o entrega ao armar a captura, para fonte parada não ficar preta; `confirmTextures` marca a sessão armada antes de chamar `armCapture`.
+
+### Teste real das demais fontes, áudio, microfone e perfis (2026-12-20)
+
+Broadcaster `teste` e espectador `espectador` na sala `N2L5`, os dois com o app de desenvolvimento (Electron) e o broadcaster com `SINAL_CAPTURE_NATIVE=on`. Monitor Tela 1 (1920×1080) e Tela 2 (LG HD, 1366×768).
+
+- Janela em outro monitor: Bloco de notas (`message.txt`, HWND 3409494) movido para a Tela 2, 707×526. Captura nativa iniciada, preview com o Notepad, troca de fonte sem parar a transmissão. Por ser janela parada, o envio ficou em 0 kb/s, o diagnóstico mostrou 1–2 fps, `capture.frozenSamples` subiu, apareceu "Quem está assistindo parou de receber imagem", o "vigia da tela" refez a conexão 2× e desistiu, e `rtc.adaptiveScale` caiu para 1,995 (escala 2). Ver defeito 1.
+- Janela elevada: Gerenciador de Tarefas (pid 19028, HWND 37882122, x=1975 y=88, na Tela 2, integridade alta). Captura nativa iniciada (sessão 3), 1192×605, preview e envio ok a 30 fps; o WGC capturou a janela elevada, sem fallback. Ao escolher a fonte o preview pisca "Aguardando transmissão" e volta em cerca de 1 s. O diagnóstico mostrou `tamanho 1192×605` e `capture.videoHeight 685` (depois, nas outras fontes, os dois bateram; não reproduzido).
+- Aplicativo da Store: Calculadora (pid 19380, HWND 7867426, empacotado, 402×534). Captura nativa iniciada (sessão 2), preview ok, cliques UIA na calculadora geraram quadros (frases 10→14; visor 7,777→8 com 3+5). Minimizada com Win+Down: a captura nativa não terminou nem caiu para fallback; transmissão seguiu "CAPTURA NO AR", track live, sem quadros novos. Restaurada com `bring_to_front`: os quadros voltaram.
+- Janela minimizada e restaurada (Notepad na Tela 2): minimizada com Win+Down, sessão nativa viva com o último quadro no preview; restaurada, os quadros voltaram (frames 1→7, 2 fps).
+- Janela fechada durante a transmissão: Notepad fechado com `taskkill` no meio da transmissão. Log: `captura nativa terminou; trocando para a captura do Chromium` (motivo "captura encerrada pelo Windows"); a tentativa do Chromium falhou (`AbortError: Invalid capture constraints`), `não foi possível restaurar a captura anterior`, transmissão despublicada e diagnóstico "CAPTURA PARADA". Nenhum erro na interface (só log). No processo principal apareceu `UnhandledPromiseRejectionWarning: TypeError: One-time callback was called more than once` em `main.js:430` (`setDisplayMediaRequestHandler`). Ver defeito 4.
+- Áudio por aplicativo: transmissão da janela "Windows PowerShell 5.1" (Windows Terminal, HWND 724154) com "Incluir áudio na transmissão" e "Áudio de: Automático" usando um tom tocado via SoundPlayer num PowerShell. Log `fonte de áudio escolhida` mode app pid 14812 (`paused: true`) e diagnóstico com "áudio 1 track(s), live": o áudio do aplicativo convive com o vídeo nativo. Transmissão da janela do Chrome (YouTube) com "Automático": mode app pid 3016 (processo de áudio do Chrome, diferente do pid da janela 17012), `paused: false`, 1 faixa de áudio live, transmissão publicada com áudio + vídeo nativo. A lista "Áudio de" mostra "Google Chrome" e duas entradas "Sistema Operacional Microsoft® Windows®" (nomes de sessão do `process-audio-capture`). Com a Tela 1 em "Automático" o resultado foi "sem áudio", como esperado.
+- Microfone: botão do microfone abriu o aparelho padrão "Default - SteelSeries Sonar - Microphone (SteelSeries Sonar Virtual Audio Device)", 48000 Hz, mono; logs `microfone aberto`, `microfone iniciado` e `rtc microfone publicado`; ponto verde em "Você" no broadcaster e em "Teste" no espectador (voz detectada). `capture.micAttempts` chegou a 2 quando o microfone foi reaberto numa retomada da transmissão.
+- Perfis (Configurações › Transmissão › Qualidade): há três opções — Automático (60 fps), Nitidez (60 fps) e 120 fps; não existe perfil de 30 fps na interface (o 30 só aparece pelo teto do envio ou pelo ajuste adaptativo). 120 fps em transmissão nova da Tela 1 (1920×1080, captura nativa a 78–97 fps): o envio travou em `maxFramerate 30`, 5.000.000 kb/s (`sourceFps 30` no momento do ajuste) e entregou 30 fps; 120 fps numa janela 1366×768 que media 54 fps deu teto 4.500.000 kb/s · 54 fps; ao trocar para "Automático" na mesma transmissão, o novo ajuste leu `sourceFps 78` e pôs `maxFramerate 60`, 8.000.000 kb/s. `rtc.maxBitrateKbps` chegou a 12.900 (teto de pixels do perfil 120 calculado com o fps medido). Ver defeito 2.
+
+Defeitos observados no teste real (corrigidos e retestados no app real em 2026-12-21):
+
+1. Tela parada (janela estática ou minimizada) não é tratada como pausa: a captura nativa não entrega quadros novos, o envio fica em 0 kb/s, o adaptativo baixa a escala para 2, o "vigia da tela" refaz a conexão 2× e desiste, aparece o aviso de imagem parada e o diagnóstico mostra 1–2 fps. Contra a decisão 10. Correção: `startNativeVideo` repete o último quadro depois de 1 s parado e a cada 500 ms, mantendo o fps real guardado e marcando a track como parada; `useRoom` ignora amostras do adaptativo e o fps da fonte enquanto a track está parada, e o diagnóstico mantém o último fps real.
+2. O teto de fps do envio fica preso à medição da fonte no instante do ajuste (30/32/54 na primeira leitura, mesmo com a fonte a 78–97 fps depois); não há reajuste quando o fps medido sobe. Com isso os perfis de 60 e 120 fps podem sair a 30 fps. Correção: `stepFpsCeiling` acompanha o fps medido, sobe o teto depois de duas medições acima e só desce depois de quatro abaixo; `useRoom` reajusta o envio quando o teto muda.
+3. Trocar a qualidade durante a transmissão ativa (120 fps → Automático) deixou o envio em 0 kb/s com frames parados, escala 2, `rtc.fps 0`, o espectador em "Aguardando transmissão" e o diagnóstico ainda em "CAPTURA NO AR"/track live; so parar e transmitir de novo voltou a enviar. Correção: a troca de qualidade não chama `applyConstraints` na track nativa (`needsTrackConstraints`); o limite de fps fica com o envio.
+4. Janela fechada na transmissão: o fallback foi tentado uma vez e falhou, a transmissão foi despublicada sem mostrar erro na interface, e o processo principal registrou `UnhandledPromiseRejectionWarning` em `main.js:430`. Correção: o handler de `getDisplayMedia` responde uma única vez e não deixa o erro escapar (`createDisplayMediaResponder`); quando a captura anterior não pode ser restaurada, a interface mostra `A janela transmitida foi fechada: <nome>` e encerra a tela.
+
+### Reteste das correções dos defeitos 1–4 no app real (2026-12-21)
+
+Broadcaster `teste` com `SINAL_CAPTURE_NATIVE=on` e `ELECTRON_ENABLE_LOGGING=1`, espectador `espectador` na sala `N2L5`, janela do Bloco de notas (`sinal-teste-tela.txt`, 707×526) e Tela 1 (1920×1080).
+
+- Correções extras encontradas no reteste:
+  - Abrir Configurações (`#/config`) encerrava a captura nativa sem avisar o renderer, porque `did-start-loading` dispara em qualquer navegação; trocado por `did-start-navigation` filtrado (`isMainFrame && !isSameDocument`, `isDocumentNavigation`) em `electron/main.js`.
+  - Trocar de fonte pelo "Alterar janela" deixava a janela preta: entre parar a track antiga e começar a nova, `planStageTiles` gerava um tile local com `stream` nulo (tela sem track viva e sem câmera) e o efeito de `StageTile` estourava `TypeError: Cannot read properties of null (reading 'getAudioTracks')`, desmontando o React. Corrigido: `planStageTiles` só gera o tile local quando há track viva (teste em `test/stage.test.ts`).
+  - No primeiro reteste da tela minimizada, um quadro real da animação de minimizar/restaurar limpava a parada e amostras de 2–3 fps contra fonte de 49 fps disparavam `escala adaptativa` (motivo `compressed`). Corrigido com histerese: `idleAfterMeasurement` (`IDLE_WAKE_FPS = 5`) só tira a track da parada com fps medido ≥ 5; o ramo de track parada no monitor de `useRoom` zera os confirmadores adaptativos e os confirmadores do teto de fps; o fps guardado da fonte só é atualizado fora da parada, e o diagnóstico mantém o último fps real.
+- Defeito 2 (teto de fps) passou: 120 fps em transmissão nova da Tela 1 deu `maxFramerate 120, sourceFps 0` → `58, sourceFps 58` → `100, sourceFps 100`; diagnóstico `teto 16000 kb/s (fixo) · 100 fps · escala 1`, `rtc.fps 101`, `capture.deliveredFps 100`, peer 101/cap 100, `refazimentos 0`. Perfil Automático (60 fps) em transmissão nova: `maxFramerate 60, sourceFps 0` → `60, sourceFps 96–100`; diagnóstico `teto 8000 kb/s (fixo) · 60 fps · escala 1`, `rtc.fps 61`, peer 61/cap 60.
+- Defeito 3 (troca de qualidade em transmissão ativa) passou, já com a correção do `did-start-navigation`: 120 fps → Automático (`maxFramerate 60, sourceFps 100, scale 1`) ficou estável em `teto 8000 kb/s (fixo) · 60 fps · escala 1`, `rtc.fps 61`, `capture.deliveredFps 60`, peer 61/cap 60, ~283 kb/s, sem parada nem reinício da captura; volta Automático → 120 fps (`maxFramerate 99, sourceFps 99`, `deliveredFps 100`, peer 99/100) igualmente sem parada.
+- Defeito 4 (janela fechada) passou no build final: Bloco de notas encerrado com `Stop-Process` durante a transmissão; alerta `A janela transmitida foi fechada: * sinal-teste-tela.txt - Bloco de notas`, tile `Aguardando transmissão`, diagnóstico `CAPTURA PARADA`/`Nada sendo capturado.`, botão `Transmitir minha tela`; eventos `captura nativa terminou; trocando para a captura do Chromium` (`captura encerrada pelo Windows`) → `getDisplayMedia falhou (AbortError: Invalid capture constraints)` → `não foi possível restaurar a captura anterior`, transmissão despublicada. Log principal só com `A fonte escolhida não está mais na lista de capturas` e `Falha ao responder ao pedido de captura: Video was requested, but no video stream was provided`; sem `UnhandledPromiseRejectionWarning` nem `One-time callback was called more than once`.
+- Defeito 1 (tela parada e minimizada) passou no build final: Bloco de notas com atividade (707×526, 47–56 fps), depois parado: `CAPTURA NO AR`, track `live`, diagnóstico manteve `707×526 @ 47–56 fps` e `teto 8000 kb/s (fixo) · 47–56 fps`, `rtc.fps 1–2` (quadros repetidos), `saída 0 kb/s`, sem nova `escala adaptativa` e vigia só com `ok`; minimizado com Win+Down por mais de 12 s: igual, fps guardado mantido, sem evento adaptativo novo nem refazimento; restaurado e digitando: fps voltou (56 → 47 → 32 conforme a digitação) e o preview acompanhou. No build anterior (sem o ajuste do fps guardado) a tela parada manteve `escala 1` do início ao fim, também sem escala adaptativa nem vigia.
+- Observação: no último teste a Tela 1 baixou para escala 2 logo ao iniciar (`escala adaptativa` com motivo `compressed`, `qp 30.2`, `fps 17`, `bandaKbps 1763`) e a troca para o Bloco de notas herdou a escala 2; não veio da parada e é o comportamento do adaptativo em banda baixa.
+- Trocar de fonte pelo "Alterar janela" com o build final passou: o picker fechou, a sessão nativa 2 do Bloco de notas iniciou, `fonte da transmissão alterada` foi registrada e não houve exceção no renderer.
+
+### Testes de pacote, janela e ciclo de vida (2026-12-21)
+
+App de desenvolvimento com `SINAL_CAPTURE_NATIVE=on` (conta `teste`, sala `N2L5`) e janela do Bloco de notas (`sinal-janela.txt`) como fonte.
+
+- Pacote: `node scripts/package.mjs` concluiu em 16 s com o `.node` novo em `release/win-unpacked/resources/sinal_capture_native.node` (mesmo sha256 de `build/native/sinal_capture_native.node`). A primeira execução falhou com `EBUSY` ao copiar o `.node` porque o app de desenvolvimento aberto mantém o arquivo carregado; com o app fechado passou. O `.node` do pacote foi testado direto no Node no monitor principal: 3 texturas 1920×1080, cursor `with_cursor`, 147 quadros em 1,5 s (~98 fps); o `stopCapture` informou 25 erros de estatística (a causa não foi separada; o teste direto anterior tinha 0). O app empacotado não foi aberto porque o app instalado aberto segura a instância única e o pacote não aceita `SINAL_DEV_ACCOUNT`; fica para quando o instalado puder ser fechado.
+- Janela redimensionada, maximizada e movida: a janela do Bloco de notas passou de 707×526 para 1000×1100, foi maximizada (1920×1080), movida para a Tela 2 e voltou para a Tela 1. A captura nativa redimensionou as texturas sem reiniciar (só apareceu `formato da fonte mudou; recapturando`, e o `refit` é ignorado enquanto a captura é nativa); o preview acompanhou cada formato e o cursor apareceu. No diagnóstico: `CAPTURA NO AR`, 697×1095 @ 0 fps (janela parada), track `live`.
+- Ciclo pausar/retomar/encerrar 10×: 11 capturas nativas iniciadas (1 inicial + 10), 10 encerradas pelo usuário, 0 términos por queda, 0 falhas, 0 `Uncaught` no renderer. `capture.startAttempts 11` e `capture.videoHeight 1095` no diagnóstico. Do clique na fonte até `captura por aplicativo pronta` foram cerca de 0,5–0,7 s nos logs. O picker só lista a janela quando ela está visível: com o jogo em primeiro plano cobrindo-a, a janela do Bloco de notas saiu da lista até ser trazida para a frente.
+- Desempenho básico: com a janela do Bloco de notas parada transmitida, os 6 processos do Electron somaram 0,8% de CPU (12 núcleos) e 620,6 MB de memória de trabalho em 10 s. Sem comparação com a captura do Chromium nem com cena animada.
+
+Ainda falta:
+
+- Testar no app real: UAC e bloqueio de tela, troca de resolução/escala/DPI, desconectar monitor, desempenho comparado ao Chromium (CPU, GPU, memória, tempo até o primeiro quadro), transmissão de 30 minutos e bandeja, Windows 10 e 11, app `win-unpacked` e instalado, monitor HDR/10 bits real.
+- Revisar os canais IPC novos e o `.node` no antivírus/SmartScreen.
+- Registrar a mudança no changelog quando a captura nativa virar padrão.
+
+## Testes obrigatórios antes de ligar por padrão
+
+- Unitários (`bun test`): escolha da fonte pelo id/handle, metadados da fonte, timestamps e duração, descarte de avisos de captura antiga, troca de fonte, fallback quando o módulo falha, ciclo de vida e efeito no ajuste de envio e no adaptativo.
+- `bun run typecheck` com saída 0 e `node scripts/package.mjs` concluindo, com o `.node` em `release/win-unpacked/resources`.
+- Pacote `win-unpacked` e instalado (instalação só com pedido), em Windows 10 e Windows 11 atualizados.
+- Fontes: cada monitor (incluindo 1366×768, 1920×1080, 4K e monitores com Hz diferentes), janela comum, janela em outro monitor, janela elevada, aplicativo da Store, janela redimensionada, movida, minimizada, restaurada e fechada durante a transmissão. Trocar de fonte várias vezes pelo "Alterar janela".
+- Cursor: conferir posição, formato e ausência de rastro na imagem recebida.
+- Ciclo de vida: transmitir, pausar, retomar e encerrar 10 vezes; trocar resolução, escala ou DPI no meio da transmissão; conectar ou desconectar monitor; minimizar o app para a bandeja; transmitir por 30 minutos ou mais sem crescimento de memória nem handles acumulados.
+- Bloqueio de tela e UAC: conferir o que acontece quando a área segura do Windows abre (a captura do WGC para) e se a retomada ou o fallback funcionam.
+- Perfis e envio: 30, 60 e 120 fps; comparar com a captura do Chromium nas Telas 1 e 2, com a mesma montagem do plano de 2026-12-19: fps entregue, fps e resolução informados, bitrate aplicado, 0 descarte RTP e descarte de apresentação no `<video>` do visualizador. Critério: sem piora.
+- Áudio: sem áudio, todo o som do sistema, áudio por aplicativo e microfone; conferir níveis, avisos e ausência de eco ou atraso novo.
+- Desempenho: CPU e GPU com tela parada e com cena a 60, 100 e 120 fps, comparados à captura atual; tempo até o primeiro quadro; uso de memória.
+- Robustez: remover ou corromper o `.node`, negar permissão de captura, desconectar o monitor durante a captura, reiniciar o driver de vídeo, forçar timeout sem primeiro quadro. Conferir fallback e registro no diagnóstico.
+- Instalação e atualização: atualizar o app instalado pelo Velopack e confirmar que o `.node` novo entra e funciona; desinstalar e conferir que não sobram arquivos; testar com antivírus ativo e SmartScreen.
+- Segurança: revisar os canais IPC novos e confirmar `contextIsolation`, `nodeIntegration` e `sandbox` iguais à `main`, sem API nova exposta sem necessidade.
+- Regressão: câmera, microfone, entrada e saída de sala, bandeja, links `sinal://`, login e aviso de atualização.
+
+## Fora do escopo
+
+- Suporte a macOS e Linux.
+- Arquitetura arm64, se a decisão for manter x64.
+- Mudar perfis, tetos de bitrate ou regras do adaptativo além do necessário para usar a fonte real.
+- Mudar a tela de escolha de fonte e o texto da interface.
+- Loopback de áudio próprio no módulo nativo, se a decisão for manter o caminho atual.
+
+## Verificação
+
+- `bun run typecheck`: saída 0.
+- `bun test`: 312 testes passando em 20 arquivos (inclui `test/nativeCapture.test.ts`, `test/nativeCaptureMain.test.ts` e `test/stage.test.ts`, com o caso de HDR/10 bits caindo para o Chromium, o `frameRate` infinito ignorado, o quadro guardado entregue ao armar a captura, os casos de tela parada, teto de fps, track nativa sem `applyConstraints`, resposta única do handler de captura, erro de janela fechada, navegação de documento e o tile local sem track viva).
+- Teste do módulo nativo no monitor SDR local depois da detecção: continua entregando texturas 1920×1080 (sem falso HDR).
+- `node scripts/package.mjs`: concluiu com o `.node` em `release/win-unpacked/resources/sinal_capture_native.node`. O `vpk` avisou que os arquivos não estão assinados, como antes.
+- Teste direto do módulo nativo no monitor principal (1920×1080, cursor ligado): 3 texturas, 207 quadros, 0 erros, parada limpa.
+- Teste ponta a ponta em janela oculta com o preload real (`contextIsolation` e `sandbox` ligados): texturas importadas e enviadas, `VideoFrame` escrito no `VideoTrackGenerator`: 220 quadros em cerca de 2,2 s, 1920×1080, timestamps monotônicos, parada limpa.
+- Teste real das fontes restantes, áudio por aplicativo, microfone e perfis: feito em 2026-12-20 (ver seção acima), com os defeitos 1–4 anotados, corrigidos e retestados em 2026-12-21 (ver seção "Reteste das correções dos defeitos 1–4 no app real").
+- Testes de pacote, janela redimensionada/maximizada/movida, ciclo de 10 transmissões e medição básica de CPU/memória: feitos em 2026-12-21 (ver seção acima).
+- Não testado ainda: UAC e bloqueio de tela, troca de resolução/escala/DPI, desconectar monitor, desempenho comparado ao Chromium, transmissão de 30 minutos e bandeja, Windows 10 e 11, app empacotado/instalado e monitor HDR/10 bits real.
