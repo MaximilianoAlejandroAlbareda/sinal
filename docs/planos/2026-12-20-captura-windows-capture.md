@@ -2,7 +2,7 @@
 
 Data: 2026-12-20
 Origem: prova de conceito da branch `poc/windows-capture` (commit `67b830f`) e investigação do descarte em 120 fps (`docs/planos/2026-12-19-descarte-apresentacao-fluid.md`).
-Estado: em implementação na branch `feat/captura-windows-capture` (2026-12-20). O núcleo nativo já funciona atrás de `SINAL_CAPTURE_NATIVE=on`; a captura do Chromium continua sendo a padrão. Correções dos defeitos 1–4 retestadas no app real em 2026-12-21. Mudanças commitadas na branch em 2026-12-21, sem push.
+Estado: em implementação na branch `feat/captura-windows-capture` (2026-12-20). O núcleo nativo já funciona atrás de `SINAL_CAPTURE_NATIVE=on`; a captura do Chromium continua sendo a padrão. Correções dos defeitos 1–4 retestadas no app real em 2026-12-21. Mudanças commitadas na branch em 2026-12-21, sem push; o cursor em janela (2026-12-21) ainda está sem commit.
 
 ## Por que trocar
 
@@ -68,7 +68,7 @@ Cada item traz a recomendação curta e a escolha registrada.
 1. Versão mínima do Windows. Recomendação: usar o WGC onde existir e cair no Chromium no resto. Escolha: sem versão mínima própria; testar em Windows 10 e Windows 11 atualizados. Módulo ausente ou erro vira fallback.
 2. Segurança da janela. Recomendação: manter `contextIsolation: true`, `nodeIntegration: false` e `sandbox` ligado. Escolha: testar `sharedTexture` no preload com essas opções; se não funcionar, a track nasce numa janela oculta do próprio app, com preload mínimo e sem navegação, e a janela principal não muda.
 3. Identificação da fonte. Recomendação: usar o handle da janela que já vem no `id` e o `display_id` para achar o monitor. Escolha: usar a mesma fonte escolhida na lista atual; se a janela sumir entre listar e capturar, cair para o Chromium e, se falhar também, mostrar o erro atual.
-4. Cursor. Recomendação: manter o que a captura do Chromium faz hoje. Escolha: conferir primeiro; capturar com cursor se ele aparece hoje, sem cursor se não aparece. Sem opção nova na interface.
+4. Cursor. Recomendação: manter o que a captura do Chromium faz hoje. Escolha: conferir primeiro; capturar com cursor se ele aparece hoje, sem cursor se não aparece. Sem opção nova na interface. Ajustada em 2026-12-21: cursor ligado também na captura de janela (o teste no The Bazaar mostrou o cursor personalizado do jogo pelo WGC).
 5. Taxa de captura. Recomendação: capturar até 120 fps e deixar o WebRTC limitar por perfil (30/60/120). Escolha: intervalo mínimo fixo de 8 ms para todos os perfis; telas de 100, 144 e 165 Hz entregam até 120 fps. Largura e altura vêm do quadro; o fps real é medido por segundo e publicado para o app. Sem limite por perfil no módulo nativo.
 6. Áudio do sistema. Recomendação: manter o caminho atual na primeira versão. Escolha: `getDisplayMedia` só para o loopback, com a track de vídeo do Chromium encerrada logo depois; medir o custo e o indicador do sistema. Loopback próprio no módulo fica fora da primeira versão.
 7. Formatos de tela. Recomendação: primeira versão só com SDR 8 bits BGRA. Escolha: SDR 8 bits BGRA; HDR e 10 bits caem para o Chromium; tela rotacionada e escalas de DPI diferentes entram na primeira versão se o WGC entregar BGRA, com fallback se der erro.
@@ -84,7 +84,8 @@ Cada item traz a recomendação curta e a escolha registrada.
 
 Feito na branch `feat/captura-windows-capture` (commits na branch, sem push):
 
-- Crate `native/capture` com `windows-capture` 2.0.1: WGC por handle de janela (`hwnd`) ou por monitor (nome do display e índice), cursor conforme o tipo da fonte, intervalo mínimo fixo de 8 ms, pool de 3 texturas com redimensionamento (nova geração de texturas), parada limpa e erros legíveis. `createCapture` não bloqueia; avisa texturas, quadros e fim por callbacks.
+- Crate `native/capture` com `windows-capture` 2.0.1: WGC por handle de janela (`hwnd`) ou por monitor (nome do display e índice), intervalo mínimo fixo de 8 ms, pool de 3 texturas com redimensionamento (nova geração de texturas), parada limpa e erros legíveis. Cursor ligado em tela e em janela.
+- Cursor em janela (2026-12-21): `WINDOW_CURSOR = true` em `electron/capture-source.js`. Testado no The Bazaar com o app real: a janela do jogo na transmissão mostrou o desenho correto do mouse do jogo, e não o cursor padrão. O desenho próprio do cursor no módulo nativo fica descartado por enquanto. `createCapture` não bloqueia; avisa texturas, quadros e fim por callbacks.
 - `scripts/build-native.mjs` compila com Rust MSVC x64 para `build/native/sinal_capture_native.node` (fora do repositório) e falha com mensagem clara se faltar Rust. `scripts/package.mjs` chama esse script antes do build; `package.json` copia o `.node` por `extraResources`.
 - `electron/capture-source.js`: escolha da fonte pelo `id` do Chromium (`window:<hwnd>` e `screen:<display_id>`, com o nome do display achado em `screen.getAllDisplays()`).
 - `electron/native-capture.js`: serviço do processo principal com iniciar, parar, trocar fonte, importar e enviar texturas, confirmar texturas só depois do aviso do renderer, ignorar avisos de captura antiga, timeout de 5 s para o primeiro quadro, fallback quando o módulo falta ou a captura termina sozinha, liberação de texturas e religação depois do bloqueio de tela (`unlock-screen`).
@@ -136,7 +137,6 @@ Broadcaster `teste` com `SINAL_CAPTURE_NATIVE=on` e `ELECTRON_ENABLE_LOGGING=1`,
 
 Ainda falta:
 
-- Confirmar na prática o cursor em janela (no monitor ele aparece no preview).
 - Testar no app real: UAC e bloqueio de tela, janela redimensionada, movida e troca de resolução/escala/DPI, desconectar monitor, desempenho (CPU, GPU, memória, tempo até o primeiro quadro), ciclo de vida longo (pausar/retomar/encerrar 10×, 30 minutos, bandeja), Windows 10 e 11, pacote `win-unpacked` e instalado, monitor HDR/10 bits real.
 - Revisar os canais IPC novos e o `.node` no antivírus/SmartScreen.
 - Registrar a mudança no changelog quando a captura nativa virar padrão.

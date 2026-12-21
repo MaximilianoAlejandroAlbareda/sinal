@@ -101,7 +101,7 @@ describe('capture-source', () => {
       options: { source: 'monitor', monitor: 'LG HD', monitorIndex: 2, cursor: true },
     })
     expect(nativeTarget('window:777:0', displays)).toEqual({
-      options: { source: 'window', hwnd: 777, cursor: false },
+      options: { source: 'window', hwnd: 777, cursor: true },
     })
     expect(nativeTarget('screen:5:0', displays).error).toContain('monitor 5')
     expect(nativeTarget('invalido', displays).error).toContain('não reconhecida')
@@ -158,7 +158,7 @@ describe('createNativeCapture', () => {
     const second = service.start(webContents, 'window:777:0')
     expect(calls.stop).toBe(1)
     expect(channelPayloads('native-capture:stopped')).toContainEqual({ session: 1 })
-    expect(lastCreate().options).toEqual({ source: 'window', hwnd: 777, cursor: false, pool: 3 })
+    expect(lastCreate().options).toEqual({ source: 'window', hwnd: 777, cursor: true, pool: 3 })
     expect(service.confirmTextures({ session: 1, batch: 1 })).toBe(false)
     oldCreate.onEnded(null, 'encerrada')
     expect(channelPayloads('native-capture:ended').filter((item) => item.session === 1).length).toBe(0)

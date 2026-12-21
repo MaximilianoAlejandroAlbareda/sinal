@@ -1,7 +1,7 @@
 'use strict'
 
 const SCREEN_CURSOR = true
-const WINDOW_CURSOR = false
+const WINDOW_CURSOR = true
 
 function parseSourceId(sourceId) {
   const id = String(sourceId || '')
