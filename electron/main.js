@@ -2,9 +2,12 @@
 
 const { execFileSync } = require('node:child_process')
 const { VelopackApp, UpdateManager, HttpSource } = require('velopack')
-const { app, BrowserWindow, Menu, Tray, dialog, desktopCapturer, ipcMain, nativeImage, safeStorage, session } = require('electron')
+const { app, BrowserWindow, Menu, Tray, dialog, desktopCapturer, ipcMain, nativeImage, powerMonitor, safeStorage, screen, session, sharedTexture } = require('electron')
+
+const NATIVE_CAPTURE = String(process.env.SINAL_CAPTURE_NATIVE || '').trim().toLowerCase() === 'on'
 
 app.commandLine.appendSwitch('disable-features', 'AllowWgcScreenCapturer')
+if (NATIVE_CAPTURE) app.commandLine.appendSwitch('enable-blink-features', 'VideoTrackGenerator,VideoTrackGeneratorInWindow')
 
 const PROTOCOL = 'sinal'
 const PROTOCOL_KEY = `HKCU\\Software\\Classes\\${PROTOCOL}`
@@ -47,6 +50,16 @@ const { startServer } = require('../server/signaling')
 const { signIn: googleSignIn } = require('./google-auth')
 const { appLinkFromArgv, friendCodeFromLink, roomCodeFromLink } = require('./deep-link')
 const { resolveSourceAudio, warmWindowMap } = require('./window-pids')
+const { createNativeCapture, isDocumentNavigation } = require('./native-capture')
+const { createDisplayMediaResponder } = require('./capture-source')
+
+let nativeCapture = null
+
+function nativeAddonPath() {
+  return app.isPackaged
+    ? path.join(process.resourcesPath, 'sinal_capture_native.node')
+    : path.join(__dirname, '..', 'build', 'native', 'sinal_capture_native.node')
+}
 
 const DEV_ACCOUNT = app.isPackaged ? '' : String(process.env.SINAL_DEV_ACCOUNT || '').trim().toLowerCase()
 if (DEV_ACCOUNT) {
@@ -177,6 +190,7 @@ function createWindow() {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
+      sandbox: true,
       backgroundThrottling: false,
     },
   })
@@ -185,6 +199,11 @@ function createWindow() {
     if (quitting) return
     event.preventDefault()
     win.hide()
+  })
+
+  win.webContents.on('render-process-gone', () => nativeCapture?.stop(false))
+  win.webContents.on('did-start-navigation', (_event, _url, isSameDocument, isMainFrame) => {
+    if (isDocumentNavigation(isSameDocument, isMainFrame)) nativeCapture?.stop(false)
   })
 
 
@@ -317,6 +336,7 @@ if (!hasSingleInstance) {
 
 app.on('before-quit', () => {
   quitting = true
+  nativeCapture?.stop(false)
 })
 
 app.whenReady().then(async () => {
@@ -398,19 +418,20 @@ app.whenReady().then(async () => {
     async (request, callback) => {
       const choice = pendingCapture
       pendingCapture = null
+      const respond = createDisplayMediaResponder(callback)
       try {
         const sources = await desktopCapturer.getSources({ types: ['screen', 'window'] })
         const source = resolveChoice(sources, choice)
         if (!source) {
           console.error('A fonte escolhida não está mais na lista de capturas:', choice)
-          callback({})
+          respond({})
           return
         }
-        if (choice?.audio) callback({ video: source, audio: LOOPBACK_AUDIO_MODE })
-        else callback({ video: source })
+        if (choice?.audio) respond({ video: source, audio: LOOPBACK_AUDIO_MODE })
+        else respond({ video: source })
       } catch (err) {
         console.error('Falha ao capturar a tela:', err)
-        callback({})
+        respond({})
       }
     },
     { useSystemPicker: false },
@@ -461,6 +482,34 @@ app.whenReady().then(async () => {
   ipcMain.handle('capture:clear', () => {
     pendingCapture = null
   })
+
+  if (NATIVE_CAPTURE) {
+    nativeCapture = createNativeCapture({
+      loadAddon: () => require(nativeAddonPath()),
+      importTexture: (options) => sharedTexture.importSharedTexture(options),
+      sendTexture: async (webContents, imported) => {
+        await sharedTexture.sendSharedTexture({
+          frame: webContents.mainFrame,
+          importedSharedTexture: imported,
+        })
+      },
+      getDisplays: () => screen.getAllDisplays(),
+      send: (webContents, channel, payload) => {
+        if (webContents && !webContents.isDestroyed()) webContents.send(channel, payload)
+      },
+      log: (message, data) => console.warn(`[sinal:capture] ${message}`, data ?? ''),
+    })
+    ipcMain.handle('native-capture:start', (event, sourceId) => {
+      const win = BrowserWindow.fromWebContents(event.sender)
+      if (!win || win.isDestroyed()) return { ok: false, reason: 'janela indisponível' }
+      return nativeCapture.start(win.webContents, String(sourceId || ''))
+    })
+    ipcMain.on('native-capture:textures-ready', (_event, payload) => {
+      nativeCapture.confirmTextures(payload)
+    })
+    ipcMain.handle('native-capture:stop', () => nativeCapture.stop(true))
+    powerMonitor.on('unlock-screen', () => nativeCapture.onUnlock())
+  }
 
   ipcMain.handle('app:lan', () => ({ port: activePort, addresses: lanAddresses() }))
 

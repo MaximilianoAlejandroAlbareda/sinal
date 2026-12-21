@@ -47,6 +47,19 @@ declare global {
       saveSession: (token: string, user: { id: string; name: string; code: string }) => Promise<boolean>
       clearSession: () => Promise<boolean>
       onRefit: (callback: () => void) => () => void
+      nativeCapture?: boolean
+      startNativeCapture?: (
+        sourceId: string,
+        requestId: number,
+      ) => Promise<{
+        ok: boolean
+        session?: number
+        width?: number
+        height?: number
+        cursor?: string
+        reason?: string
+      }>
+      stopNativeCapture?: () => Promise<boolean>
     }
   }
 }
