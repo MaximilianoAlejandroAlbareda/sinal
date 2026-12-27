@@ -482,15 +482,20 @@ fn capture_support() -> &'static CaptureSupport {
     })
 }
 
-static LAST_ITEM: Mutex<Option<GraphicsCaptureItem>> = Mutex::new(None);
+static KEPT_ITEM: Mutex<Option<(Monitor, GraphicsCaptureItem)>> = Mutex::new(None);
 
-fn keep_item(item: &GraphicsCaptureItemType) {
-    let current = match item {
-        GraphicsCaptureItemType::Monitor((item, _)) => item,
-        GraphicsCaptureItemType::Window((item, _)) => item,
-        GraphicsCaptureItemType::Unknown((item, _)) => item,
+fn keep_primary_item() {
+    let Ok(monitor) = Monitor::primary() else {
+        return;
     };
-    *LAST_ITEM.lock().unwrap() = Some(current.clone());
+    let mut kept = KEPT_ITEM.lock().unwrap();
+    if matches!(&*kept, Some((current, _)) if *current == monitor) {
+        return;
+    }
+    let item: windows::core::Result<GraphicsCaptureItemType> = monitor.try_into();
+    if let Ok(GraphicsCaptureItemType::Monitor((item, monitor))) = item {
+        *kept = Some((monitor, item));
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -515,6 +520,7 @@ fn run_wgc(
     cursor_label: String,
     pool_size: usize,
 ) {
+    keep_primary_item();
     let support = capture_support();
     let cursor = if !opts.cursor {
         CursorCaptureSettings::WithoutCursor
@@ -600,7 +606,6 @@ fn run_wgc(
             return;
         }
     };
-    keep_item(&item);
     let started = WgcCapture::start(Settings::new(
         item,
         cursor,
