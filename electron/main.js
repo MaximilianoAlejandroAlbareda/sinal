@@ -506,10 +506,10 @@ app.whenReady().then(async () => {
       },
       log: (message, data) => console.warn(`[sinal:capture] ${message}`, data ?? ''),
     })
-    ipcMain.handle('native-capture:start', (event, sourceId) => {
+    ipcMain.handle('native-capture:start', (event, sourceId, requestId) => {
       const win = BrowserWindow.fromWebContents(event.sender)
       if (!win || win.isDestroyed()) return { ok: false, reason: 'janela indisponível' }
-      return nativeCapture.start(win.webContents, String(sourceId || ''))
+      return nativeCapture.start(win.webContents, String(sourceId || ''), Number(requestId) || 0)
     })
     ipcMain.on('native-capture:textures-ready', (_event, payload) => {
       nativeCapture.confirmTextures(payload)

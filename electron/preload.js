@@ -4,12 +4,11 @@ const { contextBridge, ipcRenderer } = require('electron')
 
 const NATIVE = String(process.env.SINAL_CAPTURE_NATIVE || '').trim().toLowerCase() === 'on'
 
-let activeRequestId = 0
+let currentRequest = 0
 let currentSession = 0
 let activeImports = []
 let incoming = []
 let pendingMeta = null
-const sessionRequests = new Map()
 
 if (NATIVE) {
   const { sharedTexture } = require('electron')
@@ -31,7 +30,7 @@ if (NATIVE) {
     const previous = activeImports
     activeImports = imports
     currentSession = meta.session
-    if (activeRequestId) sessionRequests.set(meta.session, activeRequestId)
+    currentRequest = meta.request
     releaseImports(previous)
     ipcRenderer.send('native-capture:textures-ready', { session: meta.session, batch: meta.batch })
   }
@@ -55,6 +54,7 @@ if (NATIVE) {
     }
     pendingMeta = {
       session: Number(meta.session) || 0,
+      request: Number(meta.request) || 0,
       batch: Number(meta.batch) || 0,
       slots: Number(meta.slots) || 0,
     }
@@ -63,7 +63,6 @@ if (NATIVE) {
 
   ipcRenderer.on('native-capture:frame', (_event, info) => {
     if (!info || !activeImports.length) return
-    if (!activeRequestId) return
     if (Number(info.session) !== currentSession) return
     const imported = activeImports[Number(info.slot)]
     if (!imported) return
@@ -78,7 +77,7 @@ if (NATIVE) {
         {
           __sinalNative: true,
           kind: 'frame',
-          requestId: activeRequestId,
+          requestId: currentRequest,
           session: currentSession,
           slot: Number(info.slot) || 0,
           timestamp: Number(info.timestamp) || 0,
@@ -102,13 +101,12 @@ if (NATIVE) {
     incoming = []
     pendingMeta = null
     currentSession = 0
+    currentRequest = 0
   }
 
   function terminate(kind, info) {
     const session = Number(info && info.session) || 0
-    const requestId = sessionRequests.get(session) ?? activeRequestId
-    sessionRequests.delete(session)
-    if (activeRequestId === requestId) activeRequestId = 0
+    const requestId = Number(info && info.request) || 0
     if (currentSession === 0 || session === currentSession) clearNativeState()
     const reason = String((info && info.reason) || 'captura encerrada')
     window.postMessage({ __sinalNative: true, kind, requestId, session, reason }, '*')
@@ -120,21 +118,16 @@ if (NATIVE) {
 }
 
 async function startNativeCapture(sourceId, requestId) {
-  const request = Number(requestId) || 0
-  activeRequestId = request
-  let result
   try {
-    result = await ipcRenderer.invoke('native-capture:start', String(sourceId || ''))
+    const result = await ipcRenderer.invoke(
+      'native-capture:start',
+      String(sourceId || ''),
+      Number(requestId) || 0,
+    )
+    return result || { ok: false, reason: 'captura nativa falhou' }
   } catch (err) {
-    if (activeRequestId === request) activeRequestId = 0
     return { ok: false, reason: err && err.message ? err.message : String(err) }
   }
-  if (!result || !result.ok) {
-    if (activeRequestId === request) activeRequestId = 0
-    return result && !result.ok ? result : { ok: false, reason: 'captura nativa falhou' }
-  }
-  if (activeRequestId === request) currentSession = Number(result.session) || currentSession
-  return result
 }
 
 const velopackApi = {

@@ -190,6 +190,22 @@ describe('createNativeCapture', () => {
     expect(result.session).toBe(2)
   })
 
+  it('avisa cada pedido pelo número dele quando a fonte troca durante o início', async () => {
+    const { service, webContents, channelPayloads, lastCreate, deliverTextures } = setup()
+    const first = service.start(webContents, 'window:777:0', 11)
+    const second = service.start(webContents, 'window:888:0', 12)
+    expect(await first).toEqual({ ok: false, interrupted: true, reason: 'captura interrompida' })
+    expect(channelPayloads('native-capture:stopped')).toEqual([{ session: 1, request: 11 }])
+    const meta = await deliverTextures()
+    expect(meta).toMatchObject({ session: 2, request: 12 })
+    expect(service.confirmTextures({ session: 2, batch: meta.batch })).toBe(true)
+    expect((await second).ok).toBe(true)
+    lastCreate().onEnded(null, 'a janela foi fechada')
+    expect(channelPayloads('native-capture:ended')).toEqual([
+      { session: 2, request: 12, reason: 'a janela foi fechada' },
+    ])
+  })
+
   it('gera fallback quando a captura termina sozinha e libera texturas', async () => {
     const { service, webContents, calls, channelPayloads, lastCreate, deliverTextures } = setup()
     const promise = service.start(webContents, 'screen:0:0')

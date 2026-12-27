@@ -97,7 +97,7 @@ function createNativeCapture(deps) {
     cleanupSession(current)
     session = null
     finishStart(current, { ok: false, reason })
-    send(current.webContents, 'native-capture:ended', { session: current.id, reason })
+    send(current.webContents, 'native-capture:ended', { session: current.id, request: current.requestId, reason })
   }
 
   function armTimer(current, reason) {
@@ -181,6 +181,7 @@ function createNativeCapture(deps) {
     }
     send(current.webContents, 'native-capture:textures', {
       session: current.id,
+      request: current.requestId,
       batch: batch.batchId,
       slots,
       width,
@@ -258,12 +259,12 @@ function createNativeCapture(deps) {
     current.stopping = true
     cleanupSession(current)
     session = null
-    finishStart(current, { ok: false, reason: 'captura interrompida' })
-    if (notify) send(current.webContents, 'native-capture:stopped', { session: current.id })
+    finishStart(current, { ok: false, interrupted: true, reason: 'captura interrompida' })
+    if (notify) send(current.webContents, 'native-capture:stopped', { session: current.id, request: current.requestId })
     return true
   }
 
-  function start(webContents, sourceId) {
+  function start(webContents, sourceId, requestId) {
     stop(true)
     if (!webContents || webContents.isDestroyed()) {
       return Promise.resolve({ ok: false, reason: 'janela indisponível' })
@@ -278,6 +279,7 @@ function createNativeCapture(deps) {
     }
     const current = {
       id: nextSessionId,
+      requestId,
       runId: 0,
       webContents,
       sourceId: String(sourceId),

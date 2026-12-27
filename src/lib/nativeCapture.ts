@@ -7,6 +7,7 @@ export type NativeStartResult = {
   height?: number
   cursor?: string
   reason?: string
+  interrupted?: boolean
 }
 
 type NativeApi = {
@@ -22,7 +23,7 @@ export type NativeVideo = {
   info: () => { width: number; height: number; fps: number }
 }
 
-export type NativeVideoResult = { video: NativeVideo | null; reason: string }
+export type NativeVideoResult = { video: NativeVideo | null; reason: string; interrupted?: boolean }
 
 export type FrameTimingState = {
   base: number | null
@@ -362,7 +363,11 @@ export async function startNativeVideo(
   }
   if (!result || !result.ok) {
     finish(false)
-    return { video: null, reason: result?.reason || 'captura nativa falhou' }
+    return {
+      video: null,
+      reason: result?.reason || 'captura nativa falhou',
+      interrupted: Boolean(result?.interrupted),
+    }
   }
   if (finished) {
     return { video: null, reason: endedReason || 'captura nativa encerrada' }

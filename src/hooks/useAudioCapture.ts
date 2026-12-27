@@ -218,7 +218,7 @@ export function useAudioCapture(options: Options): AudioCapture {
         },
       })
       if (!result.video) {
-        nativeDisabledRef.current.add(sourceId)
+        if (!result.interrupted) nativeDisabledRef.current.add(sourceId)
         warnLog('capture', 'captura nativa indisponível; usando a captura do Chromium', {
           sourceId,
           reason: result.reason,

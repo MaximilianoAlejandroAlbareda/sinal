@@ -58,6 +58,7 @@ declare global {
         height?: number
         cursor?: string
         reason?: string
+        interrupted?: boolean
       }>
       stopNativeCapture?: () => Promise<boolean>
     }
