@@ -30,6 +30,7 @@ function setup(overrides: Record<string, unknown> = {}) {
     textures: [] as any[],
     released,
     sentTextures,
+    handles: [] as string[],
   }
   const addon = {
     createCapture(options: any, onFrame: any, onTextures: any, onEnded: any) {
@@ -37,6 +38,9 @@ function setup(overrides: Record<string, unknown> = {}) {
     },
     armCapture() {
       calls.arm += 1
+    },
+    releaseHandles(generation: number) {
+      calls.handles.push(`fecha-${generation}`)
     },
     stopCapture() {
       calls.stop += 1
@@ -49,6 +53,7 @@ function setup(overrides: Record<string, unknown> = {}) {
     importTexture: (options: any) => {
       textureId += 1
       const id = `tex-${textureId}`
+      calls.handles.push(id)
       return {
         id,
         options,
@@ -258,6 +263,15 @@ describe('createNativeCapture', () => {
     expect(channelPayloads('native-capture:frame')).toEqual([
       { session: 1, slot: 0, timestamp: 20 },
     ])
+  })
+
+  it('fecha os handles de cada troca de textura só depois de importar todas', async () => {
+    const { service, webContents, calls, deliverTextures } = setup()
+    void service.start(webContents, 'window:777:0')
+    await deliverTextures(texturesInfo(1, 1280, 720, 3))
+    service.confirmTextures({ session: 1, batch: 1 })
+    await deliverTextures(texturesInfo(2, 1600, 900, 3))
+    expect(calls.handles).toEqual(['tex-1', 'tex-2', 'tex-3', 'fecha-1', 'tex-4', 'tex-5', 'tex-6', 'fecha-2'])
   })
 
   it('religa a captura nativa depois do bloqueio de tela', async () => {

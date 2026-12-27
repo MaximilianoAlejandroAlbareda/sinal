@@ -9,7 +9,7 @@ use napi::threadsafe_function::{ThreadsafeFunction, ThreadsafeFunctionCallMode};
 use napi_derive::napi;
 
 use windows::core::{Interface, PCWSTR};
-use windows::Win32::Foundation::{HANDLE, LPARAM, WPARAM};
+use windows::Win32::Foundation::{CloseHandle, HANDLE, LPARAM, WPARAM};
 use windows::Win32::Graphics::Direct3D11::{
     ID3D11Device, ID3D11DeviceContext, ID3D11Texture2D, D3D11_BIND_RENDER_TARGET,
     D3D11_BIND_SHADER_RESOURCE, D3D11_BOX, D3D11_RESOURCE_MISC_SHARED_KEYEDMUTEX,
@@ -99,10 +99,23 @@ fn hdr_fallback_reason(hmonitor: HMONITOR) -> Option<String> {
     None
 }
 
+struct SharedHandle(HANDLE);
+
+unsafe impl Send for SharedHandle {}
+
+impl Drop for SharedHandle {
+    fn drop(&mut self) {
+        unsafe {
+            let _ = CloseHandle(self.0);
+        }
+    }
+}
+
+type SharedHandles = Arc<Mutex<Vec<(u32, Vec<SharedHandle>)>>>;
+
 struct Slot {
     texture: ID3D11Texture2D,
     keyed: IDXGIKeyedMutex,
-    handle: HANDLE,
 }
 
 struct Pool {
@@ -120,7 +133,7 @@ fn create_pool(
     width: u32,
     height: u32,
     count: usize,
-) -> std::result::Result<Pool, String> {
+) -> std::result::Result<(Pool, Vec<SharedHandle>), String> {
     let desc = D3D11_TEXTURE2D_DESC {
         Width: width,
         Height: height,
@@ -135,6 +148,7 @@ fn create_pool(
             | D3D11_RESOURCE_MISC_SHARED_KEYEDMUTEX.0) as u32,
     };
     let mut slots = Vec::with_capacity(count);
+    let mut handles = Vec::with_capacity(count);
     for i in 0..count {
         let mut tex: Option<ID3D11Texture2D> = None;
         unsafe { device.CreateTexture2D(&desc, None, Some(&mut tex)) }
@@ -148,28 +162,30 @@ fn create_pool(
             .map_err(|e| format!("cast IDXGIResource1: {e}"))?;
         let handle = unsafe { resource.CreateSharedHandle(None, DXGI_SHARED_RESOURCE_RW, PCWSTR::null()) }
             .map_err(|e| format!("CreateSharedHandle: {e}"))?;
-        slots.push(Slot { texture, keyed, handle });
+        handles.push(SharedHandle(handle));
+        slots.push(Slot { texture, keyed });
     }
-    Ok(Pool {
+    let pool = Pool {
         slots,
         next: 0,
         width,
         height,
         _device: device.clone(),
         _context: context.clone(),
-    })
+    };
+    Ok((pool, handles))
+}
+
+fn handle_bytes(handles: &[SharedHandle]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(handles.len() * 8);
+    for handle in handles {
+        let value = handle.0 .0 as isize as i64;
+        out.extend_from_slice(&value.to_le_bytes());
+    }
+    out
 }
 
 impl Pool {
-    fn handles(&self) -> Vec<u8> {
-        let mut out = Vec::with_capacity(self.slots.len() * 8);
-        for s in &self.slots {
-            let v = s.handle.0 as isize as i64;
-            out.extend_from_slice(&v.to_le_bytes());
-        }
-        out
-    }
-
     unsafe fn copy_into(
         &mut self,
         src: &ID3D11Texture2D,
@@ -261,6 +277,7 @@ struct WgcFlags {
     on_frame: Arc<ThreadsafeFunction<FrameInfo, ()>>,
     on_textures: Arc<ThreadsafeFunction<CaptureInfo, ()>>,
     on_ended: Arc<ThreadsafeFunction<String, ()>>,
+    handles: SharedHandles,
     cursor_label: String,
     pool_size: usize,
 }
@@ -328,7 +345,7 @@ impl GraphicsCaptureApiHandler for WgcCapture {
             None => true,
         };
         if resized {
-            let pool = create_pool(
+            let (pool, handles) = create_pool(
                 frame.device(),
                 frame.device_context(),
                 width,
@@ -339,12 +356,17 @@ impl GraphicsCaptureApiHandler for WgcCapture {
             self.last_ts = 0;
             let info = CaptureInfo {
                 generation: self.generation,
-                handles: Buffer::from(pool.handles()),
+                handles: Buffer::from(handle_bytes(&handles)),
                 width,
                 height,
                 slots: pool.slots.len() as u32,
                 cursor: self.flags.cursor_label.clone(),
             };
+            self.flags
+                .handles
+                .lock()
+                .unwrap()
+                .push((self.generation, handles));
             self.pool = Some(pool);
             self.flags.width.store(width, Ordering::Relaxed);
             self.flags.height.store(height, Ordering::Relaxed);
@@ -482,6 +504,7 @@ fn run_wgc(
     on_textures: Arc<ThreadsafeFunction<CaptureInfo, ()>>,
     on_ended: Arc<ThreadsafeFunction<String, ()>>,
     pending: Arc<Mutex<Option<(u32, u64, u32)>>>,
+    handles: SharedHandles,
     cursor_label: String,
     pool_size: usize,
 ) {
@@ -534,6 +557,7 @@ fn run_wgc(
         on_frame,
         on_textures,
         on_ended: on_ended.clone(),
+        handles,
         cursor_label,
         pool_size,
     };
@@ -615,6 +639,7 @@ struct Session {
     stats: Arc<Stats>,
     pending: Arc<Mutex<Option<(u32, u64, u32)>>>,
     on_frame: Arc<ThreadsafeFunction<FrameInfo, ()>>,
+    handles: SharedHandles,
     join: Option<JoinHandle<()>>,
     thread_id: Arc<AtomicU32>,
     width: Arc<AtomicU32>,
@@ -670,6 +695,8 @@ pub fn create_capture(
     let thread_id = Arc::new(AtomicU32::new(0));
     let width = Arc::new(AtomicU32::new(0));
     let height = Arc::new(AtomicU32::new(0));
+    let handles: SharedHandles = Arc::new(Mutex::new(Vec::new()));
+    let handles_t = handles.clone();
     let cursor_t = cursor_label.clone();
     let stats_t = stats.clone();
     let armed_t = armed.clone();
@@ -694,6 +721,7 @@ pub fn create_capture(
                 on_textures,
                 on_ended,
                 pending_t,
+                handles_t,
                 cursor_t,
                 pool_size,
             )
@@ -705,6 +733,7 @@ pub fn create_capture(
         stats,
         pending,
         on_frame,
+        handles,
         join: Some(join),
         thread_id,
         width,
@@ -725,6 +754,20 @@ pub fn arm_capture() -> Result<()> {
     if let Some((slot, ts_us, generation)) = pending {
         session.stats.record(slot, ts_us as f64, generation, 0, &session.on_frame);
     }
+    Ok(())
+}
+
+#[napi]
+pub fn release_handles(generation: u32) -> Result<()> {
+    let guard = SESSION.lock().unwrap();
+    let session = guard
+        .as_ref()
+        .ok_or_else(|| napi::Error::from_reason("nenhuma captura em andamento"))?;
+    session
+        .handles
+        .lock()
+        .unwrap()
+        .retain(|(current, _)| *current != generation);
     Ok(())
 }
 

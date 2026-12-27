@@ -161,6 +161,7 @@ function createNativeCapture(deps) {
         return
       }
     }
+    addon.releaseHandles(Number(info.generation) || 0)
     const batch = {
       batchId: nextBatchId,
       rustGeneration: Number(info.generation) || 0,
