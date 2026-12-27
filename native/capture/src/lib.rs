@@ -1,6 +1,6 @@
 use std::ffi::c_void;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
@@ -34,9 +34,10 @@ use windows_capture::graphics_capture_api::{GraphicsCaptureApi, InternalCaptureC
 use windows_capture::monitor::Monitor;
 use windows_capture::settings::{
     ColorFormat, CursorCaptureSettings, DirtyRegionSettings, DrawBorderSettings,
-    MinimumUpdateIntervalSettings, SecondaryWindowSettings, Settings,
+    GraphicsCaptureItemType, MinimumUpdateIntervalSettings, SecondaryWindowSettings, Settings,
 };
 use windows_capture::window::Window;
+use windows_capture::GraphicsCaptureItem;
 
 const DXGI_SHARED_RESOURCE_RW: u32 = 0x8000_0001;
 const MIN_INTERVAL_MS: u64 = 8;
@@ -464,6 +465,34 @@ fn resolve_window(opts: &CreateOptions) -> std::result::Result<Window, String> {
     Ok(window)
 }
 
+struct CaptureSupport {
+    cursor: bool,
+    border: bool,
+    secondary_windows: bool,
+    min_interval: bool,
+}
+
+fn capture_support() -> &'static CaptureSupport {
+    static SUPPORT: OnceLock<CaptureSupport> = OnceLock::new();
+    SUPPORT.get_or_init(|| CaptureSupport {
+        cursor: GraphicsCaptureApi::is_cursor_settings_supported().unwrap_or(false),
+        border: GraphicsCaptureApi::is_border_settings_supported().unwrap_or(false),
+        secondary_windows: GraphicsCaptureApi::is_secondary_windows_supported().unwrap_or(false),
+        min_interval: GraphicsCaptureApi::is_minimum_update_interval_supported().unwrap_or(false),
+    })
+}
+
+static LAST_ITEM: Mutex<Option<GraphicsCaptureItem>> = Mutex::new(None);
+
+fn keep_item(item: &GraphicsCaptureItemType) {
+    let current = match item {
+        GraphicsCaptureItemType::Monitor((item, _)) => item,
+        GraphicsCaptureItemType::Window((item, _)) => item,
+        GraphicsCaptureItemType::Unknown((item, _)) => item,
+    };
+    *LAST_ITEM.lock().unwrap() = Some(current.clone());
+}
+
 #[allow(clippy::too_many_arguments)]
 enum CaptureSource {
     Window(Window),
@@ -486,25 +515,25 @@ fn run_wgc(
     cursor_label: String,
     pool_size: usize,
 ) {
+    let support = capture_support();
     let cursor = if !opts.cursor {
         CursorCaptureSettings::WithoutCursor
-    } else if GraphicsCaptureApi::is_cursor_settings_supported().unwrap_or(false) {
+    } else if support.cursor {
         CursorCaptureSettings::WithCursor
     } else {
         CursorCaptureSettings::Default
     };
-    let border = if GraphicsCaptureApi::is_border_settings_supported().unwrap_or(false) {
+    let border = if support.border {
         DrawBorderSettings::WithoutBorder
     } else {
         DrawBorderSettings::Default
     };
-    let secondary = if GraphicsCaptureApi::is_secondary_windows_supported().unwrap_or(false) {
+    let secondary = if support.secondary_windows {
         SecondaryWindowSettings::Exclude
     } else {
         SecondaryWindowSettings::Default
     };
-    let min_settings = if GraphicsCaptureApi::is_minimum_update_interval_supported().unwrap_or(false)
-    {
+    let min_settings = if support.min_interval {
         MinimumUpdateIntervalSettings::Custom(Duration::from_millis(MIN_INTERVAL_MS))
     } else {
         MinimumUpdateIntervalSettings::Default
@@ -555,28 +584,33 @@ fn run_wgc(
         cursor_label,
         pool_size,
     };
-    let started = match source {
-        CaptureSource::Window(window) => WgcCapture::start(Settings::new(
-            window,
-            cursor,
-            border,
-            secondary,
-            min_settings,
-            DirtyRegionSettings::Default,
-            ColorFormat::Bgra8,
-            flags,
-        )),
-        CaptureSource::Monitor(monitor) => WgcCapture::start(Settings::new(
-            monitor,
-            cursor,
-            border,
-            secondary,
-            min_settings,
-            DirtyRegionSettings::Default,
-            ColorFormat::Bgra8,
-            flags,
-        )),
-    }
+    let item: windows::core::Result<GraphicsCaptureItemType> = match source {
+        CaptureSource::Window(window) => window.try_into(),
+        CaptureSource::Monitor(monitor) => monitor.try_into(),
+    };
+    let item = match item {
+        Ok(item) => item,
+        Err(err) => {
+            if !stop.load(Ordering::Relaxed) {
+                let _ = on_ended.call(
+                    Ok(format!("falha na captura: {err}")),
+                    ThreadsafeFunctionCallMode::NonBlocking,
+                );
+            }
+            return;
+        }
+    };
+    keep_item(&item);
+    let started = WgcCapture::start(Settings::new(
+        item,
+        cursor,
+        border,
+        secondary,
+        min_settings,
+        DirtyRegionSettings::Default,
+        ColorFormat::Bgra8,
+        flags,
+    ))
     .map_err(|e| format!("{e:?}"));
     if stop.load(Ordering::Relaxed) || unsupported.load(Ordering::Relaxed) {
         return;
