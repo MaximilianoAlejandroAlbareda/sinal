@@ -20,21 +20,29 @@ function parseSourceId(sourceId) {
   return null
 }
 
-function nativeTarget(sourceId, displays = []) {
+function monitorPoint(displayId, displays, toScreenPoint) {
+  const id = String(displayId || '')
+  const display = id
+    ? displays.find((item) => String(item.id) === id)
+    : displays.length === 1
+      ? displays[0]
+      : null
+  if (!display) return null
+  const { x, y, width, height } = display.bounds
+  const point = toScreenPoint({ x: Math.round(x + width / 2), y: Math.round(y + height / 2) })
+  return { x: Math.round(point.x), y: Math.round(point.y) }
+}
+
+function nativeTarget(sourceId, findMonitorPoint = () => null) {
   const parsed = parseSourceId(sourceId)
   if (!parsed) return { error: 'fonte de captura não reconhecida' }
   if (parsed.kind === 'window') {
     return { options: { source: 'window', hwnd: parsed.hwnd, cursor: WINDOW_CURSOR } }
   }
-  const display = Array.isArray(displays) ? displays[parsed.displayId] : null
-  if (!display) return { error: `monitor ${parsed.displayId} não encontrado` }
+  const point = findMonitorPoint(String(sourceId))
+  if (!point) return { error: `monitor ${parsed.displayId} não encontrado` }
   return {
-    options: {
-      source: 'monitor',
-      monitor: String(display.label || ''),
-      monitorIndex: parsed.displayId + 1,
-      cursor: SCREEN_CURSOR,
-    },
+    options: { source: 'monitor', monitorX: point.x, monitorY: point.y, cursor: SCREEN_CURSOR },
   }
 }
 
@@ -52,4 +60,4 @@ function createDisplayMediaResponder(callback) {
   }
 }
 
-module.exports = { parseSourceId, nativeTarget, createDisplayMediaResponder }
+module.exports = { parseSourceId, monitorPoint, nativeTarget, createDisplayMediaResponder }

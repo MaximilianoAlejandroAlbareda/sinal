@@ -51,9 +51,10 @@ const { signIn: googleSignIn } = require('./google-auth')
 const { appLinkFromArgv, friendCodeFromLink, roomCodeFromLink } = require('./deep-link')
 const { resolveSourceAudio, warmWindowMap } = require('./window-pids')
 const { createNativeCapture, isDocumentNavigation } = require('./native-capture')
-const { createDisplayMediaResponder } = require('./capture-source')
+const { createDisplayMediaResponder, monitorPoint } = require('./capture-source')
 
 let nativeCapture = null
+const sourceDisplayIds = new Map()
 
 function nativeAddonPath() {
   return app.isPackaged
@@ -465,6 +466,9 @@ app.whenReady().then(async () => {
       thumbnailSize: { width: 320, height: 180 },
       fetchWindowIcons: false,
     })
+    for (const source of sources) {
+      if (source.id.startsWith('screen:')) sourceDisplayIds.set(source.id, source.display_id)
+    }
     return sources
       .filter((source) => source.name)
       .map((source) => ({
@@ -493,7 +497,10 @@ app.whenReady().then(async () => {
           importedSharedTexture: imported,
         })
       },
-      getDisplays: () => screen.getAllDisplays(),
+      findMonitorPoint: (sourceId) =>
+        monitorPoint(sourceDisplayIds.get(sourceId), screen.getAllDisplays(), (point) =>
+          screen.dipToScreenPoint(point),
+        ),
       send: (webContents, channel, payload) => {
         if (webContents && !webContents.isDestroyed()) webContents.send(channel, payload)
       },

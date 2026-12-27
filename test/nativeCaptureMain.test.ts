@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { createDisplayMediaResponder, nativeTarget, parseSourceId } from '../electron/capture-source'
+import { createDisplayMediaResponder, monitorPoint, nativeTarget, parseSourceId } from '../electron/capture-source'
 import { createNativeCapture, isDocumentNavigation } from '../electron/native-capture'
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0))
@@ -65,7 +65,8 @@ function setup(overrides: Record<string, unknown> = {}) {
     sendTexture: async (_webContents: any, imported: any) => {
       sentTextures.push(imported.id)
     },
-    getDisplays: () => [{ label: 'Tela A' }, { label: 'Tela B' }],
+    findMonitorPoint: (sourceId: string) =>
+      (({ 'screen:0:0': { x: 960, y: 540 }, 'screen:1:0': { x: 2603, y: 384 } }) as Record<string, any>)[sourceId] ?? null,
     send: (target: any, channel: string, payload: any) => {
       if (!target.isDestroyed()) target.send(channel, payload)
     },
@@ -101,15 +102,30 @@ describe('capture-source', () => {
   })
 
   it('monta a fonte nativa pelo monitor escolhido e pelo handle da janela', () => {
-    const displays = [{ label: 'CZ270F100' }, { label: 'LG HD' }]
-    expect(nativeTarget('screen:1:0', displays)).toEqual({
-      options: { source: 'monitor', monitor: 'LG HD', monitorIndex: 2, cursor: true },
+    const find = (id: string) => (id === 'screen:1:0' ? { x: 2603, y: 384 } : null)
+    expect(nativeTarget('screen:1:0', find)).toEqual({
+      options: { source: 'monitor', monitorX: 2603, monitorY: 384, cursor: true },
     })
-    expect(nativeTarget('window:777:0', displays)).toEqual({
+    expect(nativeTarget('window:777:0', find)).toEqual({
       options: { source: 'window', hwnd: 777, cursor: true },
     })
-    expect(nativeTarget('screen:5:0', displays).error).toContain('monitor 5')
-    expect(nativeTarget('invalido', displays).error).toContain('não reconhecida')
+    expect(nativeTarget('screen:5:0', find).error).toContain('monitor 5')
+    expect(nativeTarget('invalido', find).error).toContain('não reconhecida')
+  })
+
+  it('acha o monitor pelo display_id mesmo com nomes iguais e lista em outra ordem', () => {
+    const displays = [
+      { id: 22, label: 'DELL', bounds: { x: 1920, y: 0, width: 1280, height: 720 } },
+      { id: 11, label: 'DELL', bounds: { x: 0, y: 0, width: 1920, height: 1080 } },
+    ]
+    const same = (point: { x: number; y: number }) => point
+    const scaled = (point: { x: number; y: number }) => ({ x: point.x * 1.5, y: point.y * 1.5 })
+    expect(monitorPoint('11', displays, same)).toEqual({ x: 960, y: 540 })
+    expect(monitorPoint('22', displays, same)).toEqual({ x: 2560, y: 360 })
+    expect(monitorPoint('22', displays, scaled)).toEqual({ x: 3840, y: 540 })
+    expect(monitorPoint('33', displays, same)).toBeNull()
+    expect(monitorPoint('', displays, same)).toBeNull()
+    expect(monitorPoint('', displays.slice(1), same)).toEqual({ x: 960, y: 540 })
   })
 })
 
@@ -131,8 +147,8 @@ describe('createNativeCapture', () => {
     expect(calls.create.length).toBe(1)
     expect(lastCreate().options).toEqual({
       source: 'monitor',
-      monitor: 'Tela B',
-      monitorIndex: 2,
+      monitorX: 2603,
+      monitorY: 384,
       cursor: true,
       pool: 3,
     })

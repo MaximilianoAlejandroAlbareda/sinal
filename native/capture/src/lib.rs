@@ -9,7 +9,7 @@ use napi::threadsafe_function::{ThreadsafeFunction, ThreadsafeFunctionCallMode};
 use napi_derive::napi;
 
 use windows::core::{Interface, PCWSTR};
-use windows::Win32::Foundation::{CloseHandle, HANDLE, LPARAM, WPARAM};
+use windows::Win32::Foundation::{CloseHandle, HANDLE, LPARAM, POINT, WPARAM};
 use windows::Win32::Graphics::Direct3D11::{
     ID3D11Device, ID3D11DeviceContext, ID3D11Texture2D, D3D11_BIND_RENDER_TARGET,
     D3D11_BIND_SHADER_RESOURCE, D3D11_BOX, D3D11_RESOURCE_MISC_SHARED_KEYEDMUTEX,
@@ -22,7 +22,9 @@ use windows::Win32::Graphics::Dxgi::Common::{
 use windows::Win32::Graphics::Dxgi::{
     CreateDXGIFactory1, IDXGIFactory1, IDXGIKeyedMutex, IDXGIOutput6, IDXGIResource1,
 };
-use windows::Win32::Graphics::Gdi::{MonitorFromWindow, HMONITOR, MONITOR_DEFAULTTONEAREST};
+use windows::Win32::Graphics::Gdi::{
+    MonitorFromPoint, MonitorFromWindow, HMONITOR, MONITOR_DEFAULTTONEAREST, MONITOR_DEFAULTTONULL,
+};
 use windows::Win32::System::Threading::GetCurrentThreadId;
 use windows::Win32::UI::WindowsAndMessaging::{PostThreadMessageW, WM_QUIT};
 
@@ -439,38 +441,14 @@ impl GraphicsCaptureApiHandler for WgcCapture {
 }
 
 fn resolve_monitor(opts: &CreateOptions) -> std::result::Result<Monitor, String> {
-    if let Some(name) = opts.monitor.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
-        if let Ok(monitors) = Monitor::enumerate() {
-            for monitor in monitors {
-                if monitor
-                    .name()
-                    .map(|found| found.eq_ignore_ascii_case(name))
-                    .unwrap_or(false)
-                {
-                    return Ok(monitor);
-                }
-            }
-            for monitor in Monitor::enumerate().unwrap_or_default() {
-                if monitor
-                    .device_name()
-                    .map(|found| found.eq_ignore_ascii_case(name))
-                    .unwrap_or(false)
-                {
-                    return Ok(monitor);
-                }
-            }
-        }
+    let (Some(x), Some(y)) = (opts.monitor_x, opts.monitor_y) else {
+        return Err("monitor sem posição válida".to_string());
+    };
+    let hmonitor = unsafe { MonitorFromPoint(POINT { x, y }, MONITOR_DEFAULTTONULL) };
+    if hmonitor.is_invalid() {
+        return Err(format!("monitor não encontrado em {x},{y}"));
     }
-    if let Some(index) = opts.monitor_index {
-        if index >= 1 {
-            return Monitor::from_index(index as usize)
-                .map_err(|e| format!("monitor {index}: {e:?}"));
-        }
-    }
-    Err(format!(
-        "monitor não encontrado: {}",
-        opts.monitor.as_deref().unwrap_or("")
-    ))
+    Ok(Monitor::from_raw_hmonitor(hmonitor.0))
 }
 
 fn resolve_window(opts: &CreateOptions) -> std::result::Result<Window, String> {
@@ -599,8 +577,8 @@ pub struct CreateOptions {
     pub source: String,
     pub cursor: bool,
     pub hwnd: Option<f64>,
-    pub monitor: Option<String>,
-    pub monitor_index: Option<u32>,
+    pub monitor_x: Option<i32>,
+    pub monitor_y: Option<i32>,
     pub pool: Option<u32>,
 }
 

@@ -9,7 +9,7 @@ function createNativeCapture(deps) {
     loadAddon,
     importTexture,
     sendTexture,
-    getDisplays = () => [],
+    findMonitorPoint = () => null,
     send = (webContents, channel, payload) => {
       if (webContents && !webContents.isDestroyed()) webContents.send(channel, payload)
     },
@@ -261,7 +261,7 @@ function createNativeCapture(deps) {
     if (!webContents || webContents.isDestroyed()) {
       return Promise.resolve({ ok: false, reason: 'janela indisponível' })
     }
-    const target = nativeTarget(sourceId, getDisplays())
+    const target = nativeTarget(sourceId, findMonitorPoint)
     if (target.error) {
       return Promise.resolve({ ok: false, reason: target.error })
     }
