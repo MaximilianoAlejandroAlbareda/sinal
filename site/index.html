@@ -1,0 +1,277 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sinal — transmita sua tela para os amigos</title>
+<meta name="description" content="Transmita a tela, jogue junto e fale por voz na mesma sala. O convite é um link e quem não tem o app entra pelo navegador.">
+<script>document.documentElement.classList.add('js')</script>
+<link rel="stylesheet" href="site.css">
+<script src="site.js" defer></script>
+</head>
+<body id="topo">
+<div class="site">
+  <div class="nav-wrap">
+    <header class="nav">
+      <a class="brand" href="#topo">
+        <svg viewBox="0 0 28 28" aria-hidden="true"><rect x="1" y="8" width="2" height="12" rx="1" fill="currentColor"/><rect x="5" y="5.5" width="2" height="17" rx="1" fill="currentColor"/><rect x="9" y="8" width="2" height="12" rx="1" fill="currentColor"/><rect x="13" y="11.5" width="2" height="5" rx="1" fill="currentColor"/><rect x="17" y="10.5" width="2" height="7" rx="1" fill="currentColor"/><rect x="21" y="7" width="2" height="14" rx="1" fill="currentColor"/><rect x="25" y="4" width="2" height="20" rx="1" fill="currentColor"/></svg>
+        <b>SINAL</b>
+      </a>
+      <nav class="nav-links" aria-label="Site">
+        <a href="#recursos">Recursos</a>
+        <a href="#como-funciona">Como funciona</a>
+        <a href="#novidades">Novidades</a>
+      </nav>
+      <a class="nav-cta" href="https://github.com/MaximilianoAlejandroAlbareda/sinal/releases/latest/download/com.sinal.desktop-win-Setup.exe">
+        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 5.6 10.4 4.6v6.7H3V5.6Zm8.4-1.1L21 3.2v8.1h-9.6V4.5ZM3 12.4h7.4v6.7L3 18.1v-5.7Zm8.4 0H21v8.1l-9.6-1.3v-6.8Z"/></svg>
+        Baixar
+      </a>
+    </header>
+  </div>
+
+  <section class="hero">
+    <span class="orb o1"></span>
+    <span class="orb o2"></span>
+    <span class="orb o3"></span>
+    <span class="eyebrow reveal"><i></i>Transmissão de tela entre amigos</span>
+    <h1 class="reveal" style="--d:80ms">Sua tela na sala,<br><span>só entre amigos.</span></h1>
+    <p class="lead reveal" style="--d:160ms">Transmita a tela, jogue junto e fale por voz na mesma sala. O convite é um link: quem não tem o app entra pelo navegador.</p>
+    <div class="hero-actions reveal" style="--d:240ms">
+      <a class="btn primary lg" href="https://github.com/MaximilianoAlejandroAlbareda/sinal/releases/latest/download/com.sinal.desktop-win-Setup.exe">
+        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 5.6 10.4 4.6v6.7H3V5.6Zm8.4-1.1L21 3.2v8.1h-9.6V4.5ZM3 12.4h7.4v6.7L3 18.1v-5.7Zm8.4 0H21v8.1l-9.6-1.3v-6.8Z"/></svg>
+        Baixar para Windows
+      </a>
+      <a class="btn ghost lg" href="#como-funciona">Como funciona</a>
+    </div>
+    <p class="hero-meta reveal" style="--d:320ms"><span>Windows 10 e 11</span><i></i><span>Versão <!-- sinal:versao:inicio -->0.13.0<!-- sinal:versao:fim --></span><i></i><span>Grátis</span></p>
+
+    <div class="showcase reveal" style="--d:380ms" aria-hidden="true">
+      <div class="app-win">
+        <div class="app-top">
+          <span class="app-title">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="12" rx="2.2"/><path d="M9 20h6"/></svg>
+            Sala 7K2Q
+          </span>
+          <span class="app-top-right">
+            <span class="app-action">Copiar link</span>
+            <span class="app-search">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.2"/><path d="M15.8 15.8 20 20"/></svg>
+              Buscar
+              <kbd>Ctrl K</kbd>
+            </span>
+            <span class="app-link">Novidades</span>
+            <span class="win-dots">
+              <span><svg viewBox="0 0 12 12"><path d="M1 6h10" stroke="currentColor" stroke-width="1.2"/></svg></span>
+              <span><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.2"><rect x="1.5" y="1.5" width="9" height="9" rx="1.5"/></svg></span>
+              <span><svg viewBox="0 0 12 12"><path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg></span>
+            </span>
+          </span>
+        </div>
+
+        <div class="room-people">
+          <span class="room-people-label">Na sala</span>
+          <span class="who">Você<i class="dot-mic"></i></span>
+          <span class="who">Ana<i class="dot-mic"></i></span>
+          <span class="who">Bruno<i class="dot-mic off"></i></span>
+          <span class="who">Carla<i class="dot-mic off"></i></span>
+        </div>
+
+        <div class="stage">
+          <div class="tile game">
+            <span class="moon"></span>
+            <span class="hill h1"></span>
+            <span class="hill h2"></span>
+            <span class="plate"><b>A</b>Ana</span>
+          </div>
+          <div class="tile cam">
+            <span class="bust"></span>
+            <span class="face">B</span>
+            <span class="plate"><b>B</b>Bruno</span>
+          </div>
+        </div>
+
+        <div class="dock">
+          <span class="dock-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="7" width="12" height="10" rx="2"/><path d="M15 11l6-3v8l-6-3z"/></svg>
+          </span>
+          <span class="dock-icon is-on">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2.8" width="6" height="11.4" rx="3"/><path d="M5.4 11.4a6.6 6.6 0 0013.2 0M12 18v3M8.6 21h6.8"/></svg>
+          </span>
+          <span class="dock-sep"></span>
+          <span class="dock-share">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="12" rx="2.2"/><path d="M9 20h6"/></svg>
+            Transmitir
+          </span>
+          <span class="dock-sep"></span>
+          <span class="dock-icon danger">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 8l-4 4 4 4M6 12h9"/></svg>
+          </span>
+        </div>
+      </div>
+    </div>
+
+    <div class="ticker" aria-hidden="true">
+      <div class="ticker-track">
+        <div class="ticker-group">
+          <span class="ticker-item">Tela 1080p a 60 ou 120 fps<i></i></span>
+          <span class="ticker-item">Voz separada do som<i></i></span>
+          <span class="ticker-item">Até 6 transmissões<i></i></span>
+          <span class="ticker-item">Link para entrar pelo navegador<i></i></span>
+          <span class="ticker-item">Windows 10 e 11<i></i></span>
+          <span class="ticker-item">Grátis<i></i></span>
+        </div>
+        <div class="ticker-group">
+          <span class="ticker-item">Tela 1080p a 60 ou 120 fps<i></i></span>
+          <span class="ticker-item">Voz separada do som<i></i></span>
+          <span class="ticker-item">Até 6 transmissões<i></i></span>
+          <span class="ticker-item">Link para entrar pelo navegador<i></i></span>
+          <span class="ticker-item">Windows 10 e 11<i></i></span>
+          <span class="ticker-item">Grátis<i></i></span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="recursos">
+    <div class="wrap">
+      <p class="kicker reveal">Recursos</p>
+      <h2 class="reveal">Feito para jogar junto.</h2>
+      <div class="grid-features">
+        <article class="feature reveal" style="--d:0ms">
+          <span class="feature-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4.5" width="18" height="12" rx="2.5"/><path d="M8 20h8M12 16.5V20"/></svg>
+          </span>
+          <h3>Tela e jogo em alta</h3>
+          <p>1080p a 60 fps ou 120 fps, codificado na placa de vídeo e ajustado à sua internet.</p>
+        </article>
+        <article class="feature reveal" style="--d:80ms">
+          <span class="feature-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg>
+          </span>
+          <h3>Voz separada do som</h3>
+          <p>Cada um liga o próprio microfone. O volume da voz e o som da transmissão são ajustados separadamente.</p>
+        </article>
+        <article class="feature reveal" style="--d:160ms">
+          <span class="feature-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13.5a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1.2 1.2M14 10.5a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1.2-1.2"/></svg>
+          </span>
+          <h3>Uma sala, um link</h3>
+          <p>Quem tem o Sinal abre pelo app; quem não tem entra pelo navegador, sem instalar nada.</p>
+        </article>
+        <article class="feature reveal" style="--d:240ms">
+          <span class="feature-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11a3.2 3.2 0 1 0 0-6.4A3.2 3.2 0 0 0 9 11Zm-6 8v-1.1c0-2 1.7-3.4 4-3.4h4c2.3 0 4 1.4 4 3.4V19M16.4 5.2a3 3 0 0 1 0 5.6M18 15.2c1.9.3 3 1.6 3 3.3V19"/></svg>
+          </span>
+          <h3>Amigos por perto</h3>
+          <p>Veja quem está online, adicione por código e convide para a sala. A conta Google é opcional.</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="como-funciona">
+    <div class="wrap">
+      <p class="kicker reveal">Como funciona</p>
+      <h2 class="reveal">Três passos para a sala.</h2>
+      <div class="steps">
+        <article class="step reveal" style="--d:0ms">
+          <span class="step-num">01</span>
+          <h3>Baixe e abra</h3>
+          <p>Instale no Windows e escolha seu nome. A conta Google é opcional.</p>
+        </article>
+        <article class="step reveal" style="--d:90ms">
+          <span class="step-num">02</span>
+          <h3>Crie uma sala</h3>
+          <p>Mande o link para os amigos. Quem não tem o app entra pelo navegador.</p>
+        </article>
+        <article class="step reveal" style="--d:180ms">
+          <span class="step-num">03</span>
+          <h3>Transmita</h3>
+          <p>Escolha uma tela ou janela, e ligue a câmera quando quiser. O som pode vir do aplicativo ou de todo o sistema.</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="novidades">
+    <div class="wrap news">
+      <div class="news-intro reveal">
+        <p class="kicker">Novidades</p>
+        <h2>O que mudou nas últimas versões.</h2>
+        <p class="section-lead">Cada versão nova aparece dentro do app, em Novidades.</p>
+      </div>
+      <div class="news-cards">
+<!-- sinal:releases:inicio -->
+<article class="release-card reveal" style="--d:80ms">
+<div class="release-head">
+<span class="release-version">0.13.0</span>
+<span class="release-date">17/12/2026</span>
+</div>
+<div class="release-group">
+<span class="kind novidade">Novidades</span>
+<ul>
+<li>Nova qualidade &quot;120 fps&quot; em Configurações › Transmissão › Qualidade: em monitores acima de 60 Hz, a transmissão de tela pode chegar perto de 120 quadros por segundo. O Automático e o Nitidez continuam como estavam, e a opção só vale para quem escolher.</li>
+</ul>
+</div>
+<div class="release-group">
+<span class="kind correcao">Correções</span>
+<ul>
+<li>A transmissão de tela parou de subir a banda sem controle: cada espectador tem um teto fixo e, se a internet apertar, a imagem perde resolução em vez de travar os quadros. Antes, numa partida, o envio passou de 30 Mb/s e quem assistia viu a imagem travando.</li>
+<li>Mudar a qualidade em Configurações durante uma transmissão agora vale na hora, sem precisar parar e compartilhar a tela de novo.</li>
+<li>Uma parada curta de um ou dois quadros na captura não faz mais a transmissão voltar para a resolução cheia e cair de novo logo em seguida.</li>
+</ul>
+</div>
+</article>
+<article class="release-card reveal" style="--d:180ms">
+<div class="release-head">
+<span class="release-version">0.12.3</span>
+<span class="release-date">17/12/2026</span>
+</div>
+<div class="release-group">
+<span class="kind correcao">Correções</span>
+<ul>
+<li>Ao começar a transmitir a tela com a câmera ou o áudio já ligados, a tela parou de cair para uma resolução menor e de travar.</li>
+</ul>
+</div>
+</article>
+<!-- sinal:releases:fim -->
+      </div>
+    </div>
+  </section>
+
+  <section class="download" id="baixar">
+    <div class="wrap">
+      <div class="download-panel reveal">
+        <h2>Chame a turma.<br>A sala é sua.</h2>
+        <div class="download-actions">
+          <a class="btn primary lg" href="https://github.com/MaximilianoAlejandroAlbareda/sinal/releases/latest/download/com.sinal.desktop-win-Setup.exe">
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 5.6 10.4 4.6v6.7H3V5.6Zm8.4-1.1L21 3.2v8.1h-9.6V4.5ZM3 12.4h7.4v6.7L3 18.1v-5.7Zm8.4 0H21v8.1l-9.6-1.3v-6.8Z"/></svg>
+            Baixar para Windows
+          </a>
+          <a class="portable" href="https://github.com/MaximilianoAlejandroAlbareda/sinal/releases/latest/download/com.sinal.desktop-win-Portable.zip">Baixar versão portátil (.zip)</a>
+        </div>
+        <p class="download-meta">
+          <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>Windows 10 e 11</span>
+          <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>Atualização pelo próprio app</span>
+          <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>Versão <!-- sinal:versao:inicio -->0.13.0<!-- sinal:versao:fim --></span>
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <footer class="footer">
+    <div class="footer-inner">
+      <span class="brand">
+        <svg viewBox="0 0 28 28" aria-hidden="true"><rect x="1" y="8" width="2" height="12" rx="1" fill="currentColor"/><rect x="5" y="5.5" width="2" height="17" rx="1" fill="currentColor"/><rect x="9" y="8" width="2" height="12" rx="1" fill="currentColor"/><rect x="13" y="11.5" width="2" height="5" rx="1" fill="currentColor"/><rect x="17" y="10.5" width="2" height="7" rx="1" fill="currentColor"/><rect x="21" y="7" width="2" height="14" rx="1" fill="currentColor"/><rect x="25" y="4" width="2" height="20" rx="1" fill="currentColor"/></svg>
+        <b>SINAL</b>
+      </span>
+      <span class="footer-version">Versão <!-- sinal:versao:inicio -->0.13.0<!-- sinal:versao:fim --></span>
+      <nav class="footer-links" aria-label="Rodapé">
+        <a href="#novidades">Novidades</a>
+        <a href="#baixar">Baixar</a>
+      </nav>
+    </div>
+  </footer>
+</div>
+</body>
+</html>
