@@ -65,4 +65,15 @@ describe('site', () => {
     expect(readFileSync(font).equals(readFileSync(join(root, 'src/assets/fonts/inter-latin-wght-normal.woff2')))).toBe(true)
     expect(readFileSync(license).equals(readFileSync(join(root, 'src/assets/fonts/OFL.txt')))).toBe(true)
   })
+
+  it('publica o site no Cloudflare Pages no projeto sinal-site', () => {
+    const workflow = readFileSync(join(root, '.github/workflows/site.yml'), 'utf8')
+    expect(workflow).toContain('cloudflare/wrangler-action@v4')
+    expect(workflow).toContain('pages deploy site --project-name=sinal-site')
+    expect(workflow).toContain('secrets.CLOUDFLARE_API_TOKEN')
+    expect(workflow).toContain('secrets.CLOUDFLARE_ACCOUNT_ID')
+    expect(workflow).not.toContain('actions/deploy-pages')
+    expect(workflow).not.toContain('github-pages')
+    expect(html).not.toContain('github.io')
+  })
 })

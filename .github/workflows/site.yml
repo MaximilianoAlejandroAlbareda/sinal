@@ -1,4 +1,4 @@
-name: Site (GitHub Pages)
+name: Site (Cloudflare Pages)
 
 on:
   push:
@@ -8,15 +8,13 @@ on:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
-  group: pages
+  group: site-pages
   cancel-in-progress: false
 
 jobs:
-  build:
+  deploy:
     runs-on: ubuntu-latest
 
     steps:
@@ -31,23 +29,9 @@ jobs:
       - name: Gerar dados do site
         run: bun scripts/site-data.mjs
 
-      - name: Configurar Pages
-        uses: actions/configure-pages@v5
-
-      - name: Enviar artefato
-        uses: actions/upload-pages-artifact@v3
+      - name: Publicar no Cloudflare Pages
+        uses: cloudflare/wrangler-action@v4
         with:
-          path: site
-
-  deploy:
-    needs: build
-    runs-on: ubuntu-latest
-
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-
-    steps:
-      - name: Publicar no GitHub Pages
-        id: deployment
-        uses: actions/deploy-pages@v4
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy site --project-name=sinal-site
