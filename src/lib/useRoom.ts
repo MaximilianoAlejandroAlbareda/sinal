@@ -13,6 +13,8 @@ import { qualityProfile, readSettings, SETTINGS_EVENT, type Quality } from './se
 import { debugLog, infoLog, incrementMetric, recordMetric, warnLog } from './diagnostics'
 import type { DeliveredRoles } from './stage'
 import { initialAdaptiveState, planAdaptive, type AdaptiveSample, type AdaptiveState } from './adaptive'
+import { isNativeTrack, isTrackIdle, needsTrackConstraints, sourceInfoFor } from './captureConfig'
+import { adaptiveSourceFps, createFpsCeiling, stepFpsCeiling } from './nativeCapture'
 import {
   audioRoleForMid,
   connKey,
@@ -207,7 +209,7 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
   >(new Map())
   const offerToRef = useRef<(peerId: string) => Promise<void>>(async () => {})
   const tunedSourceFpsRef = useRef<Map<string, number>>(new Map())
-  const sourceFpsStableRef = useRef<Map<string, { last: number; count: number }>>(new Map())
+  const sourceFpsCeilingRef = useRef<Map<string, ReturnType<typeof createFpsCeiling>>>(new Map())
 
   const send = useCallback((message: Record<string, unknown>) => {
     sigRef.current?.send(message)
@@ -264,7 +266,7 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
     candidateQueue.current.delete(key)
     adaptivePrevRef.current.delete(key)
     tunedSourceFpsRef.current.delete(key)
-    sourceFpsStableRef.current.delete(key)
+    sourceFpsCeilingRef.current.delete(key)
     pc.close()
   }, [])
 
@@ -285,17 +287,13 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
   const tuneSender = useCallback(
     async (key: string, sender: RTCRtpSender, viewers: number, role: VideoRole, fpsOverride = 0) => {
       const track = role === 'camera' ? publishedRef.current.camera : publishedRef.current.screen
-      const settings = track?.getSettings()
-      const sourceFps = Number(settings?.frameRate ?? 0) || fpsOverride
+      const info = sourceInfoFor(track)
+      const sourceFps = fpsOverride > 0 ? fpsOverride : info.fps
       if (role === 'screen') tunedSourceFpsRef.current.set(key, sourceFps)
-      await tuneVideoSender(
-        sender,
-        viewers,
-        Number(settings?.height ?? 0),
-        role,
-        quality,
-        { width: Number(settings?.width ?? 0), fps: sourceFps },
-      )
+      await tuneVideoSender(sender, viewers, info.height, role, quality, {
+        width: info.width,
+        fps: sourceFps,
+      })
     },
     [quality],
   )
@@ -359,7 +357,9 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
     const screen = publishedRef.current.screen
     if (screen) {
       screen.contentHint = profile.contentHint
-      void screen.applyConstraints({ frameRate: { ideal: profile.fps, max: profile.fps } }).catch(() => {})
+      if (needsTrackConstraints(screen)) {
+        void screen.applyConstraints({ frameRate: { ideal: profile.fps, max: profile.fps } }).catch(() => {})
+      }
     }
     retune()
   }, [quality, retune])
@@ -1178,7 +1178,8 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
 
           const source = entries.find((entry) => entry.type === 'media-source' && entry.kind === 'video')
           if (role === 'screen' && source && typeof source.framesPerSecond === 'number') {
-            captureFps = Math.round(source.framesPerSecond)
+            const track = publishedRef.current.screen
+            captureFps = Math.round(isTrackIdle(track) ? sourceInfoFor(track).fps : source.framesPerSecond)
           }
 
           const bytes = Number(video.bytesSent ?? 0) - Number(video.retransmittedBytesSent ?? 0)
@@ -1301,16 +1302,19 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
         if (row.limiter) recordMetric('rtc.limiter.' + row.limiter, 1)
       }
 
-      const screenSettings = publishedRef.current.screen?.getSettings()
       const cameraSettings = publishedRef.current.camera?.getSettings()
       const describe = (settings?: MediaTrackSettings) =>
         settings?.width && settings?.height
           ? { width: settings.width, height: settings.height, fps: Math.round(settings.frameRate ?? 0) }
           : null
+      const screenInfo = publishedRef.current.screen ? sourceInfoFor(publishedRef.current.screen) : null
 
       setStats({
         outKbps: Math.round(total),
-        capture: describe(screenSettings),
+        capture:
+          screenInfo && screenInfo.width && screenInfo.height
+            ? { width: screenInfo.width, height: screenInfo.height, fps: Math.round(screenInfo.fps) }
+            : null,
         camera: describe(cameraSettings),
         peers: rows,
         sentFrames: sent,
@@ -1403,6 +1407,21 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
         const appliedCapKbps = Math.round(Number(senderParams?.encodings?.[0]?.maxBitrate ?? 0) / 1000)
         const feedback = receiverFeedbackRef.current.get(key)
         const receiverAgeMs = feedback ? Math.round(performance.now() - feedback.receivedAt) : null
+        const localScreen = localStreamRef.current?.getVideoTracks()[0]
+        const screenIdle = isTrackIdle(localScreen)
+        const storedSourceFps = sourceInfoFor(localScreen).fps
+        const rawSourceFps = isNativeTrack(localScreen)
+          ? storedSourceFps
+          : Number(mediaSource?.framesPerSecond ?? 0) || storedSourceFps
+        let realSourceFps = rawSourceFps
+        if (!screenIdle && rawSourceFps > 0) {
+          const stepped = stepFpsCeiling(
+            sourceFpsCeilingRef.current.get(key) ?? createFpsCeiling(),
+            rawSourceFps,
+          )
+          sourceFpsCeilingRef.current.set(key, stepped.state)
+          realSourceFps = stepped.ceiling
+        }
         const current: AdaptiveSample = {
           at: performance.now(),
           kbps: Math.round(kbps),
@@ -1422,11 +1441,9 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
           role: 'screen',
           width: Number(video.frameWidth ?? 0),
           height: Number(video.frameHeight ?? 0),
-          sourceFps: Number(
-            mediaSource?.framesPerSecond ??
-              localStreamRef.current?.getVideoTracks()[0]?.getSettings().frameRate ??
-              0,
-          ),
+          sourceFps: screenIdle
+            ? storedSourceFps
+            : adaptiveSourceFps(realSourceFps, qualityProfile(quality).fps),
           powerEfficient:
             typeof video.powerEfficientEncoder === 'boolean' ? video.powerEfficientEncoder : null,
           rttMs:
@@ -1447,18 +1464,10 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
         }
 
         let retuneFps = 0
-        if (current.sourceFps > 0) {
-          const stable = sourceFpsStableRef.current.get(key)
-          if (stable && Math.abs(current.sourceFps - stable.last) < 2) {
-            stable.last = current.sourceFps
-            stable.count += 1
-          } else {
-            sourceFpsStableRef.current.set(key, { last: current.sourceFps, count: 1 })
-          }
+        if (!screenIdle && realSourceFps > 0) {
           const tuned = tunedSourceFpsRef.current.get(key) ?? 0
-          const samples = sourceFpsStableRef.current.get(key)?.count ?? 0
-          if (samples >= 3 && (tuned <= 0 || Math.abs(tuned - current.sourceFps) >= 2)) {
-            retuneFps = current.sourceFps
+          if (tuned <= 0 || Math.abs(tuned - realSourceFps) >= 2) {
+            retuneFps = realSourceFps
           }
         }
         if (retuneFps > 0) {
@@ -1470,6 +1479,20 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
             if (applied.fpsCap !== qualityProfile(quality).fps)
               await setSenderFramerate(sender, applied.fpsCap)
           }
+        }
+        if (screenIdle) {
+          const idleState = adaptiveRef.current.get(key)
+          if (idleState) {
+            idleState.qpHighSince = null
+            idleState.qpLowSince = null
+            idleState.lowSince = null
+            idleState.receiverWeakSince = null
+          }
+          const ceiling = sourceFpsCeilingRef.current.get(key)
+          if (ceiling && (ceiling.rise > 0 || ceiling.fall > 0)) {
+            sourceFpsCeilingRef.current.set(key, { ...ceiling, rise: 0, fall: 0 })
+          }
+          continue
         }
 
         const state = adaptiveRef.current.get(key) ?? initialAdaptiveState(qualityProfile(quality).fps)

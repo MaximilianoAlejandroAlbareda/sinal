@@ -10,3 +10,6 @@ Thumbs.db
 .cloud-attachments/
 .freebuff/
 electron/google-config.json
+
+build/native/
+native/capture/target/

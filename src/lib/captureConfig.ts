@@ -76,17 +76,71 @@ export function resolveAudioMode(options: {
   return match ? { kind: 'app', pid: match.pid } : { kind: 'none' }
 }
 
+export type TrackSourceInfo = { width: number; height: number; fps: number }
+
+const trackInfo = new WeakMap<MediaStreamTrack, TrackSourceInfo>()
+const nativeTracks = new WeakSet<MediaStreamTrack>()
+const idleTracks = new WeakSet<MediaStreamTrack>()
+
+function validNumber(value: unknown): number {
+  const number = Number(value)
+  return Number.isFinite(number) && number > 0 ? number : 0
+}
+
+export function setTrackSourceInfo(track: MediaStreamTrack, info: Partial<TrackSourceInfo>) {
+  const previous = trackInfo.get(track) ?? { width: 0, height: 0, fps: 0 }
+  nativeTracks.add(track)
+  trackInfo.set(track, {
+    width: validNumber(info.width) || previous.width,
+    height: validNumber(info.height) || previous.height,
+    fps: validNumber(info.fps) || previous.fps,
+  })
+}
+
+export function isNativeTrack(track: MediaStreamTrack | null | undefined): boolean {
+  return Boolean(track && nativeTracks.has(track))
+}
+
+export function needsTrackConstraints(track: MediaStreamTrack | null | undefined): boolean {
+  return !isNativeTrack(track)
+}
+
+export function setTrackIdle(track: MediaStreamTrack, idle: boolean) {
+  if (idle) idleTracks.add(track)
+  else idleTracks.delete(track)
+}
+
+export function isTrackIdle(track: MediaStreamTrack | null | undefined): boolean {
+  return Boolean(track && idleTracks.has(track))
+}
+
+export function closedSourceMessage(sourceName: string): string {
+  const name = String(sourceName || '').trim()
+  return name ? `A janela transmitida foi fechada: ${name}` : 'A janela transmitida foi fechada.'
+}
+
+export function sourceInfoFor(track: MediaStreamTrack | null | undefined): TrackSourceInfo {
+  const settings: MediaTrackSettings = track?.getSettings?.() ?? {}
+  const stored = track ? trackInfo.get(track) : undefined
+  return {
+    width: validNumber(settings.width) || stored?.width || 0,
+    height: validNumber(settings.height) || stored?.height || 0,
+    fps: validNumber(settings.frameRate) || stored?.fps || 0,
+  }
+}
+
 export function describeVideoTrack(stream: MediaStream | null | undefined) {
   const track = stream?.getVideoTracks()[0]
   if (!track) return null
   const settings: MediaTrackSettings & { displaySurface?: string } = track.getSettings()
+  const info = sourceInfoFor(track)
   return {
     label: track.label,
     readyState: track.readyState,
     muted: track.muted,
-    width: Number(settings.width ?? 0),
-    height: Number(settings.height ?? 0),
-    frameRate: Number(settings.frameRate ?? 0),
+    width: info.width,
+    height: info.height,
+    frameRate: info.fps,
     displaySurface: String(settings.displaySurface ?? ''),
   }
 }

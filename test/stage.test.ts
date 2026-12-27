@@ -156,6 +156,18 @@ describe('planStageTiles', () => {
     expect(tiles[0].name).toBe('Max1')
   })
 
+  it('preview local com a tela encerrada e sem câmera não gera tile', () => {
+    const screen = fakeStream({ video: ['ended'] })
+    const tiles = planStageTiles({
+      self: { screen, camera: null, name: 'Max1', client: 'c1' },
+      peers: [],
+      remoteStreams: new Map(),
+      delivered: new Map(),
+    })
+
+    expect(tiles).toHaveLength(0)
+  })
+
   it('preview local com tela e câmera mantém a câmera no PiP', () => {
     const screen = fakeStream({ video: ['live'] })
     const camera = fakeStream({ video: ['live'] })

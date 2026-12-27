@@ -5,6 +5,7 @@ import {
   CAPTURE_VIDEO,
   cameraConstraints,
   captureVideoFor,
+  closedSourceMessage,
   matchAudioApp,
   micConstraints,
   resolveAudioMode,
@@ -15,6 +16,15 @@ const apps = [
   { pid: 20, name: 'Google Chrome' },
   { pid: 30, name: 'A' },
 ]
+
+describe('closedSourceMessage', () => {
+  it('mostra um erro visível com o nome da janela fechada', () => {
+    expect(closedSourceMessage('message.txt — Bloco de notas')).toBe(
+      'A janela transmitida foi fechada: message.txt — Bloco de notas',
+    )
+    expect(closedSourceMessage('')).toBe('A janela transmitida foi fechada.')
+  })
+})
 
 describe('matchAudioApp', () => {
   it('casa pelo nome do executável sem extensão', () => {

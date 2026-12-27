@@ -8,6 +8,7 @@ import {
   CAPTURE_AUDIO,
   captureVideoFor,
   cameraConstraints,
+  closedSourceMessage,
   describeAudioTracks,
   describeVideoTrack,
   micConstraints,
@@ -312,10 +313,19 @@ function RoomView({
   const lastRefitRef = useRef(0)
   const refitBusyRef = useRef(false)
   const refitRef = useRef<() => void>(() => {})
+  const restoreSourceRef = useRef<() => void>(() => {})
   const sentRef = useRef({ frames: -1, changedAt: 0, peers: 0 })
   const refitsRef = useRef<number[]>([])
 
-  const audio = useAudioCapture({ includeAudio, audioChoice, audioApps, quality: prefs.quality })
+  const audio = useAudioCapture({
+    includeAudio,
+    audioChoice,
+    audioApps,
+    quality: prefs.quality,
+    onNativeEnded: (sourceId) => {
+      if (sourceIdRef.current === sourceId) void restoreSourceRef.current()
+    },
+  })
   const audioWarning = audio.warning
 
   useEffect(() => {
@@ -936,6 +946,8 @@ function RoomView({
       infoLog('capture', 'captura anterior restaurada', { source: sourceName })
     } catch (err) {
       warnLog('capture', 'não foi possível restaurar a captura anterior', describeError(err))
+      setShareError(closedSourceMessage(sourceName))
+      if (localStream) endScreen()
     }
   }
 
@@ -987,6 +999,7 @@ function RoomView({
   async function refit() {
     const sourceId = sourceIdRef.current
     if (!sourceId || !window.sinal?.isDesktop) return
+    if (audio.hasNative()) return
     if (refitBusyRef.current) return
     const now = Date.now()
     if (now - lastRefitRef.current < 1500) return
@@ -1025,6 +1038,12 @@ function RoomView({
   useEffect(() => {
     refitRef.current = () => {
       void refit()
+    }
+  })
+
+  useEffect(() => {
+    restoreSourceRef.current = () => {
+      void restoreSource()
     }
   })
 

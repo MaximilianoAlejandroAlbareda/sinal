@@ -44,6 +44,7 @@ function writeGoogleConfig() {
 
 writeGoogleConfig()
 
+run('node scripts/build-native.mjs')
 run('bun run build')
 run('bun run package:dir')
 
