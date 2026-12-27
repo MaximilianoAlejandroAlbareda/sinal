@@ -135,7 +135,6 @@ a { color: inherit; text-decoration: none; }
   height: 660px;
   transform: translateX(-50%);
   background: radial-gradient(50% 50% at 50% 50%, rgba(139, 92, 246, .30), transparent 70%);
-  filter: blur(10px);
   pointer-events: none;
   animation: drift 12s ease-in-out infinite alternate;
 }
@@ -154,17 +153,22 @@ a { color: inherit; text-decoration: none; }
 
 .hero > * { position: relative; z-index: 1; }
 
+.hero.is-off *,
+.hero.is-off *::before,
+.hero.is-off *::after,
+.hero.is-off::before,
+.hero.is-off::after { animation-play-state: paused; }
+
 .hero .orb {
   position: absolute;
   z-index: 0;
   border-radius: 50%;
-  filter: blur(64px);
   pointer-events: none;
 }
 
-.hero .orb.o1 { width: 300px; height: 300px; left: 3%; top: 24%; background: rgba(139, 92, 246, .22); animation: floaty 9s ease-in-out infinite; }
-.hero .orb.o2 { width: 240px; height: 240px; right: 2%; top: 38%; background: rgba(56, 189, 248, .15); animation: floaty 11s ease-in-out infinite reverse; }
-.hero .orb.o3 { width: 210px; height: 210px; left: 44%; top: 2%; background: rgba(240, 171, 252, .13); animation: floaty 13s ease-in-out infinite; }
+.hero .orb.o1 { width: 300px; height: 300px; left: 3%; top: 24%; background: radial-gradient(circle, rgba(139, 92, 246, .22), rgba(139, 92, 246, 0) 72%); animation: floaty 9s ease-in-out infinite; }
+.hero .orb.o2 { width: 240px; height: 240px; right: 2%; top: 38%; background: radial-gradient(circle, rgba(56, 189, 248, .15), rgba(56, 189, 248, 0) 72%); animation: floaty 11s ease-in-out infinite reverse; }
+.hero .orb.o3 { width: 210px; height: 210px; left: 44%; top: 2%; background: radial-gradient(circle, rgba(240, 171, 252, .13), rgba(240, 171, 252, 0) 72%); animation: floaty 13s ease-in-out infinite; }
 
 .eyebrow {
   display: inline-flex;
@@ -280,7 +284,6 @@ a { color: inherit; text-decoration: none; }
   position: absolute;
   inset: 8% -5% -10%;
   background: radial-gradient(50% 50% at 50% 45%, rgba(139, 92, 246, .26), transparent 72%);
-  filter: blur(20px);
   pointer-events: none;
   animation: glow-pulse 6s ease-in-out infinite;
 }
@@ -504,8 +507,7 @@ a { color: inherit; text-decoration: none; }
   padding: 0 11px 0 5px;
   border: 1px solid rgba(255, 255, 255, .12);
   border-radius: 999px;
-  background: rgba(6, 7, 9, .62);
-  backdrop-filter: blur(14px);
+  background: rgba(6, 7, 9, .78);
   font-size: 12px;
   font-weight: 600;
 }
@@ -537,7 +539,6 @@ a { color: inherit; text-decoration: none; }
   border-radius: 999px;
   background: rgba(11, 13, 16, .94);
   box-shadow: 0 22px 55px rgba(0, 0, 0, .6);
-  backdrop-filter: blur(18px);
   white-space: nowrap;
 }
 

@@ -27,6 +27,10 @@ if (!reduceMotion) {
 
   const hero = document.querySelector('.hero')
   const appWin = document.querySelector('.app-win')
+  const pauseOffscreen = () => hero.classList.toggle('is-off', hero.getBoundingClientRect().bottom <= 0)
+  pauseOffscreen()
+  window.addEventListener('scroll', pauseOffscreen, { passive: true })
+  window.addEventListener('resize', pauseOffscreen)
   hero.addEventListener('pointermove', (event) => {
     if (event.pointerType === 'touch') return
     const rect = hero.getBoundingClientRect()
