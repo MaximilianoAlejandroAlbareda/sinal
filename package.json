@@ -9,6 +9,8 @@
     "build": "vite build",
     "typecheck": "tsc --noEmit",
     "test": "bun test",
+    "site:data": "bun scripts/site-data.mjs",
+    "site:check": "bun scripts/site-data.mjs --check",
     "server": "node server/cli.js",
     "app": "vite build && electron .",
     "app:dev": "electron .",
