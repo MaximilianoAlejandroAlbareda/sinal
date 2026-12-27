@@ -84,10 +84,10 @@ Cada item traz a recomendação curta e a escolha registrada.
 
 Feito na branch `feat/captura-windows-capture` (commits na branch, sem push):
 
-- Crate `native/capture` com `windows-capture` 2.0.1: WGC por handle de janela (`hwnd`) ou por monitor (nome do display e índice), intervalo mínimo fixo de 8 ms, pool de 3 texturas com redimensionamento (nova geração de texturas), parada limpa e erros legíveis. Cursor ligado em tela e em janela.
+- Crate `native/capture` com `windows-capture` 2.0.1: WGC por handle de janela (`hwnd`) ou por monitor (ponto físico dentro da tela escolhida), intervalo mínimo fixo de 8 ms, pool de 3 texturas com redimensionamento (nova geração de texturas), parada limpa e erros legíveis. Cursor ligado em tela e em janela.
 - Cursor em janela (2026-12-21): `WINDOW_CURSOR = true` em `electron/capture-source.js`. Testado no The Bazaar com o app real: a janela do jogo na transmissão mostrou o desenho correto do mouse do jogo, e não o cursor padrão. O desenho próprio do cursor no módulo nativo fica descartado por enquanto. `createCapture` não bloqueia; avisa texturas, quadros e fim por callbacks.
 - `scripts/build-native.mjs` compila com Rust MSVC x64 para `build/native/sinal_capture_native.node` (fora do repositório) e falha com mensagem clara se faltar Rust. `scripts/package.mjs` chama esse script antes do build; `package.json` copia o `.node` por `extraResources`.
-- `electron/capture-source.js`: escolha da fonte pelo `id` do Chromium (`window:<hwnd>` e `screen:<display_id>`, com o nome do display achado em `screen.getAllDisplays()`).
+- `electron/capture-source.js`: escolha da fonte pelo `id` do Chromium (`window:<hwnd>` e `screen:<índice>`, com o monitor achado em `screen.getAllDisplays()` pelo `display_id` que vem na lista de fontes).
 - `electron/native-capture.js`: serviço do processo principal com iniciar, parar, trocar fonte, importar e enviar texturas, confirmar texturas só depois do aviso do renderer, ignorar avisos de captura antiga, timeout de 5 s para o primeiro quadro, fallback quando o módulo falta ou a captura termina sozinha, liberação de texturas e religação depois do bloqueio de tela (`unlock-screen`).
 - Decisão 2 verificada sem janela oculta: com `contextIsolation: true`, `sandbox: true` e `nodeIntegration: false`, o preload ainda acessa `sharedTexture` e `VideoTrackGenerator`, e um `VideoFrame` transferido por `postMessage` do preload chega inteiro à página. A janela principal mantém essas opções, agora com `sandbox: true` explícito.
 - `electron/preload.js`: só com a chave expõe `startNativeCapture` e `stopNativeCapture`; importa as texturas, recebe os quadros e os entrega à página por `postMessage`; limpa e libera texturas ao parar, falhar ou trocar de fonte.
@@ -144,7 +144,23 @@ App de desenvolvimento com `SINAL_CAPTURE_NATIVE=on` (conta `teste`, sala `N2L5`
 - Ciclo pausar/retomar/encerrar 10×: 11 capturas nativas iniciadas (1 inicial + 10), 10 encerradas pelo usuário, 0 términos por queda, 0 falhas, 0 `Uncaught` no renderer. `capture.startAttempts 11` e `capture.videoHeight 1095` no diagnóstico. Do clique na fonte até `captura por aplicativo pronta` foram cerca de 0,5–0,7 s nos logs. O picker só lista a janela quando ela está visível: com o jogo em primeiro plano cobrindo-a, a janela do Bloco de notas saiu da lista até ser trazida para a frente.
 - Desempenho básico: com a janela do Bloco de notas parada transmitida, os 6 processos do Electron somaram 0,8% de CPU (12 núcleos) e 620,6 MB de memória de trabalho em 10 s. Sem comparação com a captura do Chromium nem com cena animada.
 
+### Correções da revisão do PR 55 (2026-12-27)
+
+A revisão achou cinco problemas, todos corrigidos na branch, um commit para cada:
+
+1. Handles de textura: cada troca de tamanho deixava 3 handles abertos (medido no módulo: 328 handles sem redimensionar, 412 a 418 com cerca de 30 redimensionamentos). O módulo passou a fechá-los depois da importação pelo Electron, que trabalha com uma cópia, e fecha os restantes ao parar.
+2. Monitor: a escolha usava o número do id como posição na lista e o nome da tela, o que podia pegar a tela errada, e com nomes iguais pegava sempre a primeira. Agora usa o `display_id`.
+3. Redimensionamento: o quadro que chegava antes da confirmação das texturas novas era descartado; numa janela parada ele é o único. Agora fica guardado e é entregue na confirmação.
+4. Versões do Windows: captura sem borda, intervalo mínimo e janelas secundárias só são pedidos quando o sistema oferece. No Windows 10 a borda do sistema pode aparecer, como previsto na decisão 9.
+5. Troca rápida de fonte: os avisos levam o número do pedido, e uma captura interrompida não desliga a nativa para aquela fonte.
+
+Testado no Windows 11 26H2 com o Electron 43.10.0, o preload e o serviço reais em janela oculta, sem abrir o app: Tela 1 em 1920×1080 e Tela 2 em 1366×768; 30 redimensionamentos na Tela 2 com 1088 handles antes e depois no processo principal, e último quadro no tamanho final (786×393); na troca rápida só chegaram quadros da segunda fonte. `bun run typecheck`: 0 erros. `bun test`: 318 passando.
+
+Os erros de estatística do `stopCapture` (25 no teste do pacote) têm uma causa conhecida: na Tela 1 o Windows repete timestamps, o módulo soma 1 µs e entrega o quadro normalmente.
+
 Ainda falta:
+
+- Testar a correção 4 num Windows 10 e a correção 2 com escala diferente de 100% e com monitores de mesmo nome.
 
 - Testar no app real: UAC e bloqueio de tela, troca de resolução/escala/DPI, desconectar monitor, desempenho comparado ao Chromium (CPU, GPU, memória, tempo até o primeiro quadro), transmissão de 30 minutos e bandeja, Windows 10 e 11, app `win-unpacked` e instalado, monitor HDR/10 bits real.
 - Revisar os canais IPC novos e o `.node` no antivírus/SmartScreen.
