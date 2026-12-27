@@ -262,7 +262,7 @@ describe('createNativeCapture', () => {
     expect((await promise).ok).toBe(true)
   })
 
-  it('troca as texturas quando a janela redimensiona e descarta o quadro antigo', async () => {
+  it('troca as texturas quando a janela redimensiona, guarda o quadro novo e descarta o antigo', async () => {
     const { service, webContents, calls, channelPayloads, lastCreate, deliverTextures } = setup()
     const promise = service.start(webContents, 'window:777:0')
     await deliverTextures(texturesInfo(1, 1280, 720, 3))
@@ -276,6 +276,26 @@ describe('createNativeCapture', () => {
     expect(calls.released).toEqual(['tex-1', 'tex-2', 'tex-3'])
     lastCreate().onFrame(null, { slot: 0, timestamp: 20, generation: 2 })
     lastCreate().onFrame(null, { slot: 0, timestamp: 30, generation: 1 })
+    expect(channelPayloads('native-capture:frame')).toEqual([
+      { session: 1, slot: 0, timestamp: 10 },
+      { session: 1, slot: 0, timestamp: 20 },
+    ])
+  })
+
+  it('entrega o último quadro da janela que fica parada depois de redimensionar duas vezes', async () => {
+    const { service, webContents, channelPayloads, lastCreate, deliverTextures } = setup()
+    const promise = service.start(webContents, 'window:777:0')
+    await deliverTextures(texturesInfo(1, 1280, 720, 3))
+    service.confirmTextures({ session: 1, batch: 1 })
+    await promise
+    lastCreate().onTextures(null, texturesInfo(2, 1400, 800, 3))
+    lastCreate().onFrame(null, { slot: 0, timestamp: 10, generation: 2 })
+    lastCreate().onTextures(null, texturesInfo(3, 1600, 900, 3))
+    lastCreate().onFrame(null, { slot: 0, timestamp: 20, generation: 3 })
+    for (let i = 0; i < 3 && channelPayloads('native-capture:textures').length < 2; i += 1) await flush()
+    service.confirmTextures({ session: 1, batch: 2 })
+    await flush()
+    service.confirmTextures({ session: 1, batch: 3 })
     expect(channelPayloads('native-capture:frame')).toEqual([
       { session: 1, slot: 0, timestamp: 20 },
     ])

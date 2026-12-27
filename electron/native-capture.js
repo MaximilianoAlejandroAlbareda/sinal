@@ -86,6 +86,7 @@ function createNativeCapture(deps) {
     current.pendingBatch = null
     current.activeBatch = null
     current.activeRustGeneration = null
+    current.heldFrame = null
     current.armed = false
     return stats
   }
@@ -209,7 +210,12 @@ function createNativeCapture(deps) {
     if (!isCurrent(current, runId)) return
     if (err || !frame) return
     if (!current.armed || !current.activeBatch) return
-    if (Number(frame.generation) !== current.activeRustGeneration) return
+    const generation = Number(frame.generation)
+    if (generation > current.activeRustGeneration) {
+      current.heldFrame = frame
+      return
+    }
+    if (generation !== current.activeRustGeneration) return
     const slot = Number(frame.slot)
     if (!Number.isInteger(slot) || slot < 0 || slot >= current.activeBatch.slots) return
     send(current.webContents, 'native-capture:frame', {
@@ -231,6 +237,7 @@ function createNativeCapture(deps) {
     const runId = current.runId
     current.armed = false
     current.activeRustGeneration = null
+    current.heldFrame = null
     clearTimer(current)
     armTimer(current, current.started ? 'sem novas texturas em 5 s' : 'sem primeiro quadro em 5 s')
     try {
@@ -278,6 +285,7 @@ function createNativeCapture(deps) {
       pendingBatch: null,
       activeBatch: null,
       activeRustGeneration: null,
+      heldFrame: null,
       armed: false,
       stopping: false,
       started: false,
@@ -316,6 +324,11 @@ function createNativeCapture(deps) {
       }
     }
     if (previous) releaseImports(previous.imports)
+    const held = current.heldFrame
+    if (held && Number(held.generation) <= batch.rustGeneration) {
+      current.heldFrame = null
+      handleFrame(current, current.runId, null, held)
+    }
     if (!current.started) {
       current.started = true
       finishStart(current, {
