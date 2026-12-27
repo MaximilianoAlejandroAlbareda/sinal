@@ -30,7 +30,7 @@ use windows::Win32::UI::WindowsAndMessaging::{PostThreadMessageW, WM_QUIT};
 
 use windows_capture::capture::{Context, GraphicsCaptureApiHandler};
 use windows_capture::frame::Frame;
-use windows_capture::graphics_capture_api::InternalCaptureControl;
+use windows_capture::graphics_capture_api::{GraphicsCaptureApi, InternalCaptureControl};
 use windows_capture::monitor::Monitor;
 use windows_capture::settings::{
     ColorFormat, CursorCaptureSettings, DirtyRegionSettings, DrawBorderSettings,
@@ -486,13 +486,29 @@ fn run_wgc(
     cursor_label: String,
     pool_size: usize,
 ) {
-    let cursor = if opts.cursor {
+    let cursor = if !opts.cursor {
+        CursorCaptureSettings::WithoutCursor
+    } else if GraphicsCaptureApi::is_cursor_settings_supported().unwrap_or(false) {
         CursorCaptureSettings::WithCursor
     } else {
-        CursorCaptureSettings::WithoutCursor
+        CursorCaptureSettings::Default
     };
-    let min_settings =
-        MinimumUpdateIntervalSettings::Custom(Duration::from_millis(MIN_INTERVAL_MS));
+    let border = if GraphicsCaptureApi::is_border_settings_supported().unwrap_or(false) {
+        DrawBorderSettings::WithoutBorder
+    } else {
+        DrawBorderSettings::Default
+    };
+    let secondary = if GraphicsCaptureApi::is_secondary_windows_supported().unwrap_or(false) {
+        SecondaryWindowSettings::Exclude
+    } else {
+        SecondaryWindowSettings::Default
+    };
+    let min_settings = if GraphicsCaptureApi::is_minimum_update_interval_supported().unwrap_or(false)
+    {
+        MinimumUpdateIntervalSettings::Custom(Duration::from_millis(MIN_INTERVAL_MS))
+    } else {
+        MinimumUpdateIntervalSettings::Default
+    };
     let unsupported = Arc::new(AtomicBool::new(false));
     let source = if opts.source == "window" {
         resolve_window(&opts).map(CaptureSource::Window)
@@ -543,8 +559,8 @@ fn run_wgc(
         CaptureSource::Window(window) => WgcCapture::start(Settings::new(
             window,
             cursor,
-            DrawBorderSettings::WithoutBorder,
-            SecondaryWindowSettings::Exclude,
+            border,
+            secondary,
             min_settings,
             DirtyRegionSettings::Default,
             ColorFormat::Bgra8,
@@ -553,8 +569,8 @@ fn run_wgc(
         CaptureSource::Monitor(monitor) => WgcCapture::start(Settings::new(
             monitor,
             cursor,
-            DrawBorderSettings::WithoutBorder,
-            SecondaryWindowSettings::Exclude,
+            border,
+            secondary,
             min_settings,
             DirtyRegionSettings::Default,
             ColorFormat::Bgra8,
