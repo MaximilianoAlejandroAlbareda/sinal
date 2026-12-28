@@ -217,11 +217,56 @@ Teste no app, na Tela 2 (60 Hz) e sem jogo, uma rodada por caso:
 
 A parada de 5 s não apareceu em nenhuma das duas versões, então falta confirmar com o jogo. Os 74 descartes ocorreram com a imagem reduzida; a versão antiga teve 31 em outra cena.
 
+### Banda, travadas e resolução (2026-12-28)
+
+Segundo teste com o Valorant, na `e9cf03b`: o limite do Chromium ficou em 120, e não houve parada de 1 s ou mais. As duas capturas ficaram com ~6 Mb/s de banda estimada, mesmo no mesmo PC e sem perda, com travadas a cada 5 s. A nova ficou em 640×360 na maior parte do tempo.
+
+Causas:
+
+- Travadas e banda baixa: a sondagem de banda do WebRTC, que repete a cada 5 s. Mudar o intervalo mudou o ritmo das quedas.
+- Resolução baixa na captura nova: primeiro o WebRTC reduzia por QP alto e não voltava. Com `maintain-resolution`, quem reduzia era o adaptativo do app, aos 5 s, com a banda ainda subindo; a volta exigia 95% do fps da fonte por 5 s, o que quase nunca acontecia.
+
+Terceiro teste com o Valorant, versão temporária com sondagem de 30 s e `maintain-resolution` na captura nova (valores do segundo teste entre parênteses):
+
+| | Captura nova | Chromium |
+| --- | --- | --- |
+| FPS do jogo, lido na tela | 109 e 122 | 108 e 107 |
+| fps enviado | 82 e 83 (67 e 66) | 56 e 55 (57 e 56) |
+| Tempo travado por fase | 0 s (7,5 e 6,7 s) | 3,4 e 2,3 s (5,6 e 5,1 s) |
+| Banda estimada | 24 Mb/s (6) | 25 Mb/s (6 a 7) |
+| Bitrate enviado | 13,5 e 13,3 Mb/s (3,9 e 3,7) | 13,5 e 13,1 Mb/s (4,6 e 3,8) |
+
+A captura nova não pesou mais no jogo que o Chromium. No segundo teste, o usuário anotou 200 fps sem transmissão, 180–200 na nova, 100–120 e 90–110 no Chromium e 90–110 na nova de novo; essa diferença continua sem explicação. A GPU não limitou por calor, e a CPU do PC ficou entre 87% e 92% com transmissão, então ela é a suspeita, sem prova.
+
+Mudanças:
+
+- `electron/main.js`: `WebRTC-Bwe-ProbingConfiguration/alr_interval:30s/` em `force-fieldtrials`, para todas as capturas. É uma opção interna do Chromium: conferir a cada troca de versão do Electron.
+- Captura nova: `maintain-resolution`; o adaptativo não reduz a escala enquanto o alvo do encoder ainda bate picos novos (até 6 s depois do último) e volta com 85% do fps da fonte. O Chromium segue com as regras anteriores.
+
+Teste no app, sem jogo, na Tela 2, `b0ff193` contra `e9cf03b`; a internet limitada foi simulada com um retransmissor local (20 ms por sentido, fila de até 200 ms):
+
+| | Antes | Depois |
+| --- | --- | --- |
+| Nova: tempo em largura cheia, sem limite | 0% e 23% | 100% e 81% |
+| Nova: travadas, sem limite | 5 e 7 | 5 e 4 |
+| Chromium: travadas, sem limite | 1 e 6 | 0 e 0 |
+| Nova com 3 / 6 / 12 Mb/s: travadas | 4 / 6 / 2 | 0 / 0 / 3 |
+| Chromium com 3 / 6 / 12 Mb/s: travadas | 5 / 8 / 4 | 5 / 4 / 2 |
+| Banda volta a 6 Mb/s após queda para 3: nova | 21 e 9 s | 21 e 21 s |
+| Banda volta a 6 Mb/s após queda para 3: Chromium | 7 e 7 s | 16 e 3 s |
+
+Pioras conhecidas:
+
+- Com 3 Mb/s, a captura nova segura a resolução cheia com a imagem muito comprimida (QP 48) entre 6 e 12 s do início.
+- Em parte das vezes, o envio demora de 9 a 12 s a mais para notar que a banda voltou.
+- Com 6 Mb/s, a captura nova usou resolução menor, com QP melhor e sem travadas.
+
 Ainda falta:
 
-- Repetir a comparação com o Valorant, gravando `availableOutgoingBitrate`, RTT e o FPS do jogo por fase, e conferir a parada de 5 s e os quadros descartados.
-- Entender a banda estimada baixa (2,4 a 5,5 Mb/s, sem perda) que levou a captura nova a 640×360 em uma das fases.
-- A resolução ainda cai sem necessidade: quando a cena fica mais lenta, o fps estimado da fonte demora a descer e o adaptativo reduz a escala com QP 16.
+- Testar a versão final com o Valorant em 1920×1080 e com alguém assistindo pela internet real, inclusive Wi-Fi com perda e TURN. O envio subiu de ~4 para ~13 Mb/s, o que pode pesar com pouco upload ou vários espectadores.
+- Explicar a queda do FPS do jogo com transmissão.
+- Entender as travadas que sobram na captura nova sem limite de internet.
+- A parada de 5 s do primeiro teste não voltou, mas a causa não foi provada.
 - No `Automático`, o Chromium enviou ~32 fps com limite de 60 na Tela 2, antes e depois da correção. Causa desconhecida.
 - Repetir o bloqueio algumas vezes para ver se os handles restantes crescem.
 - Trocar ou desconectar o monitor principal com a captura parada e ligada.
