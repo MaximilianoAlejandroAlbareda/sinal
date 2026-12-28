@@ -14,7 +14,7 @@ import { debugLog, infoLog, incrementMetric, recordMetric, warnLog } from './dia
 import type { DeliveredRoles } from './stage'
 import { initialAdaptiveState, planAdaptive, type AdaptiveSample, type AdaptiveState } from './adaptive'
 import { isNativeTrack, isTrackIdle, needsTrackConstraints, sourceInfoFor } from './captureConfig'
-import { adaptiveSourceFps, createFpsCeiling, stepFpsCeiling } from './nativeCapture'
+import { adaptiveSourceFps, createFpsCeiling, resolveSourceFps } from './nativeCapture'
 import {
   audioRoleForMid,
   connKey,
@@ -290,10 +290,16 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
       const info = sourceInfoFor(track)
       const sourceFps = fpsOverride > 0 ? fpsOverride : info.fps
       if (role === 'screen') tunedSourceFpsRef.current.set(key, sourceFps)
-      await tuneVideoSender(sender, viewers, info.height, role, quality, {
-        width: info.width,
-        fps: sourceFps,
-      })
+      const applied = role === 'screen' ? adaptiveRef.current.get(key) : undefined
+      await tuneVideoSender(
+        sender,
+        viewers,
+        info.height,
+        role,
+        quality,
+        { width: info.width, fps: sourceFps },
+        { scale: applied?.scale, fpsCap: applied?.fpsCap },
+      )
     },
     [quality],
   )
@@ -309,17 +315,12 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
         if (role === 'screen' && track) {
           void swap.then(async () => {
             await tuneSender(key, sender, Math.max(1, outCount()), 'screen')
-            const state = adaptiveRef.current.get(key)
-            if (state) {
-              if (state.scale !== 1) await setSenderScale(sender, state.scale)
-              if (state.fpsCap !== qualityProfile(quality).fps) await setSenderFramerate(sender, state.fpsCap)
-            }
             ensureScreenDeliveryRef.current(key)
           })
         }
       }
     },
-    [outCount, quality, tuneSender],
+    [outCount, tuneSender],
   )
 
   const retune = useCallback(() => {
@@ -328,18 +329,10 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
       if (dirOf(key) !== 'out') continue
       const senders = sendersRef.current.get(key)
       if (!senders) continue
-      if (senders.screen.track) {
-        const screen = senders.screen
-        void tuneSender(key, screen, viewers, 'screen').then(() => {
-          const state = adaptiveRef.current.get(key)
-          if (!state) return
-          if (state.scale !== 1) void setSenderScale(screen, state.scale)
-          if (state.fpsCap !== qualityProfile(quality).fps) void setSenderFramerate(screen, state.fpsCap)
-        })
-      }
+      if (senders.screen.track) void tuneSender(key, senders.screen, viewers, 'screen')
       if (senders.camera.track) void tuneSender(key, senders.camera, viewers, 'camera')
     }
-  }, [outCount, quality, tuneSender])
+  }, [outCount, tuneSender])
 
   useEffect(() => {
     const onSettings = () => setQuality(readSettings().quality)
@@ -427,11 +420,6 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
       const viewers = Math.max(1, outCount())
       if (screenTx.sender.track) {
         await tuneSender(key, screenTx.sender, viewers, 'screen')
-        const state = adaptiveRef.current.get(key)
-        if (state) {
-          if (state.scale !== 1) await setSenderScale(screenTx.sender, state.scale)
-          if (state.fpsCap !== qualityProfile(quality).fps) await setSenderFramerate(screenTx.sender, state.fpsCap)
-        }
       }
       if (cameraTx.sender.track) await tuneSender(key, cameraTx.sender, viewers, 'camera')
       if (audioTx.sender.track) tuneAudioSender(audioTx.sender)
@@ -452,7 +440,7 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
       offerBusyRef.current.delete(key)
       if (offerPendingRef.current.delete(key)) void offerToRef.current(peerId)
     },
-    [closePc, outCount, quality, send, tuneSender],
+    [closePc, outCount, send, tuneSender],
   )
 
   useEffect(() => {
@@ -1410,18 +1398,12 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
         const localScreen = localStreamRef.current?.getVideoTracks()[0]
         const screenIdle = isTrackIdle(localScreen)
         const storedSourceFps = sourceInfoFor(localScreen).fps
-        const rawSourceFps = isNativeTrack(localScreen)
-          ? storedSourceFps
-          : Number(mediaSource?.framesPerSecond ?? 0) || storedSourceFps
-        let realSourceFps = rawSourceFps
-        if (!screenIdle && rawSourceFps > 0) {
-          const stepped = stepFpsCeiling(
-            sourceFpsCeilingRef.current.get(key) ?? createFpsCeiling(),
-            rawSourceFps,
-          )
-          sourceFpsCeilingRef.current.set(key, stepped.state)
-          realSourceFps = stepped.ceiling
-        }
+        const sourceFps = resolveSourceFps(sourceFpsCeilingRef.current.get(key) ?? createFpsCeiling(), {
+          native: isNativeTrack(localScreen),
+          trackFps: storedSourceFps,
+          measuredFps: Number(mediaSource?.framesPerSecond ?? 0),
+        })
+        if (!screenIdle) sourceFpsCeilingRef.current.set(key, sourceFps.state)
         const current: AdaptiveSample = {
           at: performance.now(),
           kbps: Math.round(kbps),
@@ -1443,7 +1425,7 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
           height: Number(video.frameHeight ?? 0),
           sourceFps: screenIdle
             ? storedSourceFps
-            : adaptiveSourceFps(realSourceFps, qualityProfile(quality).fps),
+            : adaptiveSourceFps(sourceFps.adaptiveFps, qualityProfile(quality).fps),
           powerEfficient:
             typeof video.powerEfficientEncoder === 'boolean' ? video.powerEfficientEncoder : null,
           rttMs:
@@ -1464,21 +1446,15 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
         }
 
         let retuneFps = 0
-        if (!screenIdle && realSourceFps > 0) {
+        if (!screenIdle && sourceFps.sendFps > 0) {
           const tuned = tunedSourceFpsRef.current.get(key) ?? 0
-          if (tuned <= 0 || Math.abs(tuned - realSourceFps) >= 2) {
-            retuneFps = realSourceFps
+          if (tuned <= 0 || Math.abs(tuned - sourceFps.sendFps) >= 2) {
+            retuneFps = sourceFps.sendFps
           }
         }
         if (retuneFps > 0) {
           const viewers = Math.max(1, outCount())
           await tuneSender(key, sender, viewers, 'screen', retuneFps)
-          const applied = adaptiveRef.current.get(key)
-          if (applied) {
-            if (applied.scale !== 1) await setSenderScale(sender, applied.scale)
-            if (applied.fpsCap !== qualityProfile(quality).fps)
-              await setSenderFramerate(sender, applied.fpsCap)
-          }
         }
         if (screenIdle) {
           const idleState = adaptiveRef.current.get(key)
@@ -1541,8 +1517,19 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
       for (const peerId of recoveries) void offerToRef.current(peerId)
     }
 
-    void monitor()
-    const timer = window.setInterval(() => void monitor(), 500)
+    let running = false
+    const tick = async () => {
+      if (running) return
+      running = true
+      try {
+        await monitor()
+      } finally {
+        running = false
+      }
+    }
+
+    void tick()
+    const timer = window.setInterval(() => void tick(), 500)
     return () => {
       stopped = true
       window.clearInterval(timer)
