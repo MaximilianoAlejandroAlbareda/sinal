@@ -158,11 +158,34 @@ Testado no Windows 11 26H2 com o Electron 43.10.0, o preload e o serviço reais 
 
 Os erros de estatística do `stopCapture` (25 no teste do pacote) têm uma causa conhecida: na Tela 1 o Windows repete timestamps, o módulo soma 1 µs e entrega o quadro normalmente.
 
+### Testes no Sinal depois do merge do PR 55 (2026-12-27)
+
+App de desenvolvimento no commit `61b1307`, com `SINAL_CAPTURE_NATIVE=on`, contas de teste locais e um espectador, transmitindo a Tela 2 inteira com uma animação simples, sem áudio.
+
+- 30 minutos: cerca de 59,4 fps enviados e recebidos, mesma conexão do começo ao fim, sem troca para o Chromium. Foram 5 congelamentos (1,15 s no total), 1 quadro descartado depois do aquecimento e nenhum pacote perdido. Handles e memória estáveis no processo principal e no de GPU.
+- Bandeja: cerca de 2 minutos com a janela escondida, a 58,7–59,1 fps.
+- Resolução (1366×768 → 1280×720 → 1366×768): imagem parada por 1,4 s em cada mudança e fps de volta a 58–60, na mesma sessão.
+- Bloqueio de cerca de 10 s: a captura religou sozinha, com quadros 1,3 s depois do desbloqueio. O processo principal ficou com 36 handles a mais.
+
+### Vazamento a cada início da captura (2026-12-27)
+
+Cada início ou religação deixava 5 handles abertos (`ALPC Port`): 4 das consultas de suporte do Windows, repetidas a cada início desde a correção 4 da revisão, e 1 da própria captura. As medidas indicam que o Windows abre um canal novo quando não há nenhum objeto de captura vivo no processo e não o fecha depois.
+
+- Correção: as consultas rodam uma vez por processo, e o módulo guarda um `GraphicsCaptureItem` do monitor principal, trocado só quando o monitor principal muda.
+- Guardar o último item capturado não serve: com a janela transmitida já fechada, vazava 10 handles e 1 thread por início.
+- Trocar a thread ou a fila de captura não muda nada: continuou 1 por ciclo.
+- Resultado: 0 por ciclo depois do primeiro em 20 ciclos com a mesma janela, com a janela fechada antes de cada início e alternando duas janelas; e no Electron, em 20 religações e 20 ciclos de parar e iniciar, com os quadros voltando 40 de 40 vezes.
+- Ao medir, não rodar outra captura ao mesmo tempo: ela esconde o vazamento.
+
 Ainda falta:
+
+- Repetir o bloqueio de tela com a correção do vazamento, para ver se os 36 handles somem, e testar um bloqueio longo.
+- Conferir a olho se sobra borda amarela ou ícone de captura do Windows com a transmissão parada, por causa do item guardado.
+- Trocar ou desconectar o monitor principal com a captura parada e ligada.
 
 - Testar a correção 4 num Windows 10 e a correção 2 com escala diferente de 100% e com monitores de mesmo nome.
 
-- Testar no app real: UAC e bloqueio de tela, troca de resolução/escala/DPI, desconectar monitor, desempenho comparado ao Chromium (CPU, GPU, memória, tempo até o primeiro quadro), transmissão de 30 minutos e bandeja, Windows 10 e 11, app `win-unpacked` e instalado, monitor HDR/10 bits real.
+- Testar no app real: UAC, troca de escala/DPI, desconectar monitor, desempenho comparado ao Chromium (CPU, GPU, memória, tempo até o primeiro quadro), Windows 10, app `win-unpacked` e instalado, monitor HDR/10 bits real.
 - Revisar os canais IPC novos e o `.node` no antivírus/SmartScreen.
 - Registrar a mudança no changelog quando a captura nativa virar padrão.
 
@@ -201,4 +224,4 @@ Ainda falta:
 - Teste ponta a ponta em janela oculta com o preload real (`contextIsolation` e `sandbox` ligados): texturas importadas e enviadas, `VideoFrame` escrito no `VideoTrackGenerator`: 220 quadros em cerca de 2,2 s, 1920×1080, timestamps monotônicos, parada limpa.
 - Teste real das fontes restantes, áudio por aplicativo, microfone e perfis: feito em 2026-12-20 (ver seção acima), com os defeitos 1–4 anotados, corrigidos e retestados em 2026-12-21 (ver seção "Reteste das correções dos defeitos 1–4 no app real").
 - Testes de pacote, janela redimensionada/maximizada/movida, ciclo de 10 transmissões e medição básica de CPU/memória: feitos em 2026-12-21 (ver seção acima).
-- Não testado ainda: UAC e bloqueio de tela, troca de resolução/escala/DPI, desconectar monitor, desempenho comparado ao Chromium, transmissão de 30 minutos e bandeja, Windows 10 e 11, app empacotado/instalado e monitor HDR/10 bits real.
+- Não testado ainda: UAC, bloqueio longo, troca de escala/DPI, desconectar monitor, desempenho comparado ao Chromium, Windows 10, app empacotado/instalado e monitor HDR/10 bits real.
