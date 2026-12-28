@@ -177,10 +177,53 @@ Cada início ou religação deixava 5 handles abertos (`ALPC Port`): 4 das consu
 - Resultado: 0 por ciclo depois do primeiro em 20 ciclos com a mesma janela, com a janela fechada antes de cada início e alternando duas janelas; e no Electron, em 20 religações e 20 ciclos de parar e iniciar, com os quadros voltando 40 de 40 vezes.
 - Ao medir, não rodar outra captura ao mesmo tempo: ela esconde o vazamento.
 
+### Bloqueio longo e conferência visual (2026-12-28)
+
+Na `2d781ac`, com a correção do vazamento:
+
+- Com a transmissão parada, o usuário não viu borda amarela nem ícone de captura.
+- Bloqueio de 2 min 48 s: a conexão se manteve e a imagem voltou em cerca de 1 s, a ~59 fps. Sobraram 28 handles a mais durante a transmissão e de 10 a 23 depois de parar. Com um só bloqueio, não dá para dizer se crescem a cada vez.
+
+### Comparação com o Valorant (2026-12-28)
+
+Na `2d781ac`, perfil `120 fps`, Tela 1 (1920×1080, 100 Hz), quem transmite e quem assiste no mesmo PC, duas fases de cada captura:
+
+| | Captura nova | Chromium |
+| --- | --- | --- |
+| fps recebido | 85,9 e 80,6 | 29,5 e 29,6 |
+| Congelado em 130 s | 6,7 s e 6,8 s | 1,6 s e 2,5 s |
+| Resolução mais comum | 960×540 e 640×360 | 1280×720 e 1920×1080 |
+| GPU 3D dos dois apps | 15,6% e 14,2% | 8,9% e 9,0% |
+
+A comparação não vale para o Chromium, por causa do primeiro defeito abaixo. O FPS do jogo não foi medido.
+
+Defeitos encontrados:
+
+- Chromium: o PR 55 passou a calcular o limite de envio pelo fps medido no WebRTC, que já vem reduzido por esse limite. Uma leitura baixa no início prendia a transmissão. A versão 0.13.0 não tem esse defeito.
+- Captura nova: cada ajuste de fps voltava à resolução cheia e reduzia de novo. Uma parada de envio de cerca de 5 s, com a memória da GPU indo a 2,5 GB, começou em uma dessas trocas. A causa é provável, não provada.
+
+Correção: no Chromium, o limite vem do fps pedido à captura; na nova, do fps medido pelo módulo. Fps, bitrate e escala vão em uma única chamada, e o monitor de envio não sobrepõe rodadas.
+
+Teste no app, na Tela 2 (60 Hz) e sem jogo, uma rodada por caso:
+
+| | Antes (`2d781ac`) | Depois (`a721d1d`) |
+| --- | --- | --- |
+| Chromium: `maxFramerate` | 120 → 46, preso | 120 |
+| Chromium: fps enviado e recebido | ~46 | ~63 |
+| Chromium: `maxFramerate` em 120 → Automático → 120 | 52 → 32 → 32 | 120 → 60 → 120 |
+| Nova: voltas à resolução cheia por ajuste | 16 | 0 |
+| Nova: chamadas a `setParameters` | 36 | 21 |
+| Nova: quadros descartados por quem assiste | 0 | 74 de 3.449 |
+
+A parada de 5 s não apareceu em nenhuma das duas versões, então falta confirmar com o jogo. Os 74 descartes ocorreram com a imagem reduzida; a versão antiga teve 31 em outra cena.
+
 Ainda falta:
 
-- Repetir o bloqueio de tela com a correção do vazamento, para ver se os 36 handles somem, e testar um bloqueio longo.
-- Conferir a olho se sobra borda amarela ou ícone de captura do Windows com a transmissão parada, por causa do item guardado.
+- Repetir a comparação com o Valorant, gravando `availableOutgoingBitrate`, RTT e o FPS do jogo por fase, e conferir a parada de 5 s e os quadros descartados.
+- Entender a banda estimada baixa (2,4 a 5,5 Mb/s, sem perda) que levou a captura nova a 640×360 em uma das fases.
+- A resolução ainda cai sem necessidade: quando a cena fica mais lenta, o fps estimado da fonte demora a descer e o adaptativo reduz a escala com QP 16.
+- No `Automático`, o Chromium enviou ~32 fps com limite de 60 na Tela 2, antes e depois da correção. Causa desconhecida.
+- Repetir o bloqueio algumas vezes para ver se os handles restantes crescem.
 - Trocar ou desconectar o monitor principal com a captura parada e ligada.
 
 - Testar a correção 4 num Windows 10 e a correção 2 com escala diferente de 100% e com monitores de mesmo nome.
@@ -224,4 +267,4 @@ Ainda falta:
 - Teste ponta a ponta em janela oculta com o preload real (`contextIsolation` e `sandbox` ligados): texturas importadas e enviadas, `VideoFrame` escrito no `VideoTrackGenerator`: 220 quadros em cerca de 2,2 s, 1920×1080, timestamps monotônicos, parada limpa.
 - Teste real das fontes restantes, áudio por aplicativo, microfone e perfis: feito em 2026-12-20 (ver seção acima), com os defeitos 1–4 anotados, corrigidos e retestados em 2026-12-21 (ver seção "Reteste das correções dos defeitos 1–4 no app real").
 - Testes de pacote, janela redimensionada/maximizada/movida, ciclo de 10 transmissões e medição básica de CPU/memória: feitos em 2026-12-21 (ver seção acima).
-- Não testado ainda: UAC, bloqueio longo, troca de escala/DPI, desconectar monitor, desempenho comparado ao Chromium, Windows 10, app empacotado/instalado e monitor HDR/10 bits real.
+- Não testado ainda: UAC, troca de escala/DPI, desconectar monitor, desempenho comparado ao Chromium depois da correção de 2026-12-28, Windows 10, app empacotado/instalado e monitor HDR/10 bits real.
