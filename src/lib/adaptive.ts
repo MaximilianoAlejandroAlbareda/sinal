@@ -22,6 +22,7 @@ export type AdaptiveSample = {
   receiverDroppedFrames: number | null
   receiverFreezeMs: number | null
   receiverAgeMs: number | null
+  keepsResolution?: boolean
 }
 
 export type AdaptiveState = {
@@ -43,6 +44,8 @@ export type AdaptiveState = {
   receiverWeakSince: number | null
   targetPrevKbps: number | null
   targetRiseSince: number | null
+  targetPeakKbps: number
+  targetPeakAt: number | null
 }
 
 export type AdaptiveAction =
@@ -66,6 +69,7 @@ export const SCALE_CONFIRM_MS = 2_000
 export const SCALE_RECOVER_MS = 5_000
 export const SCALE_FPS_RATIO = 0.85
 export const RECOVER_FPS_RATIO = 0.95
+export const RECOVER_FPS_RATIO_KEEPING = 0.85
 export const MIN_RESTORE_BPP = 0.06
 export const STARVED_BPP = 0.04
 export const STARVED_QP = 30
@@ -107,6 +111,8 @@ export function initialAdaptiveState(fpsCeiling: number = INITIAL_FPS): Adaptive
     receiverWeakSince: null,
     targetPrevKbps: null,
     targetRiseSince: null,
+    targetPeakKbps: 0,
+    targetPeakAt: null,
   }
 }
 
@@ -155,7 +161,15 @@ export function planAdaptive(
       next.targetRiseSince = now
     }
     next.targetPrevKbps = sample.targetKbps
+    if (sample.targetKbps > next.targetPeakKbps * 1.05) {
+      next.targetPeakKbps = sample.targetKbps
+      next.targetPeakAt = now
+    }
   }
+  const keepsResolution = sample.keepsResolution === true
+  const rampingUp =
+    keepsResolution && next.targetPeakAt !== null && now - next.targetPeakAt <= RAMP_HOLD_MS
+  const recoverFpsRatio = keepsResolution ? RECOVER_FPS_RATIO_KEEPING : RECOVER_FPS_RATIO
   const targetRising = next.targetRiseSince !== null && now - next.targetRiseSince <= RAMP_HOLD_MS
   const knownQp = qpUsable(sample)
   const highQp = knownQp && sample.qp! >= limits.high
@@ -178,7 +192,7 @@ export function planAdaptive(
     knownQp && sample.qp! >= STARVED_QP && frameBpp !== null && frameBpp < STARVED_BPP
   const fpsMatchesSource =
     sample.fps >= MIN_FPS &&
-    (sample.sourceFps <= 0 || sample.fps >= sample.sourceFps * RECOVER_FPS_RATIO)
+    (sample.sourceFps <= 0 || sample.fps >= sample.sourceFps * recoverFpsRatio)
   const scaleEligible =
     sample.role === 'screen' &&
     /H\.?264|H\.?265/i.test(sample.codec) &&
@@ -269,7 +283,7 @@ export function planAdaptive(
     next.scale === 1 &&
     now - next.lastRestoreAt > SETTLE_AFTER_RESTORE_MS
   ) {
-    if (bandwidthHandled) {
+    if (bandwidthHandled || rampingUp) {
       next.qpHighSince = null
     } else if ((highQp && !targetRising) || fpsBelowSource || starved) {
       if (next.qpHighSince === null) next.qpHighSince = now

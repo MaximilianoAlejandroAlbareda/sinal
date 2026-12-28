@@ -71,6 +71,87 @@ describe('planAdaptive', () => {
     expect(plan.state.scale).toBe(1)
   })
 
+  describe('quando o envio mantém a resolução', () => {
+    function run(
+      initial: AdaptiveState,
+      seconds: number,
+      at: number,
+      patch: (elapsed: number) => Partial<AdaptiveSample>,
+    ) {
+      let current = initial
+      const changes: { at: number; scale: number }[] = []
+      for (let elapsed = 0; elapsed <= seconds * 1000; elapsed += 500) {
+        const now = at + elapsed
+        const plan = planAdaptive(
+          sample({ at: now, width: 1920, height: 1080, keepsResolution: true, ...patch(elapsed) }),
+          current,
+        )
+        current = plan.state
+        if (plan.action.kind === 'scale') changes.push({ at: elapsed, scale: plan.action.scale })
+      }
+      return { state: current, changes }
+    }
+
+    const ramp = (elapsed: number): Partial<AdaptiveSample> => {
+      const target = Math.min(13_000, 1_500 * Math.pow(1.04, elapsed / 500))
+      const settled = target >= 9_000
+      return {
+        targetKbps: target,
+        kbps: target,
+        qp: settled ? 26 : 46,
+        fps: settled ? 82 : 60,
+        sourceFps: 85,
+      }
+    }
+
+    it('não cede resolução no começo, enquanto a banda ainda cresce devagar', () => {
+      expect(run(state({ fpsCeiling: 120, fpsCap: 120 }), 40, 10_000, ramp).changes).toEqual([])
+    })
+
+    it('sem manter a resolução, o começo continua cedendo como antes', () => {
+      const { changes } = run(state({ fpsCeiling: 120, fpsCap: 120 }), 40, 10_000, (elapsed) => ({
+        ...ramp(elapsed),
+        keepsResolution: false,
+      }))
+      expect(changes[0]?.scale).toBe(2)
+    })
+
+    it('ainda cede resolução quando a banda para de crescer e a imagem segue comprimida', () => {
+      const { changes, state: last } = run(state({ fpsCeiling: 120, fpsCap: 120 }), 20, 10_000, () => ({
+        targetKbps: 3_000,
+        kbps: 3_000,
+        qp: 44,
+        fps: 75,
+        sourceFps: 85,
+      }))
+      expect(changes).toHaveLength(1)
+      expect(changes[0].scale).toBe(2)
+      expect(changes[0].at).toBeLessThanOrEqual(10_000)
+      expect(last.scale).toBe(2)
+    })
+
+    it('volta à resolução cheia enviando 90% do fps da fonte', () => {
+      const half = state({ scale: 2, fpsCeiling: 120, fpsCap: 120 })
+      const patch = { width: 960, height: 540, targetKbps: 13_000, kbps: 13_000, qp: 21, fps: 77, sourceFps: 85 }
+      expect(run(half, 6, 10_000, () => patch).changes).toEqual([{ at: 5_000, scale: 1 }])
+      expect(run(half, 6, 10_000, () => ({ ...patch, keepsResolution: false })).changes).toEqual([])
+    })
+
+    it('não volta com banda baixa', () => {
+      const half = state({ scale: 2, fpsCeiling: 120, fpsCap: 120 })
+      const { changes } = run(half, 20, 10_000, () => ({
+        width: 960,
+        height: 540,
+        targetKbps: 4_000,
+        kbps: 4_000,
+        qp: 27,
+        fps: 80,
+        sourceFps: 85,
+      }))
+      expect(changes).toEqual([])
+    })
+  })
+
   it('devolve a nativa com QP alto quando o alvo paga muitos bits por pixel', () => {
     const plan = planAdaptive(
       sample({ at: 20_000, kbps: 20_000, targetKbps: 24_000, qp: 36, scale: 2, width: 683, height: 346 }),

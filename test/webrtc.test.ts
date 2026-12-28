@@ -151,6 +151,19 @@ describe('tuneVideoSender com o adaptativo ativo', () => {
     expect(calls.map((call) => call.encodings[0].maxFramerate)).toEqual([80, 60])
   })
 
+  it('mantém a resolução só quando pedido e nunca na câmera', async () => {
+    const { sender, calls } = statefulSender()
+    const source = { width: 1920, fps: 100 }
+    await tuneVideoSender(sender, 1, 1080, 'screen', 'fluid', source, { keepResolution: true })
+    await tuneVideoSender(sender, 1, 1080, 'screen', 'fluid', source, { keepResolution: false })
+    await tuneVideoSender(sender, 1, 720, 'camera', 'fluid', {}, { keepResolution: true })
+    expect(calls.map((call) => call.degradationPreference)).toEqual([
+      'maintain-resolution',
+      'maintain-framerate',
+      'maintain-framerate',
+    ])
+  })
+
   it('não chama setParameters quando nada mudou', async () => {
     const { sender, calls } = statefulSender()
     for (let i = 0; i < 3; i += 1) {
