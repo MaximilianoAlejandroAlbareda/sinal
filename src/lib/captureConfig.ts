@@ -125,7 +125,7 @@ export function sourceInfoFor(track: MediaStreamTrack | null | undefined): Track
   return {
     width: validNumber(settings.width) || stored?.width || 0,
     height: validNumber(settings.height) || stored?.height || 0,
-    fps: validNumber(settings.frameRate) || stored?.fps || 0,
+    fps: isNativeTrack(track) ? stored?.fps || 0 : validNumber(settings.frameRate),
   }
 }
 

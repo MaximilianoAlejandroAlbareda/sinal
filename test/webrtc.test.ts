@@ -115,6 +115,51 @@ describe('tuneVideoSender', () => {
   })
 })
 
+describe('tuneVideoSender com o adaptativo ativo', () => {
+  function statefulSender() {
+    let current: SendParams = { encodings: [{}] }
+    const calls: SendParams[] = []
+    const sender = {
+      getParameters: () => structuredClone(current) as unknown as RTCRtpSendParameters,
+      setParameters: async (params: RTCRtpSendParameters) => {
+        current = structuredClone(params) as unknown as SendParams
+        calls.push(current)
+      },
+    } as unknown as RTCRtpSender
+    return { sender, calls }
+  }
+
+  it('mantém a resolução reduzida ao mudar o fps, em uma única chamada', async () => {
+    const { sender, calls } = statefulSender()
+    const adaptive = { scale: 2, fpsCap: 120 }
+    await tuneVideoSender(sender, 1, 1080, 'screen', 'fluid', { width: 1920, fps: 90 }, adaptive)
+    await tuneVideoSender(sender, 1, 1080, 'screen', 'fluid', { width: 1920, fps: 100 }, adaptive)
+    expect(calls.map((call) => call.encodings[0].scaleResolutionDownBy)).toEqual([2, 2])
+    expect(calls.map((call) => call.encodings[0].maxFramerate)).toEqual([90, 100])
+  })
+
+  it('usa a mesma escala par de setSenderScale em 1366×768', async () => {
+    const { sender, calls } = statefulSender()
+    await tuneVideoSender(sender, 1, 768, 'screen', 'fluid', { width: 1366, fps: 100 }, { scale: 2 })
+    expect(calls[0].encodings[0].scaleResolutionDownBy).toBe(evenScaleFactor(1366, 768, 2))
+  })
+
+  it('respeita o limite de fps do adaptativo sem passar do fps da fonte', async () => {
+    const { sender, calls } = statefulSender()
+    await tuneVideoSender(sender, 1, 1080, 'screen', 'fluid', { width: 1920, fps: 100 }, { fpsCap: 80 })
+    await tuneVideoSender(sender, 1, 1080, 'screen', 'fluid', { width: 1920, fps: 60 }, { fpsCap: 80 })
+    expect(calls.map((call) => call.encodings[0].maxFramerate)).toEqual([80, 60])
+  })
+
+  it('não chama setParameters quando nada mudou', async () => {
+    const { sender, calls } = statefulSender()
+    for (let i = 0; i < 3; i += 1) {
+      await tuneVideoSender(sender, 1, 1080, 'screen', 'fluid', { width: 1920, fps: 100 }, { scale: 2 })
+    }
+    expect(calls).toHaveLength(1)
+  })
+})
+
 describe('setSenderFramerate', () => {
   it('muda só o frame rate, sem tocar no teto', async () => {
     const { sender, calls } = fakeSender()

@@ -100,6 +100,7 @@ export async function tuneVideoSender(
   role: VideoRole = 'screen',
   quality: Quality = 'auto',
   source: { width?: number; fps?: number } = {},
+  adaptive: { scale?: number; fpsCap?: number } = {},
 ) {
   const camera = role === 'camera'
   const chosen = qualityProfile(quality)
@@ -112,19 +113,31 @@ export async function tuneVideoSender(
   const pixelCap = !camera && quality === 'fluid' ? sourceBitrateCap(width, height, sourceFps) : null
   const maxBitrate = pixelCap === null ? profile.maxBitrate : Math.min(profile.maxBitrate, pixelCap)
   const sourceCeiling = sourceFps > 0 ? Math.max(1, Math.round(sourceFps)) : 0
-  const scale = profile.maxHeight && height > profile.maxHeight ? height / profile.maxHeight : 1
+  const profileScale = profile.maxHeight && height > profile.maxHeight ? height / profile.maxHeight : 1
+  const adaptiveScale = Number(adaptive.scale) || 1
+  const screenScale =
+    adaptiveScale > 1
+      ? evenScaleFactor(width, height, adaptiveScale)
+      : Math.max(1, Math.min(4, Math.round(profileScale * 100) / 100))
+  const fpsCap = Number(adaptive.fpsCap) || chosen.fps
+  const maxFramerate = camera
+    ? cameraProfile().maxFramerate
+    : Math.min(chosen.fps, fpsCap, sourceCeiling || chosen.fps)
+  const scale = camera ? 1 : screenScale
   try {
     const params = sender.getParameters()
     params.encodings = params.encodings?.length ? params.encodings : [{}]
-    params.encodings[0].maxBitrate = maxBitrate
-    params.encodings[0].maxFramerate = camera
-      ? cameraProfile().maxFramerate
-      : sourceCeiling > 0
-        ? Math.min(chosen.fps, sourceCeiling)
-        : chosen.fps
-    params.encodings[0].scaleResolutionDownBy = camera
-      ? 1
-      : Math.max(1, Math.min(4, Math.round(scale * 100) / 100))
+    const encoding = params.encodings[0]
+    if (
+      encoding.maxBitrate === maxBitrate &&
+      encoding.maxFramerate === maxFramerate &&
+      encoding.scaleResolutionDownBy === scale &&
+      params.degradationPreference === 'maintain-framerate'
+    )
+      return
+    encoding.maxBitrate = maxBitrate
+    encoding.maxFramerate = maxFramerate
+    encoding.scaleResolutionDownBy = scale
     params.degradationPreference = 'maintain-framerate'
     await sender.setParameters(params)
     const applied = appliedMaxBitrate(sender, maxBitrate)

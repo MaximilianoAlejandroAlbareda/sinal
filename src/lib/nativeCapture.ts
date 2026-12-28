@@ -109,6 +109,23 @@ export function stepFpsCeiling(
   return { state: { ...state, rise: 0, fall: 0 }, ceiling: state.ceiling, changed: false }
 }
 
+export type SourceFps = { state: FpsCeilingState; sendFps: number; adaptiveFps: number }
+
+export function resolveSourceFps(
+  state: FpsCeilingState,
+  source: { native: boolean; trackFps: number; measuredFps: number },
+): SourceFps {
+  if (!source.native) {
+    return {
+      state,
+      sendFps: source.trackFps,
+      adaptiveFps: source.measuredFps || source.trackFps,
+    }
+  }
+  const stepped = stepFpsCeiling(state, source.trackFps)
+  return { state: stepped.state, sendFps: stepped.ceiling, adaptiveFps: stepped.ceiling }
+}
+
 export function createFrameTiming(): FrameTimingState {
   return { base: null, lastWgc: null, lastTimestamp: 0 }
 }

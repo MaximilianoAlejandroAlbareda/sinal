@@ -9,6 +9,7 @@ import {
   idleRepeatTiming,
   nextFrameTiming,
   recordFrameTime,
+  resolveSourceFps,
   stepFpsCeiling,
 } from '../src/lib/nativeCapture'
 import {
@@ -141,6 +142,40 @@ describe('teto de fps da fonte', () => {
   })
 })
 
+describe('fps da fonte para o envio', () => {
+  it('na captura do Chromium, uma leitura baixa não prende o limite de envio', () => {
+    let state = createFpsCeiling()
+    let limit = 120
+    for (const real of [15, 40, 90, 110, 110]) {
+      const fps = resolveSourceFps(state, {
+        native: false,
+        trackFps: 120,
+        measuredFps: Math.min(real, limit),
+      })
+      state = fps.state
+      limit = fps.sendFps
+      expect(limit).toBe(120)
+      expect(fps.adaptiveFps).toBe(real)
+    }
+  })
+
+  it('na captura do Chromium, usa o fps da track quando ainda não há medição', () => {
+    const fps = resolveSourceFps(createFpsCeiling(), { native: false, trackFps: 60, measuredFps: 0 })
+    expect(fps.sendFps).toBe(60)
+    expect(fps.adaptiveFps).toBe(60)
+  })
+
+  it('na captura nativa, acompanha o fps medido pelo módulo e ignora o do WebRTC', () => {
+    let state = createFpsCeiling()
+    for (const real of [30, 90, 90]) {
+      state = resolveSourceFps(state, { native: true, trackFps: real, measuredFps: 20 }).state
+    }
+    const fps = resolveSourceFps(state, { native: true, trackFps: 91, measuredFps: 20 })
+    expect(fps.sendFps).toBe(90)
+    expect(fps.adaptiveFps).toBe(90)
+  })
+})
+
 describe('metadados da fonte', () => {
   const generatedTrack = () =>
     ({ getSettings: () => ({ deviceId: 'gerada' }) }) as unknown as MediaStreamTrack
@@ -167,7 +202,7 @@ describe('metadados da fonte', () => {
     expect(sourceInfoFor(track).fps).toBe(100)
   })
 
-  it('prefere os valores da própria track quando existem', () => {
+  it('usa o tamanho da própria track e o fps medido pela captura nativa', () => {
     const track = {
       label: 'Tela 1',
       readyState: 'live',
@@ -180,13 +215,13 @@ describe('metadados da fonte', () => {
       }),
     } as unknown as MediaStreamTrack
     setTrackSourceInfo(track, { width: 1920, height: 1080, fps: 120 })
-    expect(sourceInfoFor(track)).toEqual({ width: 1366, height: 768, fps: 60 })
+    expect(sourceInfoFor(track)).toEqual({ width: 1366, height: 768, fps: 120 })
     const stream = { getVideoTracks: () => [track] } as unknown as MediaStream
     const described = describeVideoTrack(stream)
     expect(described).toMatchObject({
       width: 1366,
       height: 768,
-      frameRate: 60,
+      frameRate: 120,
       displaySurface: 'monitor',
     })
   })
