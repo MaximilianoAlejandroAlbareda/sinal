@@ -14,6 +14,19 @@ export const KIND_LABEL: Record<ChangeKind, string> = {
 
 export const RELEASES: Release[] = [
   {
+    version: '0.13.1',
+    date: '2026-12-28',
+    groups: [
+      {
+        kind: 'melhoria',
+        items: [
+          'A transmissão de tela ficou mais estável: diminuíram as travadinhas que apareciam a cada poucos segundos, mesmo com a internet boa.',
+          'Na qualidade "120 fps", quando a internet aperta, a imagem não cai mais para uma resolução menor do que o necessário.',
+        ],
+      },
+    ],
+  },
+  {
     version: '0.13.0',
     date: '2026-12-17',
     groups: [
