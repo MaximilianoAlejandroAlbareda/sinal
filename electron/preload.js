@@ -9,6 +9,7 @@ let currentSession = 0
 let activeImports = []
 let incoming = []
 let pendingMeta = null
+let timestampBase = null
 
 if (NATIVE) {
   const { sharedTexture } = require('electron')
@@ -19,6 +20,19 @@ if (NATIVE) {
         imported.release()
       } catch {
       }
+    }
+  }
+
+  function stampedVideoFrame(imported, timestamp) {
+    let stamped
+    try {
+      const transfer = imported.subtle.startTransferSharedTexture()
+      stamped = sharedTexture.subtle.finishTransferSharedTexture({ ...transfer, timestamp })
+      return stamped.getVideoFrame()
+    } catch {
+      return imported.getVideoFrame()
+    } finally {
+      if (stamped) releaseImports([stamped])
     }
   }
 
@@ -66,9 +80,11 @@ if (NATIVE) {
     if (Number(info.session) !== currentSession) return
     const imported = activeImports[Number(info.slot)]
     if (!imported) return
+    const timestamp = Number(info.timestamp) || 0
+    if (timestampBase === null) timestampBase = timestamp
     let frame
     try {
-      frame = imported.getVideoFrame()
+      frame = stampedVideoFrame(imported, Math.max(0, Math.round(timestamp - timestampBase)))
     } catch {
       return
     }
@@ -80,7 +96,7 @@ if (NATIVE) {
           requestId: currentRequest,
           session: currentSession,
           slot: Number(info.slot) || 0,
-          timestamp: Number(info.timestamp) || 0,
+          timestamp,
           frame,
         },
         '*',
@@ -102,6 +118,7 @@ if (NATIVE) {
     pendingMeta = null
     currentSession = 0
     currentRequest = 0
+    timestampBase = null
   }
 
   function terminate(kind, info) {
