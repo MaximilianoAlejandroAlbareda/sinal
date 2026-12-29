@@ -2,7 +2,7 @@
 
 Data: 2026-12-20
 Origem: prova de conceito da branch `poc/windows-capture` (commit `67b830f`) e investigação do descarte em 120 fps (`docs/planos/2026-12-19-descarte-apresentacao-fluid.md`).
-Estado: em implementação na branch `feat/captura-windows-capture` (2026-12-20). O núcleo nativo já funciona atrás de `SINAL_CAPTURE_NATIVE=on`; a captura do Chromium continua sendo a padrão. Correções dos defeitos 1–4 retestadas no app real em 2026-12-21. Mudanças commitadas na branch em 2026-12-21 (cursor em janela inclusive), sem push. Testes de pacote, janela e ciclo de vida feitos em 2026-12-21 (seção no fim, sem commit).
+Estado: em implementação na branch `feat/captura-windows-capture` (2026-12-20). O núcleo nativo já funciona atrás de `SINAL_CAPTURE_NATIVE=on`; a captura do Chromium era a padrão até 2026-12-29, quando a nativa passou a ser (seção "Electron 45 com a captura nativa como padrão"). Correções dos defeitos 1–4 retestadas no app real em 2026-12-21. Mudanças commitadas na branch em 2026-12-21 (cursor em janela inclusive), sem push. Testes de pacote, janela e ciclo de vida feitos em 2026-12-21 (seção no fim, sem commit).
 
 ## Por que trocar
 
@@ -306,11 +306,34 @@ Correção: o preload cria, para cada quadro, uma referência à mesma textura c
 
 A memória ficou estável nos 150 s. Com a tela parada por cerca de 12 s, o 43 e o 45 voltaram a transmitir do mesmo jeito.
 
-O app continua no Electron 43.10.0. Antes de trocar, falta:
+## Electron 45 com a captura nativa como padrão (2026-12-29)
 
-- Testar em 1920×1080, com o Valorant e com alguém em outra rede.
-- Tornar a captura nativa o padrão, porque a do Chromium cai para ~50 fps.
-- Testar o app empacotado no Electron 45.
+O app passa para o Electron 45.8.2, com a captura nativa ligada por padrão. `SINAL_CAPTURE_NATIVE=off` volta à do Chromium, para comparar as duas. A do Chromium também continua como alternativa quando a nativa falha.
+
+Teste com o Valorant, no campo de treino: 45.8.2, captura nativa, Tela 1 (1920×1080, 100 Hz), perfil `120 fps`, 7,5 min, um espectador em outra rede.
+
+| Medida | Resultado |
+| --- | --- |
+| Enviados por segundo, média | 91 (94 capturados) |
+| Resolução | 1080p em 62% do tempo, 960×540 em 38% |
+| Pacotes perdidos | 56 de 562 mil |
+| FPS do jogo, lido na tela | ~220 sem transmitir, ~160 transmitindo |
+| Quem assistiu | sem travadas, mas com a imagem "arrastada" às vezes |
+
+- **Começo lento:** aos 48 s, a banda estimada caiu de ~14 para ~7 Mb/s e a imagem foi a 960×540. A estimativa subiu cerca de 1 Mb/s a cada 30 s e só voltou a dar um salto aos ~213 s. Causa provável, não provada: com `alr_interval:30s`, a sondagem só acontece quando sobra banda, e o encoder usava todo o alvo.
+- **Imagem arrastada:** em 14 segundos, todos até 229 s, os pacotes esperaram de 115 a 320 ms em média para sair, mais que os 100 ms de buffer de quem assiste. É a causa provável; o lado de quem assistiu não foi gravado.
+- **Erros da captura:** o módulo contou 5.291 na sessão. Sem o jogo, foram 0 em 30 s, no 45.8.2 e no 43.10.1. O contador agora separa textura ocupada (`busy`) de horário repetido (`repeated`), para o próximo teste com jogo.
+
+O app empacotado no 45.8.2 abriu, leu a sessão salva pelo 43, abriu links `sinal://` e capturou o som do sistema e de um aplicativo.
+
+Conferência do padrão, na Tela 2, sem jogo, 20 s por caso: sem a variável, 92 fps enviados e recebidos; com `off`, 48 fps. Nenhuma travada nos dois.
+
+Falta antes de lançar:
+
+- Testar o instalador e a atualização da 0.13.1 pelo Velopack.
+- Cumprir ou dispensar o que resta da lista de testes abaixo, como Windows 10 e HDR.
+- Tratar o começo lento, em um PR separado.
+- Repetir o teste com o jogo e ler os contadores novos.
 - Trocar os métodos síncronos do `safeStorage`, que o 45 já avisa que serão removidos.
 
 ## Testes obrigatórios antes de ligar por padrão

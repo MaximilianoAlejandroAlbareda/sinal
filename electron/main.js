@@ -4,7 +4,7 @@ const { execFileSync } = require('node:child_process')
 const { VelopackApp, UpdateManager, HttpSource } = require('velopack')
 const { app, BrowserWindow, Menu, Tray, dialog, desktopCapturer, ipcMain, nativeImage, powerMonitor, safeStorage, screen, session, sharedTexture } = require('electron')
 
-const NATIVE_CAPTURE = String(process.env.SINAL_CAPTURE_NATIVE || '').trim().toLowerCase() === 'on'
+const NATIVE_CAPTURE = String(process.env.SINAL_CAPTURE_NATIVE || '').trim().toLowerCase() !== 'off'
 
 app.commandLine.appendSwitch('disable-features', 'AllowWgcScreenCapturer')
 app.commandLine.appendSwitch('force-fieldtrials', 'WebRTC-Bwe-ProbingConfiguration/alr_interval:30s/')

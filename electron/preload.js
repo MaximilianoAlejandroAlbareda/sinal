@@ -2,7 +2,7 @@
 
 const { contextBridge, ipcRenderer } = require('electron')
 
-const NATIVE = String(process.env.SINAL_CAPTURE_NATIVE || '').trim().toLowerCase() === 'on'
+const NATIVE = String(process.env.SINAL_CAPTURE_NATIVE || '').trim().toLowerCase() !== 'off'
 
 let currentRequest = 0
 let currentSession = 0
