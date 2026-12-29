@@ -78,8 +78,8 @@ function createNativeCapture(deps) {
     clearTimer(current)
     current.runId += 1
     const stats = stopAddon()
-    if (stats && stats.errors > 0) {
-      log('captura nativa parada com erros', { session: current.id, errors: stats.errors })
+    if (stats && (stats.errors > 0 || stats.repeated > 0)) {
+      log('captura nativa parada com erros', { session: current.id, errors: stats.errors, busy: stats.busy, repeated: stats.repeated })
     }
     releaseImports(current.pendingBatch?.imports)
     releaseImports(current.activeBatch?.imports)

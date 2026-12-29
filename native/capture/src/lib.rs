@@ -215,6 +215,8 @@ struct Stats {
     frames: AtomicU64,
     emitted: AtomicU64,
     errors: AtomicU64,
+    busy: AtomicU64,
+    repeated: AtomicU64,
     copy_ns: AtomicU64,
     copy_max_ns: AtomicU64,
 }
@@ -225,6 +227,8 @@ impl Stats {
             frames: AtomicU64::new(0),
             emitted: AtomicU64::new(0),
             errors: AtomicU64::new(0),
+            busy: AtomicU64::new(0),
+            repeated: AtomicU64::new(0),
             copy_ns: AtomicU64::new(0),
             copy_max_ns: AtomicU64::new(0),
         }
@@ -394,7 +398,7 @@ impl GraphicsCaptureApiHandler for WgcCapture {
             }
         };
         let ts_us = if raw_ts <= self.last_ts {
-            self.flags.stats.error();
+            self.flags.stats.repeated.fetch_add(1, Ordering::Relaxed);
             self.last_ts + 1
         } else {
             raw_ts
@@ -434,6 +438,7 @@ impl GraphicsCaptureApiHandler for WgcCapture {
                 }
             }
             Err(_) => {
+                self.flags.stats.busy.fetch_add(1, Ordering::Relaxed);
                 self.flags.stats.error();
             }
         }
@@ -659,6 +664,8 @@ pub struct StopStats {
     pub frames: u32,
     pub emitted: u32,
     pub errors: u32,
+    pub busy: u32,
+    pub repeated: u32,
     pub copy_avg_ms: f64,
     pub copy_max_ms: f64,
     pub width: u32,
@@ -836,6 +843,8 @@ pub fn stop_capture() -> Result<StopStats> {
         frames: clamp(frames),
         emitted: clamp(emitted),
         errors: clamp(errors),
+        busy: clamp(session.stats.busy.load(Ordering::Relaxed)),
+        repeated: clamp(session.stats.repeated.load(Ordering::Relaxed)),
         copy_avg_ms: if frames > 0 {
             copy_ns as f64 / frames as f64 / 1_000_000.0
         } else {
