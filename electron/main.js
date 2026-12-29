@@ -7,6 +7,7 @@ const { app, BrowserWindow, Menu, Tray, dialog, desktopCapturer, ipcMain, native
 const NATIVE_CAPTURE = String(process.env.SINAL_CAPTURE_NATIVE || '').trim().toLowerCase() === 'on'
 
 app.commandLine.appendSwitch('disable-features', 'AllowWgcScreenCapturer')
+app.commandLine.appendSwitch('force-fieldtrials', 'WebRTC-Bwe-ProbingConfiguration/alr_interval:30s/')
 if (NATIVE_CAPTURE) app.commandLine.appendSwitch('enable-blink-features', 'VideoTrackGenerator,VideoTrackGeneratorInWindow')
 
 const PROTOCOL = 'sinal'

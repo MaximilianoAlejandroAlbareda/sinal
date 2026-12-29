@@ -100,7 +100,7 @@ export async function tuneVideoSender(
   role: VideoRole = 'screen',
   quality: Quality = 'auto',
   source: { width?: number; fps?: number } = {},
-  adaptive: { scale?: number; fpsCap?: number } = {},
+  adaptive: { scale?: number; fpsCap?: number; keepResolution?: boolean } = {},
 ) {
   const camera = role === 'camera'
   const chosen = qualityProfile(quality)
@@ -124,6 +124,8 @@ export async function tuneVideoSender(
     ? cameraProfile().maxFramerate
     : Math.min(chosen.fps, fpsCap, sourceCeiling || chosen.fps)
   const scale = camera ? 1 : screenScale
+  const degradationPreference: RTCDegradationPreference =
+    !camera && adaptive.keepResolution ? 'maintain-resolution' : 'maintain-framerate'
   try {
     const params = sender.getParameters()
     params.encodings = params.encodings?.length ? params.encodings : [{}]
@@ -132,13 +134,13 @@ export async function tuneVideoSender(
       encoding.maxBitrate === maxBitrate &&
       encoding.maxFramerate === maxFramerate &&
       encoding.scaleResolutionDownBy === scale &&
-      params.degradationPreference === 'maintain-framerate'
+      params.degradationPreference === degradationPreference
     )
       return
     encoding.maxBitrate = maxBitrate
     encoding.maxFramerate = maxFramerate
     encoding.scaleResolutionDownBy = scale
-    params.degradationPreference = 'maintain-framerate'
+    params.degradationPreference = degradationPreference
     await sender.setParameters(params)
     const applied = appliedMaxBitrate(sender, maxBitrate)
     recordMetric('rtc.maxBitrateKbps', Math.round(applied / 1000))

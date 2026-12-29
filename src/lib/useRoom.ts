@@ -298,7 +298,11 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
         role,
         quality,
         { width: info.width, fps: sourceFps },
-        { scale: applied?.scale, fpsCap: applied?.fpsCap },
+        {
+          scale: applied?.scale,
+          fpsCap: applied?.fpsCap,
+          keepResolution: role === 'screen' && isNativeTrack(track),
+        },
       )
     },
     [quality],
@@ -1443,6 +1447,7 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
           receiverDroppedFrames: feedback?.droppedFrames ?? null,
           receiverFreezeMs: feedback?.freezeMs ?? null,
           receiverAgeMs,
+          keepsResolution: isNativeTrack(localScreen),
         }
 
         let retuneFps = 0
