@@ -277,6 +277,42 @@ Ainda falta:
 - Revisar os canais IPC novos e o `.node` no antivírus/SmartScreen.
 - Registrar a mudança no changelog quando a captura nativa virar padrão.
 
+## Electron 44 ou mais novo (2026-12-29)
+
+Comparação na Tela 2 (1366×768, 100 Hz), sem jogo, com uma cena animada e duas cópias do app 0.13.1 no mesmo PC. Rodadas de 16 a 22 s, de uma a três por caso. Quadros enviados por segundo, antes da correção abaixo:
+
+| Captura e perfil | 43.10.1 | 44.13.3 | 45.8.2 | 46.0.0-beta.8 |
+| --- | --- | --- | --- | --- |
+| Chromium, `Automático` | 58 | 50 | 48 | 49 |
+| Chromium, `120 fps` | 108 | 50 | 49 | 49 |
+| Nativa, `120 fps` | 68 a 89 | 66 a 97 | 68 a 82 | 75 |
+
+- **Chromium:** a partir do 152 (Electron 44), a captura de tela usa sempre o WGC no Windows 11 24H2 ou mais novo, sem opção para voltar ao DXGI. O Chromium também limita a captura a 50% de um núcleo. A opção `WebRtcAllowWgcUsingTexture` reduziu a CPU do app em cerca de um terço, mas manteve os 50 fps.
+- **Nativa:** passa desse limite, mas travava cerca de 2 vezes por segundo, por ~250 ms, na maioria das rodadas do 44 em diante. No 43, quase não travava.
+
+Causa das travadas: `new VideoFrame(quadro, { timestamp })` deixou de gravar o tempo no quadro interno a partir do Chromium 152. O `VideoTrackGenerator` envia esse quadro interno, que ficava sempre com o tempo 0 usado na importação da textura. O WebRTC então atrasava o relógio do vídeo e o corrigia com um salto de ~300 ms. No visualizador do 45, o tempo entre quadros vinha com 7 ms em vez de 10 ms, seguido de saltos de 308 ms.
+
+Correção: o preload cria, para cada quadro, uma referência à mesma textura com o tempo certo (`startTransferSharedTexture` e `finishTransferSharedTexture`), sem copiar a imagem. Se a referência falhar, usa o quadro como antes.
+
+| Depois da correção | Enviados/s | Travadas |
+| --- | --- | --- |
+| 45.8.2, `120 fps` (3 rodadas) | 75, 79 e 92 | 0 |
+| 45.8.2, `Automático` | 60 | 0 |
+| 45.8.2, `120 fps`, 150 s | 87 | 0 |
+| 44.13.3, `120 fps` | 73 | 0 |
+| 46.0.0-beta.8, `120 fps` | 65 | 0 |
+| 43.10.1, `120 fps` (2 rodadas) | 75 e 80 | 0 |
+| 43.10.1, `Automático` | 60 | 0 |
+
+A memória ficou estável nos 150 s. Com a tela parada por cerca de 12 s, o 43 e o 45 voltaram a transmitir do mesmo jeito.
+
+O app continua no Electron 43.10.0. Antes de trocar, falta:
+
+- Testar em 1920×1080, com o Valorant e com alguém em outra rede.
+- Tornar a captura nativa o padrão, porque a do Chromium cai para ~50 fps.
+- Testar o app empacotado no Electron 45.
+- Trocar os métodos síncronos do `safeStorage`, que o 45 já avisa que serão removidos.
+
 ## Testes obrigatórios antes de ligar por padrão
 
 - Unitários (`bun test`): escolha da fonte pelo id/handle, metadados da fonte, timestamps e duração, descarte de avisos de captura antiga, troca de fonte, fallback quando o módulo falha, ciclo de vida e efeito no ajuste de envio e no adaptativo.
