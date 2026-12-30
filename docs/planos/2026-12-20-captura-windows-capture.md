@@ -356,6 +356,16 @@ Na primeira linha, o alvo que a regra antiga exige só apareceu cerca de 40 s de
 
 Descartado: baixar e subir `maxBitrate` a cada 10 s para forçar uma sondagem de banda. A imagem voltou rápido em 3 de 9 rodadas, e nas 2 com pacotes gravados não apareceu sinal da sondagem.
 
+## Mini travadas na 0.14.0 (2026-12-29)
+
+Um espectador viu mini travadas na 0.14.0. O relatório de quem transmitia, com 10 minutos de eventos, mostra três falhas. A ligação delas com as travadas vistas é provável, não provada, porque o lado de quem assistiu não foi gravado.
+
+- **Altura entre 1080 e 1079:** pelo menos 9 trocas. Cada uma recriava as texturas e forçava um quadro-chave. O módulo passa a manter as texturas quando a diferença é de até 2 pixels.
+- **Quedas curtas da fonte:** 6 quedas, para 24 a 57 fps. O limite de fps e o de banda do envio desciam junto por 1 a 1,5 s. Agora só descem depois de cerca de 10 s, para a maior medição do período. O adaptativo passa a comparar o envio com o fps atual da fonte.
+- **Metade da resolução com imagem boa:** aconteceu com QP 16 e durou cerca de 70 s. Com imagem boa, a captura nativa só reduz se o fps seguir baixo por 8 s.
+
+Verificado: testes automáticos, `typecheck` e `cargo check` para Windows. Falta testar no Windows, com a janela do jogo e alguém assistindo. A causa das quedas da fonte continua desconhecida. Aumentar a reserva de 100 ms de quem assiste ficou para depois.
+
 ## Testes obrigatórios antes de ligar por padrão
 
 - Unitários (`bun test`): escolha da fonte pelo id/handle, metadados da fonte, timestamps e duração, descarte de avisos de captura antiga, troca de fonte, fallback quando o módulo falha, ciclo de vida e efeito no ajuste de envio e no adaptativo.
