@@ -14,6 +14,20 @@ export const KIND_LABEL: Record<ChangeKind, string> = {
 
 export const RELEASES: Release[] = [
   {
+    version: '0.14.0',
+    date: '2026-12-29',
+    groups: [
+      {
+        kind: 'melhoria',
+        items: [
+          'A transmissão de tela ganhou um novo jeito de capturar a imagem. Nos testes com um jogo aberto, ele enviou mais quadros por segundo e travou menos. Se não funcionar no seu PC, o app volta sozinho para o jeito anterior.',
+          'Depois de uma queda da internet, a imagem pode voltar mais cedo para a resolução cheia.',
+          'A base do app foi atualizada para continuar recebendo correções de segurança.',
+        ],
+      },
+    ],
+  },
+  {
     version: '0.13.1',
     date: '2026-12-28',
     groups: [
