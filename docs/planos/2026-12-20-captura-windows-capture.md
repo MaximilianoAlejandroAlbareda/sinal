@@ -275,7 +275,6 @@ Ainda falta:
 
 - Testar no app real: UAC, troca de escala/DPI, desconectar monitor, desempenho comparado ao Chromium (CPU, GPU, memória, tempo até o primeiro quadro), Windows 10, app `win-unpacked` e instalado, monitor HDR/10 bits real.
 - Revisar os canais IPC novos e o `.node` no antivírus/SmartScreen.
-- Registrar a mudança no changelog quando a captura nativa virar padrão.
 
 ## Electron 44 ou mais novo (2026-12-29)
 
@@ -328,7 +327,7 @@ O app empacotado no 45.8.2 abriu, leu a sessão salva pelo 43, abriu links `sina
 
 Conferência do padrão, na Tela 2, sem jogo, 20 s por caso: sem a variável, 92 fps enviados e recebidos; com `off`, 48 fps. Nenhuma travada nos dois.
 
-Falta antes de lançar:
+Em 2026-12-29, o usuário decidiu lançar a 0.14.0 sem estes testes, que continuam pendentes:
 
 - Testar o instalador e a atualização da 0.13.1 pelo Velopack.
 - Cumprir ou dispensar o que resta da lista de testes abaixo, como Windows 10 e HDR.
