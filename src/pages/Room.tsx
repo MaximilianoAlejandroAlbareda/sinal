@@ -100,6 +100,11 @@ const APP_LAUNCH_TRIED = 'sinal:tentouApp'
 
 const STAY_IN_WEB = 'sinal:segueNoNavegador'
 
+function canShareScreen() {
+  if (window.sinal || !navigator.mediaDevices) return true
+  return typeof navigator.mediaDevices.getDisplayMedia === 'function'
+}
+
 function isGateway() {
   if (window.sinal) return false
   try {
@@ -305,6 +310,7 @@ function RoomView({
   const devicesMenuRef = useRef<HTMLDivElement>(null)
   const stageRef = useRef<HTMLElement>(null)
   const dockRef = useRef<HTMLElement>(null)
+  const [shareSupported] = useState(canShareScreen)
   const fsPending = useRef<boolean | null>(null)
   const toggleImmersiveRef = useRef<() => void>(() => {})
 
@@ -730,13 +736,17 @@ function RoomView({
     const measure = () => {
       const dock = dockRef.current
       const dockRect = dock ? dock.getBoundingClientRect() : null
-      stage.querySelectorAll<HTMLElement>('.tile-pip, .stage-tools').forEach((element) => {
-        element.style.setProperty('--lift', '0px')
+      stage.querySelectorAll<HTMLElement>('.video-frame').forEach((frame) => {
+        frame.style.setProperty('--lift', '0px')
         if (!dockRect) return
-        const rect = element.getBoundingClientRect()
-        if (!rect.width || !rect.height) return
-        if (rect.bottom <= dockRect.top - 8) return
-        element.style.setProperty('--lift', `${Math.ceil(rect.bottom - dockRect.top + 8)}px`)
+        let lift = 0
+        frame.querySelectorAll<HTMLElement>('.tile-pip, .stage-tools').forEach((element) => {
+          const rect = element.getBoundingClientRect()
+          if (!rect.width || !rect.height) return
+          if (rect.bottom <= dockRect.top - 8 || rect.right <= dockRect.left) return
+          lift = Math.max(lift, Math.ceil(rect.bottom - dockRect.top + 8))
+        })
+        if (lift) frame.style.setProperty('--lift', `${lift}px`)
       })
     }
     measure()
@@ -1287,7 +1297,9 @@ function RoomView({
                   ? 'A imagem de quem está transmitindo está a caminho.'
                   : youAreOwner
                     ? 'Mande o link para os amigos. Quando alguém transmitir, a tela aparece aqui.'
-                    : 'Quando alguém começar a transmitir, a tela aparece aqui. Você também pode começar quando ninguém estiver no ar.'}
+                    : shareSupported
+                      ? 'Quando alguém começar a transmitir, a tela aparece aqui. Você também pode começar quando ninguém estiver no ar.'
+                      : 'Quando alguém começar a transmitir, a tela aparece aqui.'}
               </p>
 
               {liveCount === 0 && youAreOwner && (
@@ -1487,59 +1499,62 @@ function RoomView({
             )}
           </div>
 
-          <div className="dock-sep" />
+          {shareSupported && (
+            <>
+              <div className="dock-sep" />
 
-
-          <div className="dock-menu-wrap" ref={shareMenuRef}>
-            <button
-              type="button"
-              className={`dock-share${localStream ? ' is-live' : ''}`}
-              onClick={() => (localStream ? stopSharing() : void startSharing())}
-              title={localStream ? 'Parar de transmitir a tela' : 'Transmitir minha tela'}
-              aria-label={localStream ? 'Parar de transmitir a tela' : 'Transmitir minha tela'}
-              aria-pressed={Boolean(localStream)}
-            >
-              <ScreenIcon />
-              <span>{localStream ? 'Parar' : 'Transmitir'}</span>
-            </button>
-            {localStream && (
-              <button
-                type="button"
-                className="dock-more is-share"
-                onClick={() => setShareMenu((open) => !open)}
-                title="Trocar a tela transmitida"
-                aria-label="Trocar a tela transmitida"
-                aria-haspopup="menu"
-                aria-expanded={shareMenu}
-              >
-                <svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true">
-                  <path
-                    d="M7 9.5l5 5 5-5"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2.2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                </svg>
-              </button>
-            )}
-            {shareMenu && (
-              <div className="dock-menu" role="menu" aria-label="Transmissão">
+              <div className="dock-menu-wrap" ref={shareMenuRef}>
                 <button
                   type="button"
-                  role="menuitem"
-                  className="dock-menu-item"
-                  onClick={() => {
-                    setShareMenu(false)
-                    void openSourcePickerForChange()
-                  }}
+                  className={`dock-share${localStream ? ' is-live' : ''}`}
+                  onClick={() => (localStream ? stopSharing() : void startSharing())}
+                  title={localStream ? 'Parar de transmitir a tela' : 'Transmitir minha tela'}
+                  aria-label={localStream ? 'Parar de transmitir a tela' : 'Transmitir minha tela'}
+                  aria-pressed={Boolean(localStream)}
                 >
-                  <span className="dock-menu-label">Alterar janela</span>
+                  <ScreenIcon />
+                  <span>{localStream ? 'Parar' : 'Transmitir'}</span>
                 </button>
+                {localStream && (
+                  <button
+                    type="button"
+                    className="dock-more is-share"
+                    onClick={() => setShareMenu((open) => !open)}
+                    title="Trocar a tela transmitida"
+                    aria-label="Trocar a tela transmitida"
+                    aria-haspopup="menu"
+                    aria-expanded={shareMenu}
+                  >
+                    <svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true">
+                      <path
+                        d="M7 9.5l5 5 5-5"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2.2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                    </svg>
+                  </button>
+                )}
+                {shareMenu && (
+                  <div className="dock-menu" role="menu" aria-label="Transmissão">
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="dock-menu-item"
+                      onClick={() => {
+                        setShareMenu(false)
+                        void openSourcePickerForChange()
+                      }}
+                    >
+                      <span className="dock-menu-label">Alterar janela</span>
+                    </button>
+                  </div>
+                )}
               </div>
-            )}
-          </div>
+            </>
+          )}
 
           <div className="dock-sep" />
 
