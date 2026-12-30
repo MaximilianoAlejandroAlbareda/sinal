@@ -332,9 +332,30 @@ Falta antes de lançar:
 
 - Testar o instalador e a atualização da 0.13.1 pelo Velopack.
 - Cumprir ou dispensar o que resta da lista de testes abaixo, como Windows 10 e HDR.
-- Tratar o começo lento, em um PR separado.
+- Testar com o Valorant a volta mais cedo à resolução cheia (seção abaixo). A demora da estimativa de banda continua.
 - Repetir o teste com o jogo e ler os contadores novos.
 - Trocar os métodos síncronos do `safeStorage`, que o 45 já avisa que serão removidos.
+
+## Volta mais cedo à resolução cheia (2026-12-29)
+
+No teste com o Valorant, a imagem ficou quase 3 minutos em 960×540. O adaptativo só voltava à resolução cheia com 0,06 bit por pixel, ~12 Mb/s em 1080p a 95 fps, e a estimativa de banda sobe devagar depois de uma queda.
+
+Só na captura nativa, o adaptativo passa a:
+
+- voltar com 0,035 bit por pixel, se o QP na metade for até 30 no H.264 (38 no H.265);
+- reduzir por compressão só com QP 40 ou mais no H.264 (50 no H.265), em vez de 32 e 42. Sem isso, a volta mais cedo seria desfeita em seguida.
+
+Comparação na Tela 2 (1366×768), no 45.8.2, com internet simulada e uma rodada por caso na versão final. PSNR do vídeo recebido contra a cena original:
+
+| Cena e internet | Regra nova | Cheia | Metade |
+| --- | --- | --- | --- |
+| Movimento moderado, 40 Mb/s com queda a 6 por 4 s | voltou 7 s depois da queda e ficou | 39,6 dB | 33,1 dB |
+| Movimento moderado, 5,5 Mb/s fixos após 25 s | voltou aos 63 s e ficou | 37,5 dB | 32,4 dB |
+| Extrema, 5,5 Mb/s fixos após 25 s | ficou na metade | 19 a 22 dB | 25,5 dB |
+
+Na primeira linha, o alvo que a regra antiga exige só apareceu cerca de 40 s depois da queda. Nas rodadas com a regra antiga, a volta levou de ~10 s a mais de 50 s, conforme a estimativa de banda.
+
+Descartado: baixar e subir `maxBitrate` a cada 10 s para forçar uma sondagem de banda. A imagem voltou rápido em 3 de 9 rodadas, e nas 2 com pacotes gravados não apareceu sinal da sondagem.
 
 ## Testes obrigatórios antes de ligar por padrão
 

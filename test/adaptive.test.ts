@@ -217,6 +217,28 @@ describe('planAdaptive', () => {
     expect(plan.state.scale).toBe(2)
   })
 
+  it('na captura nativa, volta com menos banda quando a metade está pouco comprimida', () => {
+    const metade = { at: 40_000, fps: 95, sourceFps: 95, width: 960, height: 540, kbps: 7_400, targetKbps: 7_500, availableKbps: 9_000 }
+    const volta = planAdaptive(sample({ ...metade, qp: 27, keepsResolution: true }), state({ scale: 2, qpLowSince: 30_000 }))
+    expect(volta.action).toEqual({ kind: 'scale', scale: 1, reason: 'folga' })
+    const comprimida = planAdaptive(sample({ ...metade, qp: 35, keepsResolution: true }), state({ scale: 2, qpLowSince: 30_000 }))
+    expect(comprimida.state.scale).toBe(2)
+    const semQp = planAdaptive(sample({ ...metade, qp: null, keepsResolution: true }), state({ scale: 2, qpLowSince: 30_000 }))
+    expect(semQp.state.scale).toBe(2)
+    const poucaBanda = planAdaptive(sample({ ...metade, qp: 27, kbps: 5_900, targetKbps: 6_000, keepsResolution: true }), state({ scale: 2, qpLowSince: 30_000 }))
+    expect(poucaBanda.state.scale).toBe(2)
+    const chromium = planAdaptive(sample({ ...metade, qp: 27 }), state({ scale: 2, qpLowSince: 30_000 }))
+    expect(chromium.state.scale).toBe(2)
+  })
+
+  it('na captura nativa, só reduz a resolução com compressão muito alta', () => {
+    const cheia = { at: 40_000, fps: 95, sourceFps: 95, width: 1920, height: 1080, kbps: 7_000, targetKbps: 7_000 }
+    const antes = { qpHighSince: 30_000, targetPrevKbps: 7_000, targetPeakKbps: 7_000, targetPeakAt: 0 }
+    expect(planAdaptive(sample({ ...cheia, qp: 37, keepsResolution: true }), state(antes)).state.scale).toBe(1)
+    expect(planAdaptive(sample({ ...cheia, qp: 41, keepsResolution: true }), state(antes)).state.scale).toBe(2)
+    expect(planAdaptive(sample({ ...cheia, qp: 37 }), state(antes)).state.scale).toBe(2)
+  })
+
   it('volta da metade quando a entrega já passa do alvo e a estimativa tem folga', () => {
     const plan = planAdaptive(
       sample({
