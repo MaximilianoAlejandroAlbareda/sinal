@@ -71,6 +71,9 @@ export const SCALE_FPS_RATIO = 0.85
 export const RECOVER_FPS_RATIO = 0.95
 export const RECOVER_FPS_RATIO_KEEPING = 0.85
 export const MIN_RESTORE_BPP = 0.06
+export const EARLY_RESTORE_BPP = 0.035
+export const EARLY_RESTORE_QP_MARGIN = 6
+export const KEEPING_QP_MARGIN = 8
 export const STARVED_BPP = 0.04
 export const STARVED_QP = 30
 export const FAILED_RESTORE_MS = 10_000
@@ -188,8 +191,13 @@ export function planAdaptive(
     sample.width > 0 && sample.height > 0 && sample.fps > 0
       ? (sample.kbps * 1000) / (sample.width * sample.height * sample.fps)
       : null
+  const scaleQpHigh = keepsResolution ? limits.high + KEEPING_QP_MARGIN : limits.high
+  const scaleHighQp = knownQp && sample.qp! >= scaleQpHigh
   const starved =
-    knownQp && sample.qp! >= STARVED_QP && frameBpp !== null && frameBpp < STARVED_BPP
+    knownQp &&
+    sample.qp! >= (keepsResolution ? scaleQpHigh : STARVED_QP) &&
+    frameBpp !== null &&
+    frameBpp < STARVED_BPP
   const fpsMatchesSource =
     sample.fps >= MIN_FPS &&
     (sample.sourceFps <= 0 || sample.fps >= sample.sourceFps * recoverFpsRatio)
@@ -285,7 +293,7 @@ export function planAdaptive(
   ) {
     if (bandwidthHandled || rampingUp) {
       next.qpHighSince = null
-    } else if ((highQp && !targetRising) || fpsBelowSource || starved) {
+    } else if ((scaleHighQp && !targetRising) || fpsBelowSource || starved) {
       if (next.qpHighSince === null) next.qpHighSince = now
       if (now - next.qpHighSince >= SCALE_CONFIRM_MS) {
         scaleDown(next, now)
@@ -310,7 +318,13 @@ export function planAdaptive(
     const retryAllowed =
       next.lastFailedRestoreAt === 0 ||
       now - next.lastFailedRestoreAt >= FAILED_RESTORE_RETRY_MS
-    const canHoldNative = fitsNative
+    const fitsEarly =
+      keepsResolution &&
+      knownQp &&
+      sample.qp! <= limits.low + EARLY_RESTORE_QP_MARGIN &&
+      nativeBpp !== null &&
+      nativeBpp >= EARLY_RESTORE_BPP
+    const canHoldNative = fitsNative || fitsEarly
     if (
       (slackProven || canHoldNative) &&
       fpsMatchesSource &&
