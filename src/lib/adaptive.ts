@@ -69,6 +69,7 @@ export const SCALE_CONFIRM_MS = 2_000
 export const SCALE_CONFIRM_SHARP_MS = 8_000
 export const SCALE_RECOVER_MS = 5_000
 export const SCALE_FPS_RATIO = 0.85
+export const CPU_KEEPS_UP_RATIO = 0.85
 export const RECOVER_FPS_RATIO = 0.95
 export const RECOVER_FPS_RATIO_KEEPING = 0.85
 export const MIN_RESTORE_BPP = 0.06
@@ -266,7 +267,9 @@ export function planAdaptive(
   }
 
   if (sample.limiter === 'cpu') {
-    if (next.fpsCap > MIN_FPS && now - next.lastFpsChangeAt >= 5_000) {
+    const keepsUp =
+      next.fpsCap <= next.fpsCeiling / 2 && sample.fps >= next.fpsCap * CPU_KEEPS_UP_RATIO
+    if (!keepsUp && next.fpsCap > MIN_FPS && now - next.lastFpsChangeAt >= 5_000) {
       const fps = clampFps(next.fpsCap - FPS_STEP, next.fpsCeiling)
       next.fpsCap = fps
       next.lastFpsChangeAt = now

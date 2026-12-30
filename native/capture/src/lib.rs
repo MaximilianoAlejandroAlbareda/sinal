@@ -45,6 +45,10 @@ const ACQUIRE_TIMEOUT_MS: u32 = 16;
 const SIZE_TOLERANCE_PX: u32 = 2;
 const HDR_FALLBACK_REASON: &str = "HDR ou 10 bits não suportado pela captura nativa";
 
+fn even_size(size: (u32, u32)) -> (u32, u32) {
+    (size.0 + size.0 % 2, size.1 + size.1 % 2)
+}
+
 fn needs_new_pool(pool: (u32, u32), frame: (u32, u32)) -> bool {
     pool.0.abs_diff(frame.0) > SIZE_TOLERANCE_PX || pool.1.abs_diff(frame.1) > SIZE_TOLERANCE_PX
 }
@@ -197,17 +201,32 @@ impl Pool {
     unsafe fn copy_into(
         &mut self,
         src: &ID3D11Texture2D,
-        region: Option<D3D11_BOX>,
+        frame: (u32, u32),
         context: &ID3D11DeviceContext,
     ) -> std::result::Result<(u32, u64), String> {
+        let (pool_width, pool_height) = (self.width, self.height);
+        let width = frame.0.min(pool_width);
+        let height = frame.1.min(pool_height);
         let idx = self.next;
         self.next = (self.next + 1) % self.slots.len();
         let slot = &self.slots[idx];
         slot.keyed
             .AcquireSync(0, ACQUIRE_TIMEOUT_MS)
             .map_err(|_| "textura ocupada pelo leitor".to_string())?;
-        let box_ptr = region.as_ref().map(|b| b as *const D3D11_BOX);
-        context.CopySubresourceRegion(&slot.texture, 0, 0, 0, 0, src, 0, box_ptr);
+        let copy = |x: u32, y: u32, left: u32, top: u32, right: u32, bottom: u32| {
+            let region = D3D11_BOX { left, top, front: 0, right, bottom, back: 1 };
+            context.CopySubresourceRegion(&slot.texture, 0, x, y, 0, src, 0, Some(&region));
+        };
+        copy(0, 0, 0, 0, width, height);
+        for y in height..pool_height {
+            copy(0, y, 0, height - 1, width, height);
+        }
+        for x in width..pool_width {
+            copy(x, 0, width - 1, 0, width, height);
+            for y in height..pool_height {
+                copy(x, y, width - 1, height - 1, width, height);
+            }
+        }
         context.Flush();
         slot.keyed
             .ReleaseSync(0)
@@ -357,11 +376,12 @@ impl GraphicsCaptureApiHandler for WgcCapture {
             None => true,
         };
         if resized {
+            let (pool_width, pool_height) = even_size((width, height));
             let (pool, handles) = create_pool(
                 frame.device(),
                 frame.device_context(),
-                width,
-                height,
+                pool_width,
+                pool_height,
                 self.flags.pool_size,
             )?;
             self.generation = self.generation.wrapping_add(1).max(1);
@@ -369,8 +389,8 @@ impl GraphicsCaptureApiHandler for WgcCapture {
             let info = CaptureInfo {
                 generation: self.generation,
                 handles: Buffer::from(handle_bytes(&handles)),
-                width,
-                height,
+                width: pool_width,
+                height: pool_height,
                 slots: pool.slots.len() as u32,
                 cursor: self.flags.cursor_label.clone(),
             };
@@ -380,8 +400,8 @@ impl GraphicsCaptureApiHandler for WgcCapture {
                 .unwrap()
                 .push((self.generation, handles));
             self.pool = Some(pool);
-            self.flags.width.store(width, Ordering::Relaxed);
-            self.flags.height.store(height, Ordering::Relaxed);
+            self.flags.width.store(pool_width, Ordering::Relaxed);
+            self.flags.height.store(pool_height, Ordering::Relaxed);
             let _ = self
                 .flags
                 .on_textures
@@ -403,17 +423,9 @@ impl GraphicsCaptureApiHandler for WgcCapture {
         self.last_ts = ts_us;
         let generation = self.generation;
         let pool = self.pool.as_mut().unwrap();
-        let region = D3D11_BOX {
-            left: 0,
-            top: 0,
-            front: 0,
-            right: width.min(pool.width),
-            bottom: height.min(pool.height),
-            back: 1,
-        };
         let started = std::time::Instant::now();
         let copied = unsafe {
-            pool.copy_into(frame.as_raw_texture(), Some(region), frame.device_context())
+            pool.copy_into(frame.as_raw_texture(), (width, height), frame.device_context())
         };
         let elapsed_ns = started.elapsed().as_nanos() as u64;
         match copied {

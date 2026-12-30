@@ -688,6 +688,15 @@ describe('teto de fps por perfil', () => {
     expect(plan.state.fpsCeiling).toBe(120)
   })
 
+  it('em CPU, para de baixar quando o envio já acompanha o limite', () => {
+    let current = initialAdaptiveState(120)
+    for (let at = 10_000; at <= 130_000; at += 500) {
+      const fps = Math.min(43, current.fpsCap)
+      current = planAdaptive(sample({ at, limiter: 'cpu', qp: 26, fps, sourceFps: 66 }), current).state
+    }
+    expect(current.fpsCap).toBe(50)
+  })
+
   it('sobe o frame rate pela folga até o teto do perfil e para nele', () => {
     let stateNow = { ...initialAdaptiveState(120), fpsCap: 100, lastFpsChangeAt: 0 }
     let at = 10_000

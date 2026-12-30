@@ -366,6 +366,30 @@ Um espectador viu mini travadas na 0.14.0. O relatório de quem transmitia, com 
 
 Verificado: testes automáticos, `typecheck` e `cargo check` para Windows. Falta testar no Windows, com a janela do jogo e alguém assistindo. A causa das quedas da fonte continua desconhecida. Aumentar a reserva de 100 ms de quem assiste ficou para depois.
 
+## Altura ímpar e codificador por software (2026-12-30)
+
+Teste da main `9a3ddd3` com a janela do Valorant e um celular no 5G, 5,5 min, medidas no Grafana. O envio caiu para 20 fps em cerca de 1,5 min e ficou assim até o fim.
+
+- **Altura ímpar:** a janela começou com 1079 pixels. O Chromium recusa altura ou largura ímpar no codificador H.264 da placa de vídeo e passa para o do processador. Manter as texturas com diferença de até 2 pixels, correção da seção anterior, fixou o 1079 até o fim. Em 1920×1079, foram 28 fps com 30 ms por quadro. Em 960×539, a limitação virou `cpu`. As medidas não dizem qual codificador foi usado, então a troca é provável, não provada.
+- **Limite preso em 20 fps:** com a limitação `cpu`, o app baixava o limite de 10 em 10 até 20, mesmo com o envio acompanhando o limite.
+- **Captura:** 0 erros, 0 texturas ocupadas e 3.502 horários repetidos.
+
+O módulo passa a criar texturas de tamanho par e repete a última linha ou coluna. O adaptativo para de baixar o limite por `cpu` quando ele já está na metade do teto do perfil e o envio o acompanha.
+
+Confirmado no Electron 45.8.2, no mesmo PC e sem o jogo: 1920×1079 usa o OpenH264, no processador, e 1920×1080 usa o codificador da NVIDIA. Janelas de 1000×601 e 1001×600 passaram a sair com 1000×602 e 1002×600, sem erros.
+
+| Janela do Valorant, celular no 5G | Antes | Com a correção |
+| --- | --- | --- |
+| Fps recebido, mediana | 20 | 87 |
+| Tempo em 1080p | 5% | 76% |
+| Limitação `cpu` | 88% do tempo | nenhuma |
+| Congelamentos | 4 em 5,5 min | 20 em 4 min |
+| FPS do jogo, visto pelo usuário | ~160 | ~110, contra ~200 sem transmitir |
+
+Dos 20 congelamentos, 14 ficaram no primeiro minuto e pouco, com troca de janela e a banda ainda subindo. Os outros coincidem com quedas da captura, de causa desconhecida.
+
+Falta entender a queda do FPS do jogo e testar uma reserva maior em quem assiste.
+
 ## Testes obrigatórios antes de ligar por padrão
 
 - Unitários (`bun test`): escolha da fonte pelo id/handle, metadados da fonte, timestamps e duração, descarte de avisos de captura antiga, troca de fonte, fallback quando o módulo falha, ciclo de vida e efeito no ajuste de envio e no adaptativo.
