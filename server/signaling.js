@@ -7,6 +7,7 @@ const { WebSocketServer } = require('ws')
 const { sessionHash } = require('./auth')
 const { Presence, handlePresenceMessage, notifyFriends } = require('./presence')
 const { refreshRoomPresence } = require('./groups')
+const { freshTelemetry } = require('./telemetry')
 
 const DIST = path.join(__dirname, '..', 'dist')
 
@@ -127,6 +128,8 @@ async function handle(ws, msg) {
 
       if (create && (!room.ownerId || !room.peers.has(room.ownerId))) room.ownerId = ws.id
 
+      if (ws.telemetry && room.peers.size === 0) room.telemetry = freshTelemetry()
+
       const client = clean(msg.clientId, 64) || ws.id
       const peer = { id: ws.id, client, name, live: false, video: false, screen: false, ws }
       room.peers.set(ws.id, peer)
@@ -150,6 +153,7 @@ async function handle(ws, msg) {
         type: 'joined',
         self: peerView(peer),
         room: { code, ownerId: room.ownerId, locked: room.locked },
+        ...(ws.telemetry ? { telemetry: true } : {}),
         peers: [...room.peers.values()].filter((p) => p.id !== peer.id).map(peerView),
       })
 
@@ -225,6 +229,20 @@ async function handle(ws, msg) {
       return
     }
 
+    case 'telemetry-consent': {
+      const room = ws.room ? rooms.get(ws.room) : null
+      if (!room?.telemetry) return
+      if (msg.on === true) room.telemetry.peers.add(ws.id)
+      else room.telemetry.peers.delete(ws.id)
+      return
+    }
+
+    case 'telemetry': {
+      const room = ws.room ? rooms.get(ws.room) : null
+      if (room && ws.telemetry) ws.telemetry.accept(ws, room, msg)
+      return
+    }
+
     case 'leave': {
       leave(ws)
       return
@@ -277,6 +295,7 @@ function startServer(options = {}) {
   const verifyIdToken = options.verifyIdToken || null
   const presence = new Presence()
   const fixedRooms = options.fixedRooms || new Set()
+  const telemetry = options.telemetry || null
   presence.onRoomChange = (from, to) => {
     for (const code of [from, to]) {
       if (!code) continue
@@ -320,6 +339,7 @@ function startServer(options = {}) {
     ws.room = null
     ws.store = store
     ws.fixedRooms = fixedRooms
+    ws.telemetry = telemetry
     ws.queue = Promise.resolve()
     ws.on('pong', () => {
       ws.isAlive = true

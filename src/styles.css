@@ -2140,6 +2140,18 @@ input:focus {
   font-size: var(--text-13);
 }
 
+.telemetry-notice {
+  top: auto;
+  right: auto;
+  bottom: 80px;
+  left: 16px;
+}
+
+.telemetry-notice-actions {
+  display: flex;
+  gap: 8px;
+}
+
 @keyframes update-banner-in {
   from {
     opacity: 0;

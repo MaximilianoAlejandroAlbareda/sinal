@@ -249,7 +249,7 @@ export default function Settings({
 
   async function restoreDefaults() {
     stopMicTest()
-    setSettings({ ...DEFAULT_SETTINGS })
+    setSettings({ ...DEFAULT_SETTINGS, telemetry: settings.telemetry })
     resetSettings()
     localStorage.removeItem(MIC_KEY)
     localStorage.removeItem(CAMERA_KEY)
@@ -437,6 +437,14 @@ export default function Settings({
                     </option>
                   ))}
                 </select>
+              </label>
+              <label className="checkbox">
+                <input
+                  type="checkbox"
+                  checked={settings.telemetry}
+                  onChange={(event) => update({ telemetry: event.target.checked })}
+                />
+                <span>Enviar medidas da transmissão</span>
               </label>
             </section>
 

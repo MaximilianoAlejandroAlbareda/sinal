@@ -15,18 +15,21 @@ export type Settings = {
   audioDefault: AudioDefault
   sounds: Sounds
   notify: boolean
+  telemetry: boolean
 }
 
 export const CONFIG_KEY = 'sinal:config'
 export const SETTINGS_EVENT = 'sinal:settings'
 export const SOUNDS_KEY = 'sinal:sons'
 export const NOTIFY_KEY = 'sinal:notificacao'
+export const TELEMETRY_KEY = 'sinal:medidas'
 
 export const DEFAULT_SETTINGS: Settings = {
   quality: 'auto',
   audioDefault: 'auto',
   sounds: { join: true, invite: true },
   notify: true,
+  telemetry: true,
 }
 
 export const QUALITY_LABEL: Record<Quality, string> = {
@@ -76,6 +79,10 @@ export function parseNotify(raw: string | null | undefined): boolean {
   return raw !== '0'
 }
 
+export function parseTelemetry(raw: string | null | undefined): boolean {
+  return raw !== '0'
+}
+
 function defaultStorage(): StorageLike | null {
   try {
     return typeof localStorage === 'undefined' ? null : localStorage
@@ -100,6 +107,7 @@ export function readSettings(storage?: StorageLike | null): Settings {
       audioDefault: parseAudioDefault(config.audio),
       sounds: parseSounds(store.getItem(SOUNDS_KEY)),
       notify: parseNotify(store.getItem(NOTIFY_KEY)),
+      telemetry: parseTelemetry(store.getItem(TELEMETRY_KEY)),
     }
   } catch {
     return { ...DEFAULT_SETTINGS }
@@ -113,6 +121,7 @@ export function writeSettings(settings: Settings, storage?: StorageLike | null) 
     store.setItem(CONFIG_KEY, JSON.stringify({ quality: settings.quality, audio: settings.audioDefault }))
     store.setItem(SOUNDS_KEY, JSON.stringify(settings.sounds))
     store.setItem(NOTIFY_KEY, settings.notify ? '1' : '0')
+    store.setItem(TELEMETRY_KEY, settings.telemetry ? '1' : '0')
   } catch {
   }
   if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function' && typeof CustomEvent === 'function') {

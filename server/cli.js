@@ -3,6 +3,7 @@
 const { createVerifier } = require('./auth')
 const { createMemoryStore } = require('./store-memory')
 const { createPgStore } = require('./store-pg')
+const { telemetryFromEnv } = require('./telemetry')
 
 const requested = Number(process.env.PORT)
 const host = process.env.HOST || '0.0.0.0'
@@ -43,6 +44,7 @@ async function main() {
     store,
     fixedRooms,
     verifyIdToken: createAuth(),
+    telemetry: telemetryFromEnv(),
   })
   console.log(`Sinal rodando em http://${server.host}:${server.port}`)
   return server
