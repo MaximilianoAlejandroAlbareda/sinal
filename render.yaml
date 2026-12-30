@@ -26,3 +26,11 @@ services:
       # memória do processo e somem no restart; as salas continuam funcionando.
       - key: DATABASE_URL
         sync: false
+      # Medidas da transmissão (Loki do Grafana Cloud). Sem as três, nada é coletado e
+      # o app nem mostra o aviso. O token só precisa do escopo logs:write.
+      - key: GRAFANA_LOKI_URL
+        sync: false
+      - key: GRAFANA_LOKI_USER
+        sync: false
+      - key: GRAFANA_LOKI_TOKEN
+        sync: false

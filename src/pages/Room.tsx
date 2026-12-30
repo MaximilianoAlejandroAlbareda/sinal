@@ -34,6 +34,7 @@ import Logo from '../components/Logo'
 import WindowControls from '../components/WindowControls'
 import StageTile from '../components/room/StageTile'
 import DebugPanel from '../components/room/DebugPanel'
+import TelemetryNotice from '../components/room/TelemetryNotice'
 import RemoteAudio from '../components/room/RemoteAudio'
 import {
   CameraIcon,
@@ -265,6 +266,7 @@ function RoomView({
     stats,
     viewerStats,
     denied,
+    telemetryAvailable,
   } = useRoom(code, name, isOwner)
 
   const [picker, setPicker] = useState<CaptureSource[] | null>(null)
@@ -1579,6 +1581,8 @@ function RoomView({
           {toast.link && <code>{toast.link}</code>}
         </div>
       )}
+
+      {telemetryAvailable && <TelemetryNotice />}
 
       {debugOpen && (
         <DebugPanel

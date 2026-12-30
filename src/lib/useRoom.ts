@@ -8,6 +8,7 @@ import {
   type ServerMessage,
 } from './signaling'
 import { readSession } from './identity'
+import { useTelemetry } from '../hooks/useTelemetry'
 import { playJoin, playLeave } from './sounds'
 import { qualityProfile, readSettings, SETTINGS_EVENT, type Quality } from './settings'
 import { debugLog, infoLog, incrementMetric, recordMetric, warnLog } from './diagnostics'
@@ -176,6 +177,7 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
   const [delivered, setDelivered] = useState<Map<string, DeliveredRoles>>(new Map())
   const [denied, setDenied] = useState<{ id: number; message: string } | null>(null)
   const [quality, setQuality] = useState<Quality>(() => readSettings().quality)
+  const [telemetryAvailable, setTelemetryAvailable] = useState(false)
 
   const sigRef = useRef<Signaling | null>(null)
   const selfIdRef = useRef<string | null>(null)
@@ -963,6 +965,7 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
             setOwnerId(message.room.ownerId)
             ownerIdRef.current = message.room.ownerId
             setLocked(message.room.locked)
+            setTelemetryAvailable(message.telemetry === true)
             const others = message.peers.filter((peer) => peer.id !== message.self.id)
             peersRef.current = new Map(others.map((peer) => [peer.id, peer]))
             setPeers(others)
@@ -1749,6 +1752,15 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
     }
   }, [remoteStreams.size, send])
 
+  useTelemetry({
+    available: telemetryAvailable,
+    selfId,
+    native: isNativeTrack(localStream?.getVideoTracks()[0]),
+    stats,
+    viewerStats,
+    send,
+  })
+
   const live = localStream !== null || localCameraStream !== null || peers.some((peer) => peer.live)
 
   return {
@@ -1768,6 +1780,7 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
     viewerStats,
     delivered,
     denied,
+    telemetryAvailable,
     publish,
     unpublish,
     replaceCapture,

@@ -4,6 +4,7 @@ import {
   DEFAULT_SETTINGS,
   NOTIFY_KEY,
   SOUNDS_KEY,
+  TELEMETRY_KEY,
   parseAudioDefault,
   parseNotify,
   parseQuality,
@@ -77,6 +78,7 @@ describe('readSettings / writeSettings', () => {
       audioDefault: 'system' as const,
       sounds: { join: false, invite: true },
       notify: false,
+      telemetry: false,
     }
     writeSettings(next, storage)
     expect(readSettings(storage)).toEqual(next)
@@ -93,6 +95,7 @@ describe('readSettings / writeSettings', () => {
       audioDefault: 'auto',
       sounds: { join: false, invite: false },
       notify: false,
+      telemetry: true,
     })
   })
 
@@ -120,12 +123,14 @@ describe('resetSettings', () => {
       [CONFIG_KEY]: '{}',
       [SOUNDS_KEY]: '{}',
       [NOTIFY_KEY]: '0',
+      [TELEMETRY_KEY]: '0',
       'sinal:nome': 'Ana',
     })
     resetSettings(storage)
     expect(storage.data.has(CONFIG_KEY)).toBe(false)
     expect(storage.data.has(SOUNDS_KEY)).toBe(false)
     expect(storage.data.has(NOTIFY_KEY)).toBe(false)
+    expect(storage.data.get(TELEMETRY_KEY)).toBe('0')
     expect(storage.data.get('sinal:nome')).toBe('Ana')
   })
 })

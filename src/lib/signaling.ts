@@ -14,7 +14,7 @@ export function rolesFromLive(message: { live: boolean; video?: boolean; screen?
 }
 
 export type ServerMessage =
-  | { type: 'joined'; self: Peer; room: { code: string; ownerId: string | null; locked: boolean }; peers: Peer[] }
+  | { type: 'joined'; self: Peer; room: { code: string; ownerId: string | null; locked: boolean }; peers: Peer[]; telemetry?: boolean }
   | { type: 'peer-joined'; peer: Peer }
   | { type: 'peer-left'; id: string }
   | { type: 'chat'; from: string; name: string; text: string; ts: number }
