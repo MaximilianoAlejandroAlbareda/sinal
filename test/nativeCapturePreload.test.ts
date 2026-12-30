@@ -4,7 +4,7 @@ import { join } from 'node:path'
 
 const source = readFileSync(join(import.meta.dir, '..', 'electron', 'preload.js'), 'utf8')
 
-function loadPreload(options: { stampFails?: boolean } = {}) {
+function loadPreload(options: { stampFails?: boolean; env?: Record<string, string> } = {}) {
   const handlers: Record<string, (event: unknown, payload: any) => void> = {}
   const posts: any[] = []
   const sent: any[] = []
@@ -40,7 +40,7 @@ function loadPreload(options: { stampFails?: boolean } = {}) {
   }
   new Function('require', 'process', 'window', source)(
     () => electron,
-    { env: { SINAL_CAPTURE_NATIVE: 'on' } },
+    { env: options.env ?? {} },
     { postMessage: (message: any) => posts.push(message) },
   )
   const texture = (slot = 'a') =>
@@ -55,6 +55,15 @@ function loadPreload(options: { stampFails?: boolean } = {}) {
 }
 
 describe('preload da captura nativa', () => {
+  it('liga a captura nativa por padrão e desliga só com SINAL_CAPTURE_NATIVE=off', () => {
+    const padrao = loadPreload()
+    expect(padrao.api.sinal.nativeCapture).toBe(true)
+    expect(Object.keys(padrao.handlers)).toContain('native-capture:frame')
+    const desligada = loadPreload({ env: { SINAL_CAPTURE_NATIVE: 'off' } })
+    expect(desligada.api.sinal.nativeCapture).toBeUndefined()
+    expect(Object.keys(desligada.handlers)).not.toContain('native-capture:frame')
+  })
+
   it('entrega a parada da primeira fonte ao pedido dela quando a troca vem antes das texturas', () => {
     const { handlers, posts, invoked, api } = loadPreload()
     void api.sinal.startNativeCapture('window:1:0', 1)
