@@ -25,9 +25,19 @@ export default function Changelog() {
         type="button"
         className="top-link"
         onClick={show}
-        aria-label={unseen ? 'Novidades, há novidades não vistas' : undefined}
+        aria-label={unseen ? 'Novidades, há novidades não vistas' : 'Novidades'}
       >
-        Novidades
+        <svg className="top-link-icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+          <path
+            d="M4 10v4h3l8 4.5v-13L7 10zM18.5 9.5a4 4 0 0 1 0 5M8 14.5V19h2.5v-3.2"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.7"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+        <span className="top-link-text">Novidades</span>
         {unseen && <span className="changelog-dot" aria-hidden="true" />}
       </button>
 

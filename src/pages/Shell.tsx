@@ -223,6 +223,14 @@ export default function Shell({
   }, [])
 
   useEffect(() => {
+    if (activeCode && window.innerWidth <= 1024) setPanelOpen(false)
+  }, [activeCode])
+
+  useEffect(() => {
+    if (route.name === 'settings' && window.innerWidth <= 1024) setPanelOpen(false)
+  }, [route.name])
+
+  useEffect(() => {
     if (!menuFor) return
     const onDown = (event: PointerEvent) => {
       const target = event.target
@@ -1128,6 +1136,18 @@ export default function Shell({
 
       <main className="p-main">
         <header className="p-topbar">
+          <button
+            type="button"
+            className="p-menu-toggle"
+            aria-label="Abrir menu"
+            aria-expanded={panelOpen}
+            aria-controls="p-panel"
+            onClick={() => setPanelOpen(true)}
+          >
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+              <path d="M4 7h16M4 12h16M4 17h16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+            </svg>
+          </button>
           <span className="p-topbar-title">
             {activeCode ? (
               <>
@@ -1181,6 +1201,14 @@ export default function Shell({
                 <br />
                 <span>Jogue junto.</span>
               </h1>
+              <div className="p-entry-actions">
+                <button type="button" className="button primary large" onClick={createRoom}>
+                  Criar uma sala
+                </button>
+                <button type="button" className="button ghost large" onClick={openJoin}>
+                  Entrar com código
+                </button>
+              </div>
               {/* Arte do palco vazio: criar e entrar vivem no painel. */}
               {liveFriend && liveCode ? (
                 <div className="p-live">
