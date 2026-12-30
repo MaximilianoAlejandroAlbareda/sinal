@@ -130,8 +130,9 @@ describe('teto de fps da fonte', () => {
   })
 
   it('só desce depois de várias medições baixas seguidas', () => {
-    let state = { ceiling: 100, rise: 0, fall: 0 }
-    for (let i = 0; i < 3; i += 1) {
+    let state = createFpsCeiling()
+    state = stepFpsCeiling(state, 100).state
+    for (let i = 0; i < 19; i += 1) {
       const step = stepFpsCeiling(state, 60)
       expect(step.changed).toBe(false)
       state = step.state
@@ -139,6 +140,12 @@ describe('teto de fps da fonte', () => {
     const down = stepFpsCeiling(state, 60)
     expect(down.changed).toBe(true)
     expect(down.ceiling).toBe(60)
+  })
+
+  it('desce para a maior medição do período, não para a última', () => {
+    let state = stepFpsCeiling(createFpsCeiling(), 100).state
+    for (let i = 0; i < 19; i += 1) state = stepFpsCeiling(state, i === 4 ? 72 : 60).state
+    expect(stepFpsCeiling(state, 24).ceiling).toBe(72)
   })
 })
 
@@ -173,6 +180,16 @@ describe('fps da fonte para o envio', () => {
     const fps = resolveSourceFps(state, { native: true, trackFps: 91, measuredFps: 20 })
     expect(fps.sendFps).toBe(90)
     expect(fps.adaptiveFps).toBe(90)
+  })
+
+  it('na captura nativa, uma queda curta não reduz o limite de envio', () => {
+    let state = createFpsCeiling()
+    for (const real of [100, 100, 24, 24, 24, 24, 43, 43, 98]) {
+      const fps = resolveSourceFps(state, { native: true, trackFps: real, measuredFps: 0 })
+      state = fps.state
+      expect(fps.sendFps).toBe(100)
+      expect(fps.adaptiveFps).toBe(real)
+    }
   })
 })
 

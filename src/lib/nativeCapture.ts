@@ -71,7 +71,9 @@ export function idleAfterMeasurement(current: boolean, measuredFps: number | nul
   return measuredFps < IDLE_WAKE_FPS
 }
 
-export type FpsCeilingState = { ceiling: number; rise: number; fall: number }
+const FPS_FALL_SAMPLES = 20
+
+export type FpsCeilingState = { ceiling: number; rise: number; fall: number; fallPeak?: number }
 
 export function createFpsCeiling(): FpsCeilingState {
   return { ceiling: 0, rise: 0, fall: 0 }
@@ -83,7 +85,7 @@ export function stepFpsCeiling(
   options: { riseSamples?: number; fallSamples?: number } = {},
 ): { state: FpsCeilingState; ceiling: number; changed: boolean } {
   const riseSamples = options.riseSamples ?? 2
-  const fallSamples = options.fallSamples ?? 4
+  const fallSamples = options.fallSamples ?? FPS_FALL_SAMPLES
   const value = Number(measured)
   if (!(value > 0) || !Number.isFinite(value)) {
     return { state: { ...state }, ceiling: state.ceiling, changed: false }
@@ -101,10 +103,11 @@ export function stepFpsCeiling(
   }
   if (value < state.ceiling - tolerance) {
     const fall = state.fall + 1
+    const fallPeak = state.fall > 0 ? Math.max(state.fallPeak ?? 0, value) : value
     if (fall >= fallSamples) {
-      return { state: { ceiling: value, rise: 0, fall: 0 }, ceiling: value, changed: true }
+      return { state: { ceiling: fallPeak, rise: 0, fall: 0 }, ceiling: fallPeak, changed: true }
     }
-    return { state: { ...state, fall, rise: 0 }, ceiling: state.ceiling, changed: false }
+    return { state: { ...state, fall, fallPeak, rise: 0 }, ceiling: state.ceiling, changed: false }
   }
   return { state: { ...state, rise: 0, fall: 0 }, ceiling: state.ceiling, changed: false }
 }
@@ -123,7 +126,9 @@ export function resolveSourceFps(
     }
   }
   const stepped = stepFpsCeiling(state, source.trackFps)
-  return { state: stepped.state, sendFps: stepped.ceiling, adaptiveFps: stepped.ceiling }
+  const adaptiveFps =
+    source.trackFps > 0 ? Math.min(source.trackFps, stepped.ceiling) : stepped.ceiling
+  return { state: stepped.state, sendFps: stepped.ceiling, adaptiveFps }
 }
 
 export function createFrameTiming(): FrameTimingState {

@@ -42,7 +42,12 @@ use windows_capture::GraphicsCaptureItem;
 const DXGI_SHARED_RESOURCE_RW: u32 = 0x8000_0001;
 const MIN_INTERVAL_MS: u64 = 8;
 const ACQUIRE_TIMEOUT_MS: u32 = 16;
+const SIZE_TOLERANCE_PX: u32 = 2;
 const HDR_FALLBACK_REASON: &str = "HDR ou 10 bits não suportado pela captura nativa";
+
+fn needs_new_pool(pool: (u32, u32), frame: (u32, u32)) -> bool {
+    pool.0.abs_diff(frame.0) > SIZE_TOLERANCE_PX || pool.1.abs_diff(frame.1) > SIZE_TOLERANCE_PX
+}
 
 fn is_sdr_8bit(
     color_space: DXGI_COLOR_SPACE_TYPE,
@@ -348,7 +353,7 @@ impl GraphicsCaptureApiHandler for WgcCapture {
             return Ok(());
         }
         let resized = match &self.pool {
-            Some(pool) => pool.width != width || pool.height != height,
+            Some(pool) => needs_new_pool((pool.width, pool.height), (width, height)),
             None => true,
         };
         if resized {
@@ -382,14 +387,6 @@ impl GraphicsCaptureApiHandler for WgcCapture {
                 .on_textures
                 .call(Ok(info), ThreadsafeFunctionCallMode::NonBlocking);
         }
-        let region = D3D11_BOX {
-            left: 0,
-            top: 0,
-            front: 0,
-            right: width,
-            bottom: height,
-            back: 1,
-        };
         let raw_ts = match frame.timestamp() {
             Ok(t) if t.Duration > 0 => t.Duration as u64 / 10,
             _ => {
@@ -406,6 +403,14 @@ impl GraphicsCaptureApiHandler for WgcCapture {
         self.last_ts = ts_us;
         let generation = self.generation;
         let pool = self.pool.as_mut().unwrap();
+        let region = D3D11_BOX {
+            left: 0,
+            top: 0,
+            front: 0,
+            right: width.min(pool.width),
+            bottom: height.min(pool.height),
+            back: 1,
+        };
         let started = std::time::Instant::now();
         let copied = unsafe {
             pool.copy_into(frame.as_raw_texture(), Some(region), frame.device_context())

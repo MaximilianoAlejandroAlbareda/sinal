@@ -130,6 +130,19 @@ describe('planAdaptive', () => {
       expect(last.scale).toBe(2)
     })
 
+    const nitida = { targetKbps: 12_000, kbps: 11_000, qp: 16, fps: 72, sourceFps: 102 }
+
+    it('com a imagem boa, não cede resolução numa queda curta de fps', () => {
+      const patch = (elapsed: number) => (elapsed < 5_000 ? nitida : { ...nitida, fps: 100 })
+      expect(run(state({ fpsCeiling: 120, fpsCap: 120 }), 12, 30_000, patch).changes).toEqual([])
+    })
+
+    it('com a imagem boa, ainda cede resolução se o fps segue baixo', () => {
+      const { changes } = run(state({ fpsCeiling: 120, fpsCap: 120 }), 20, 30_000, () => nitida)
+      expect(changes[0]?.scale).toBe(2)
+      expect(changes[0]?.at).toBeGreaterThanOrEqual(8_000)
+    })
+
     it('volta à resolução cheia enviando 90% do fps da fonte', () => {
       const half = state({ scale: 2, fpsCeiling: 120, fpsCap: 120 })
       const patch = { width: 960, height: 540, targetKbps: 13_000, kbps: 13_000, qp: 21, fps: 77, sourceFps: 85 }

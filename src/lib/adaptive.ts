@@ -66,6 +66,7 @@ export function qpThresholdsFor(codec: string): { high: number; low: number } {
   return /H\.?265/i.test(codec) ? { high: HIGH_QP_H265, low: LOW_QP_H265 } : { high: HIGH_QP, low: LOW_QP }
 }
 export const SCALE_CONFIRM_MS = 2_000
+export const SCALE_CONFIRM_SHARP_MS = 8_000
 export const SCALE_RECOVER_MS = 5_000
 export const SCALE_FPS_RATIO = 0.85
 export const RECOVER_FPS_RATIO = 0.95
@@ -295,7 +296,9 @@ export function planAdaptive(
       next.qpHighSince = null
     } else if ((scaleHighQp && !targetRising) || fpsBelowSource || starved) {
       if (next.qpHighSince === null) next.qpHighSince = now
-      if (now - next.qpHighSince >= SCALE_CONFIRM_MS) {
+      const sharpPicture = keepsResolution && knownQp && comfortableQp && !starved
+      const confirmMs = sharpPicture ? SCALE_CONFIRM_SHARP_MS : SCALE_CONFIRM_MS
+      if (now - next.qpHighSince >= confirmMs) {
         scaleDown(next, now)
         return { state: next, action: { kind: 'scale', scale: 2, reason: 'compressed' } }
       }
