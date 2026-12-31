@@ -10,6 +10,7 @@ import {
   type AdaptiveSample,
   type AdaptiveState,
 } from '../src/lib/adaptive'
+import { viewerProfile } from '../src/lib/webrtc'
 
 function sample(patch: Partial<AdaptiveSample> = {}): AdaptiveSample {
   return {
@@ -148,6 +149,22 @@ describe('planAdaptive', () => {
       const patch = { width: 960, height: 540, targetKbps: 13_000, kbps: 13_000, qp: 21, fps: 77, sourceFps: 85 }
       expect(run(half, 6, 10_000, () => patch).changes).toEqual([{ at: 5_000, scale: 1 }])
       expect(run(half, 6, 10_000, () => ({ ...patch, keepsResolution: false })).changes).toEqual([])
+    })
+
+    it('com três espectadores, volta a 1080p60 com o teto de 6 Mb/s e não com o de 4 Mb/s', () => {
+      const metade = (kbps: number) => () => ({
+        width: 960,
+        height: 540,
+        targetKbps: kbps,
+        kbps,
+        availableKbps: 9_000,
+        qp: 27,
+        fps: 60,
+        sourceFps: 60,
+      })
+      const teto = (raised: boolean) => viewerProfile(3, 'auto', raised).maxBitrate / 1000
+      expect(run(state({ scale: 2 }), 60, 10_000, metade(teto(false))).changes).toEqual([])
+      expect(run(state({ scale: 2 }), 6, 10_000, metade(teto(true))).changes).toEqual([{ at: 5_000, scale: 1 }])
     })
 
     it('não volta com banda baixa', () => {

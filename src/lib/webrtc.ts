@@ -1,9 +1,17 @@
 import { debugLog, describeError, recordMetric } from './diagnostics'
+import { CLEAN_LOSS_PCT, CLEAN_RTT_MS } from './adaptive'
 import { sourceInfoFor } from './captureConfig'
 import { qualityProfile, type Quality } from './settings'
 
 export const SCREEN_VIEWER_CAP_KBPS = 8_000
 export const SCREEN_BITS_PER_PIXEL = 0.08
+export const RAISED_CAP_KBPS = 6_000
+export const RAISED_CAP_MAX_VIEWERS = 4
+export const RAISE_CAP_AVAILABLE_KBPS = 7_000
+export const LOWER_CAP_AVAILABLE_KBPS = 5_000
+export const RAISE_CAP_CONFIRM_MS = 5_000
+export const LOWER_CAP_CONFIRM_MS = 2_000
+export const RAISE_CAP_RETRY_MS = 30_000
 
 export function sourceBitrateCap(width: number, height: number, fps: number): number | null {
   if (!(width > 0) || !(height > 0) || !(fps > 0)) return null
@@ -13,6 +21,7 @@ export function sourceBitrateCap(width: number, height: number, fps: number): nu
 export function viewerProfile(
   viewers: number,
   quality: Quality = 'auto',
+  raised = false,
 ): { maxBitrate: number; maxHeight: number } {
   const base =
     viewers <= 1
@@ -22,8 +31,40 @@ export function viewerProfile(
         : viewers === 3
           ? 4_000
           : 2_500
-  const kbps = quality === 'fluid' ? base * 2 : base
+  const allowed = raised && quality === 'auto' && viewers <= RAISED_CAP_MAX_VIEWERS
+  const auto = allowed ? Math.max(base, RAISED_CAP_KBPS) : base
+  const kbps = quality === 'fluid' ? base * 2 : auto
   return { maxBitrate: kbps * 1000, maxHeight: 0 }
+}
+
+export type ScreenCapState = {
+  raised: boolean
+  changeSince: number | null
+  loweredAt: number | null
+}
+
+export function initialScreenCapState(): ScreenCapState {
+  return { raised: false, changeSince: null, loweredAt: null }
+}
+
+export function planScreenCap(
+  sample: { at: number; availableKbps: number | null; rttMs: number | null; lossPct: number | null },
+  state: ScreenCapState,
+): ScreenCapState {
+  const { at, availableKbps } = sample
+  if (availableKbps === null) return state.changeSince === null ? state : { ...state, changeSince: null }
+  const networkClean =
+    (sample.lossPct === null || sample.lossPct < CLEAN_LOSS_PCT) &&
+    (sample.rttMs === null || sample.rttMs < CLEAN_RTT_MS)
+  const retryAllowed = state.loweredAt === null || at - state.loweredAt >= RAISE_CAP_RETRY_MS
+  const wantsChange = state.raised
+    ? availableKbps < LOWER_CAP_AVAILABLE_KBPS
+    : availableKbps >= RAISE_CAP_AVAILABLE_KBPS && networkClean && retryAllowed
+  if (!wantsChange) return { ...state, changeSince: null }
+  const changeSince = state.changeSince ?? at
+  const confirmMs = state.raised ? LOWER_CAP_CONFIRM_MS : RAISE_CAP_CONFIRM_MS
+  if (at - changeSince < confirmMs) return { ...state, changeSince }
+  return { raised: !state.raised, changeSince: null, loweredAt: state.raised ? at : state.loweredAt }
 }
 
 export type VideoRole = 'screen' | 'camera'
@@ -100,13 +141,13 @@ export async function tuneVideoSender(
   role: VideoRole = 'screen',
   quality: Quality = 'auto',
   source: { width?: number; fps?: number } = {},
-  adaptive: { scale?: number; fpsCap?: number; keepResolution?: boolean } = {},
+  adaptive: { scale?: number; fpsCap?: number; keepResolution?: boolean; raisedCap?: boolean } = {},
 ) {
   const camera = role === 'camera'
   const chosen = qualityProfile(quality)
   const profile = camera
     ? { maxBitrate: cameraProfile().maxBitrate, maxHeight: 0 }
-    : viewerProfile(viewers, quality)
+    : viewerProfile(viewers, quality, adaptive.raisedCap)
   const height = Number(sourceHeight) || 0
   const width = Number(source.width) || 0
   const sourceFps = Number(source.fps) || 0

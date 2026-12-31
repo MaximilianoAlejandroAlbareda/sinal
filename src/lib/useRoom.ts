@@ -29,7 +29,10 @@ import {
   setSenderScale,
   tuneAudioSender,
   tuneVideoReceiver,
+  initialScreenCapState,
+  planScreenCap,
   tuneVideoSender,
+  type ScreenCapState,
   withH264Level42,
   sdpDirections,
   videoRoleForMid,
@@ -210,6 +213,7 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
     Map<string, { bytes: number; at: number; frames: number; qpSum: number }>
   >(new Map())
   const offerToRef = useRef<(peerId: string) => Promise<void>>(async () => {})
+  const screenCapRef = useRef<Map<string, ScreenCapState>>(new Map())
   const tunedSourceFpsRef = useRef<Map<string, number>>(new Map())
   const sourceFpsCeilingRef = useRef<Map<string, ReturnType<typeof createFpsCeiling>>>(new Map())
 
@@ -267,6 +271,7 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
     sendersRef.current.delete(key)
     candidateQueue.current.delete(key)
     adaptivePrevRef.current.delete(key)
+    screenCapRef.current.delete(key)
     tunedSourceFpsRef.current.delete(key)
     sourceFpsCeilingRef.current.delete(key)
     pc.close()
@@ -304,6 +309,7 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
           scale: applied?.scale,
           fpsCap: applied?.fpsCap,
           keepResolution: role === 'screen' && isNativeTrack(track),
+          raisedCap: role === 'screen' && screenCapRef.current.get(key)?.raised === true,
         },
       )
     },
@@ -1477,6 +1483,13 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
             sourceFpsCeilingRef.current.set(key, { ...ceiling, rise: 0, fall: 0 })
           }
           continue
+        }
+
+        const capState = screenCapRef.current.get(key) ?? initialScreenCapState()
+        const nextCapState = planScreenCap(current, capState)
+        screenCapRef.current.set(key, nextCapState)
+        if (nextCapState.raised !== capState.raised) {
+          await tuneSender(key, sender, Math.max(1, outCount()), 'screen', tunedSourceFpsRef.current.get(key))
         }
 
         const state = adaptiveRef.current.get(key) ?? initialAdaptiveState(qualityProfile(quality).fps)

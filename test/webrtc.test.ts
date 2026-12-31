@@ -8,13 +8,16 @@ import {
   connKey,
   dirOf,
   evenScaleFactor,
+  initialScreenCapState,
   peerOf,
   preferHardwareCodecs,
+  planScreenCap,
   planSenderRecovery,
   preferHardwareEncoding,
   rtcConfig,
   SCREEN_RECOVERY_TRIES,
   sdpDirections,
+  type ScreenCapState,
   sourceBitrateCap,
   setSenderFramerate,
   setSenderScale,
@@ -55,6 +58,52 @@ describe('viewerProfile', () => {
   it('o perfil 120 fps dobra o teto fixo', () => {
     expect(viewerProfile(1, 'fluid')).toEqual({ maxBitrate: 16_000_000, maxHeight: 0 })
     expect(viewerProfile(4, 'fluid')).toEqual({ maxBitrate: 5_000_000, maxHeight: 0 })
+  })
+})
+
+describe('teto com folga de banda', () => {
+  const folga = { availableKbps: 8_500, rttMs: 12, lossPct: 0 }
+
+  function run(start: ScreenCapState, from: number, seconds: number, patch: Partial<Parameters<typeof planScreenCap>[0]> = {}) {
+    let current = start
+    for (let at = from; at <= from + seconds * 1000; at += 1_000) {
+      current = planScreenCap({ at, ...folga, ...patch }, current)
+    }
+    return current
+  }
+
+  it('sobe para 6 Mb/s com três ou quatro espectadores, só no automático', () => {
+    expect(viewerProfile(1, 'auto', true).maxBitrate).toBe(8_000_000)
+    expect(viewerProfile(2, 'auto', true).maxBitrate).toBe(6_000_000)
+    expect(viewerProfile(3, 'auto', true).maxBitrate).toBe(6_000_000)
+    expect(viewerProfile(4, 'auto', true).maxBitrate).toBe(6_000_000)
+    expect(viewerProfile(5, 'auto', true).maxBitrate).toBe(2_500_000)
+    expect(viewerProfile(3, 'fluid', true).maxBitrate).toBe(8_000_000)
+  })
+
+  it('só sobe depois de cinco segundos de folga com a rede limpa', () => {
+    expect(run(initialScreenCapState(), 0, 4).raised).toBe(false)
+    expect(run(initialScreenCapState(), 0, 5).raised).toBe(true)
+    expect(run(initialScreenCapState(), 0, 20, { availableKbps: 6_500 }).raised).toBe(false)
+    expect(run(initialScreenCapState(), 0, 20, { availableKbps: null }).raised).toBe(false)
+    expect(run(initialScreenCapState(), 0, 20, { lossPct: 2 }).raised).toBe(false)
+    expect(run(initialScreenCapState(), 0, 20, { rttMs: 200 }).raised).toBe(false)
+  })
+
+  it('desce quando a banda cai e espera antes de subir de novo', () => {
+    const raised: ScreenCapState = { raised: true, changeSince: null, loweredAt: null }
+    expect(run(raised, 0, 1, { availableKbps: 4_000 }).raised).toBe(true)
+    expect(run(raised, 0, 20, { availableKbps: 5_500 }).raised).toBe(true)
+    const lowered = run(raised, 0, 2, { availableKbps: 4_000 })
+    expect(lowered).toEqual({ raised: false, changeSince: null, loweredAt: 2_000 })
+    expect(run(lowered, 3_000, 28).raised).toBe(false)
+    expect(run(lowered, 3_000, 40).raised).toBe(true)
+  })
+
+  it('aplica o teto maior no envio', async () => {
+    const { sender, calls } = fakeSender()
+    await tuneVideoSender(sender, 3, 1080, 'screen', 'auto', {}, { raisedCap: true })
+    expect(calls[0].encodings[0].maxBitrate).toBe(6_000_000)
   })
 })
 
