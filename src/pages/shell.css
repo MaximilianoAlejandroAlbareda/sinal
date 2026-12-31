@@ -366,6 +366,22 @@
   color: var(--text);
 }
 
+.p-recent {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.p-recent .p-row {
+  flex: 1;
+  min-width: 0;
+}
+
+.p-recent .p-more {
+  width: 34px;
+  height: 34px;
+}
+
 .p-menu {
   position: absolute;
   right: 4px;
@@ -1203,6 +1219,11 @@
   }
 
   .p-row {
+    height: 44px;
+  }
+
+  .p-recent .p-more {
+    width: 44px;
     height: 44px;
   }
 

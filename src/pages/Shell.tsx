@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
 import './shell.css'
 import Room from './Room'
 import Settings from './Settings'
@@ -251,10 +251,18 @@ export default function Shell({
     }
   }, [menuFor])
 
-  function rememberRecent(code: string) {
+  const rememberRecent = useCallback((code: string) => {
     setRecent((current) => {
       if (current[0] === code) return current
       const next = [code, ...current.filter((item) => item !== code)].slice(0, RECENT_MAX)
+      localStorage.setItem(RECENT_KEY, JSON.stringify(next))
+      return next
+    })
+  }, [])
+
+  function forgetRecent(code: string) {
+    setRecent((current) => {
+      const next = current.filter((item) => item !== code)
       localStorage.setItem(RECENT_KEY, JSON.stringify(next))
       return next
     })
@@ -804,7 +812,7 @@ export default function Shell({
               <p className="p-label">Salas recentes</p>
               <ul className="p-list p-mt-6">
                 {recent.map((item) => (
-                  <li key={item}>
+                  <li key={item} className="p-recent">
                     <button
                       type="button"
                       className="p-row"
@@ -814,6 +822,15 @@ export default function Shell({
                       <span className={liveIn(item) ? 'p-dot is-online' : 'p-dot'} aria-hidden="true" />
                       <span className="p-row-name">Sala {item}</span>
                       {liveIn(item) && <span className="p-note">Ao vivo</span>}
+                    </button>
+                    <button
+                      type="button"
+                      className="p-more"
+                      aria-label={`Excluir sala ${item} das recentes`}
+                      title="Excluir das recentes"
+                      onClick={() => forgetRecent(item)}
+                    >
+                      ×
                     </button>
                   </li>
                 ))}
