@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from 'react'
-import { useDialogFocus } from '../hooks/useDialogFocus'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import Changelog from '../components/Changelog'
 import FriendCode from '../components/FriendCode'
-import SignOutButton from '../components/SignOutButton'
+import { CloseIcon } from '../components/icons'
+import { markSeen } from '../lib/changelog'
 import {
   DEFAULT_SETTINGS,
   QUALITY_LABEL,
@@ -24,30 +25,68 @@ const SECTIONS = [
   { id: 'conta', label: 'Conta' },
   { id: 'voz', label: 'Voz e vídeo' },
   { id: 'transmissao', label: 'Transmissão' },
-  { id: 'sistema', label: 'Sistema e avisos' },
-  { id: 'padroes', label: 'Padrões' },
+  { id: 'sistema', label: 'Sistema' },
+  { id: 'novidades', label: 'Novidades' },
 ] as const
 
 type SectionId = (typeof SECTIONS)[number]['id']
 
 const AUDIO_LABEL: Record<AudioDefault, string> = {
-  auto: 'Automático (o aplicativo da janela)',
+  auto: 'Do aplicativo escolhido',
   system: 'Todo o som do sistema',
-  none: 'Sem áudio (só a imagem)',
+  none: 'Sem som',
 }
 
 type Props = {
   account?: Account | null
   name?: string
+  news?: boolean
+  onNewsSeen?: () => void
   onNameChange?: (name: string) => void
   onSignIn?: () => Promise<Account>
   onSignOut?: () => Promise<void>
   onClose: () => void
 }
 
+function Row({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <label className="set-row">
+      <span>{label}</span>
+      {children}
+    </label>
+  )
+}
+
+function Switch({
+  label,
+  checked,
+  disabled,
+  onChange,
+}: {
+  label: string
+  checked: boolean
+  disabled?: boolean
+  onChange: (on: boolean) => void
+}) {
+  return (
+    <Row label={label}>
+      <input
+        type="checkbox"
+        role="switch"
+        className="switch"
+        checked={checked}
+        disabled={disabled}
+        onChange={(event) => onChange(event.target.checked)}
+      />
+    </Row>
+  )
+}
+
 export default function Settings({
   account = null,
   name = '',
+  news = false,
+  onNewsSeen,
   onNameChange,
   onSignIn,
   onSignOut,
@@ -72,7 +111,6 @@ export default function Settings({
   const [message, setMessage] = useState('')
   const [saved, setSaved] = useState(false)
   const savedTimer = useRef(0)
-  const panelRef = useRef<HTMLDivElement>(null)
   const [section, setSection] = useState<SectionId>(() => (account ? 'conta' : 'voz'))
   const [draftName, setDraftName] = useState(name)
 
@@ -90,8 +128,6 @@ export default function Settings({
       setDeviceError('Não foi possível listar os aparelhos de áudio e vídeo.')
     }
   }
-
-  useDialogFocus(panelRef, { open: true, onClose })
 
   useEffect(() => {
     void refreshDevices()
@@ -122,6 +158,10 @@ export default function Settings({
     setAutoStartError('')
     setAuthError('')
     setMessage('')
+    if (next === 'novidades') {
+      markSeen()
+      onNewsSeen?.()
+    }
   }
 
   function stopMicTest() {
@@ -278,269 +318,196 @@ export default function Settings({
     }
   }
 
-  const cameraInitial = (draftName.trim() || name || account?.name || '').slice(0, 1).toUpperCase() || '?'
-
-  const nav = (
-    <nav className="settings-nav" aria-label="Seções das configurações">
-      {SECTIONS.map((item) => (
-        <button
-          key={item.id}
-          type="button"
-          onClick={() => goToSection(item.id)}
-          aria-current={section === item.id ? 'page' : undefined}
-        >
-          {item.label}
-        </button>
-      ))}
-    </nav>
-  )
-
-  const content = (
-    <div className="settings">
-      <section className="card settings-section" id="config-conta" hidden={section !== 'conta'}>
-              <label className="field">
-                <span>Seu nome</span>
-                <input
-                  value={draftName}
-                  onChange={(event) => setDraftName(event.target.value)}
-                  onBlur={commitName}
-                  onKeyDown={(event) => {
-                    if (event.key === 'Enter') event.currentTarget.blur()
-                  }}
-                  maxLength={24}
-                />
-              </label>
-              {!account && onSignIn && (
-                <button type="button" className="button primary small" onClick={() => void signIn()} disabled={busy}>
-                  {busy ? 'Abrindo o navegador…' : 'Entrar com Google'}
-                </button>
-              )}
-              {account && (
-                <>
-                  <div className="settings-row">
-                    <SignOutButton onSignOut={signOut} label="Sair da conta" />
-                  </div>
-                  <FriendCode code={account.code} onError={setAuthError} />
-                  <p className="settings-note">
-                    Este é o seu código de amigo. Quem receber pede amizade com ele, e o pedido aparece na tela inicial.
-                  </p>
-                </>
-              )}
-              {authError && (
-                <p className="field-error" role="alert">
-                  {authError}
-                </p>
-              )}
-            </section>
-
-            <section className="card settings-section" id="config-voz" hidden={section !== 'voz'}>
-              <h3 className="settings-card-title">Microfone</h3>
-              <label className="audio-pick">
-                <span>Aparelho</span>
-                <select value={micId} onChange={(event) => chooseMic(event.target.value)}>
-                  <option value="">Padrão do sistema</option>
-                  {mics.map((device, index) => (
-                    <option key={device.deviceId || index} value={device.deviceId}>
-                      {device.label || `Microfone ${index + 1}`}
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              <div className="settings-row settings-test-row">
-                <span className="settings-row-label">Teste</span>
-                <button type="button" className="button ghost small" onClick={() => void toggleMicTest()}>
-                  {testing ? 'Parar teste' : 'Testar microfone'}
-                </button>
-                <span className="settings-meter" aria-hidden="true">
-                  <span style={{ width: `${Math.round(Math.min(1, level * 3) * 100)}%` }} />
-                </span>
-              </div>
-              {micError && (
-                <p className="field-error" role="alert">
-                  {micError}
-                </p>
-              )}
-              {deviceError && (
-                <p className="field-error" role="alert">
-                  {deviceError}
-                </p>
-              )}
-            </section>
-
-            <section className="card settings-section" hidden={section !== 'voz'}>
-              <h3 className="settings-card-title">Câmera</h3>
-              <div className="settings-device-row">
-                <label className="audio-pick">
-                  <span>Aparelho</span>
-                  <select value={cameraId} onChange={(event) => chooseCamera(event.target.value)}>
-                    <option value="">Padrão do sistema</option>
-                    {cameras.map((device, index) => (
-                      <option key={device.deviceId || index} value={device.deviceId}>
-                        {device.label || `Câmera ${index + 1}`}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <span className="settings-cam-prev" aria-hidden="true">
-                  {cameraInitial}
-                </span>
-              </div>
-            </section>
-
-            <section className="card settings-section" hidden={section !== 'voz'}>
-              <h3 className="settings-card-title">Áudio</h3>
-              <label className="audio-pick">
-                <span>Ganho do microfone</span>
-                <input
-                  type="range"
-                  min={0}
-                  max={GAIN_MAX}
-                  step={0.05}
-                  value={micGain}
-                  aria-valuetext={`${Math.round(micGain * 100)}%`}
-                  onChange={(event) => chooseGain(Number(event.target.value))}
-                />
-                <span className="settings-value" aria-hidden="true">
-                  {Math.round(micGain * 100)}%
-                </span>
-              </label>
-              <label className="audio-pick">
-                <span>Áudio da transmissão</span>
-                <select
-                  value={settings.audioDefault}
-                  onChange={(event) => update({ audioDefault: event.target.value as AudioDefault })}
-                >
-                  {(Object.keys(AUDIO_LABEL) as AudioDefault[]).map((choice) => (
-                    <option key={choice} value={choice}>
-                      {AUDIO_LABEL[choice]}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </section>
-
-            <section
-              className="card settings-section"
-              id="config-transmissao"
-              hidden={section !== 'transmissao'}
-            >
-              <label className="audio-pick">
-                <span>Qualidade</span>
-                <select
-                  value={settings.quality}
-                  onChange={(event) => update({ quality: event.target.value as Quality })}
-                >
-                  {(Object.keys(QUALITY_LABEL) as Quality[]).map((quality) => (
-                    <option key={quality} value={quality}>
-                      {QUALITY_LABEL[quality]}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="checkbox">
-                <input
-                  type="checkbox"
-                  checked={settings.telemetry}
-                  onChange={(event) => update({ telemetry: event.target.checked })}
-                />
-                <span>Enviar medidas da transmissão</span>
-              </label>
-            </section>
-
-            <section className="card settings-section" id="config-sistema" hidden={section !== 'sistema'}>
-              <label className="checkbox">
-                <input
-                  type="checkbox"
-                  checked={autoStart === true}
-                  disabled={autoStart === null}
-                  onChange={(event) => void toggleAutoStart(event.target.checked)}
-                />
-                <span>Iniciar com o Windows</span>
-              </label>
-              {autoStart === null && <p className="settings-note">O início com o sistema só existe no app instalado.</p>}
-              {autoStartError && (
-                <p className="field-error" role="alert">
-                  {autoStartError}
-                </p>
-              )}
-
-              <label className="checkbox">
-                <input
-                  type="checkbox"
-                  checked={settings.sounds.join}
-                  onChange={(event) => updateSounds({ join: event.target.checked })}
-                />
-                <span>Som quando alguém entra ou sai da sala</span>
-              </label>
-              <label className="checkbox">
-                <input
-                  type="checkbox"
-                  checked={settings.sounds.invite}
-                  onChange={(event) => updateSounds({ invite: event.target.checked })}
-                />
-                <span>Som quando chega um convite</span>
-              </label>
-              <label className="checkbox">
-                <input
-                  type="checkbox"
-                  checked={settings.notify}
-                  onChange={(event) => update({ notify: event.target.checked })}
-                />
-                <span>Aviso do Windows quando chega um convite</span>
-              </label>
-            </section>
-
-
-            <section className="card settings-section" id="config-padroes" hidden={section !== 'padroes'}>
-              <p className="settings-note">
-                Restaurar volta ao padrão o microfone, a câmera, o ganho do microfone, a qualidade da transmissão
-                e os sons e avisos. Seu nome, sua conta e a sessão ficam como estão.
-              </p>
-              <div className="settings-row">
-                <button type="button" className="button ghost small" onClick={restoreDefaults}>
-                  Restaurar padrões
-                </button>
-              </div>
-              {message && (
-                <p className="settings-note" role="status">
-                  {message}
-                </p>
-              )}
-            </section>
-
-        <p className="settings-version">Sinal {version || 'versão não informada'}</p>
-    </div>
-  )
+  const problem = (text: string) =>
+    text && (
+      <p className="field-error" role="alert">
+        {text}
+      </p>
+    )
 
   return (
-    <div
-      ref={panelRef}
-      className="settings-panel"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Configurações"
-      tabIndex={-1}
-    >
-      <div className="settings-panel-head">
-        <h2 className="settings-panel-title">Configurações</h2>
+    <div className="p-view is-scroll">
+      <header className="view-head">
+        <h1>Configurações</h1>
         <span className="settings-saved" role="status">
           {saved ? 'Salvo' : ''}
         </span>
-        <button
-          type="button"
-          className="settings-panel-close"
-          onClick={onClose}
-          title="Fechar"
-          aria-label="Fechar"
-        >
-          <svg viewBox="0 0 12 12" width="13" height="13" aria-hidden="true">
-            <path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-          </svg>
+        <button type="button" className="icon-button is-filled" onClick={onClose} title="Fechar" aria-label="Fechar">
+          <CloseIcon size={18} />
         </button>
-      </div>
-      {nav}
-      <div className="settings-panel-body">{content}</div>
+      </header>
+
+      <nav className="tabs" aria-label="Seções das configurações">
+        {SECTIONS.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            onClick={() => goToSection(item.id)}
+            aria-current={section === item.id ? 'page' : undefined}
+          >
+            {item.label}
+            {item.id === 'novidades' && news && <span className="news-dot" aria-hidden="true" />}
+          </button>
+        ))}
+      </nav>
+
+      {section === 'conta' && (
+        <div className="set-rows">
+          <Row label="Seu nome">
+            <input
+              value={draftName}
+              onChange={(event) => setDraftName(event.target.value)}
+              onBlur={commitName}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') event.currentTarget.blur()
+              }}
+              maxLength={24}
+            />
+          </Row>
+          {account && (
+            <div className="set-row">
+              <span>Seu código</span>
+              <FriendCode code={account.code} onError={setAuthError} />
+            </div>
+          )}
+          {(account || onSignIn) && (
+            <div className="set-row">
+              <span>Conta Google</span>
+              {account ? (
+                <button type="button" className="button" onClick={() => void signOut()} disabled={busy}>
+                  Sair da conta
+                </button>
+              ) : (
+                <button type="button" className="button primary" onClick={() => void signIn()} disabled={busy}>
+                  {busy ? 'Abrindo o navegador…' : 'Entrar com Google'}
+                </button>
+              )}
+            </div>
+          )}
+          {problem(authError)}
+        </div>
+      )}
+
+      {section === 'voz' && (
+        <div className="set-rows">
+          <Row label="Microfone">
+            <select value={micId} onChange={(event) => chooseMic(event.target.value)}>
+              <option value="">Padrão do sistema</option>
+              {mics.map((device, index) => (
+                <option key={device.deviceId || index} value={device.deviceId}>
+                  {device.label || `Microfone ${index + 1}`}
+                </option>
+              ))}
+            </select>
+          </Row>
+          <Row label="Volume do microfone">
+            <span className="set-range">
+              <input
+                type="range"
+                min={0}
+                max={GAIN_MAX}
+                step={0.05}
+                value={micGain}
+                aria-valuetext={`${Math.round(micGain * 100)}%`}
+                onChange={(event) => chooseGain(Number(event.target.value))}
+              />
+              <span aria-hidden="true">{Math.round(micGain * 100)}%</span>
+            </span>
+          </Row>
+          <div className="set-row">
+            <span>Teste</span>
+            <span className="set-test">
+              <span className="settings-meter" aria-hidden="true">
+                <span style={{ width: `${Math.round(Math.min(1, level * 3) * 100)}%` }} />
+              </span>
+              <button type="button" className="button" onClick={() => void toggleMicTest()}>
+                {testing ? 'Parar' : 'Testar'}
+              </button>
+            </span>
+          </div>
+          <Row label="Câmera">
+            <select value={cameraId} onChange={(event) => chooseCamera(event.target.value)}>
+              <option value="">Padrão do sistema</option>
+              {cameras.map((device, index) => (
+                <option key={device.deviceId || index} value={device.deviceId}>
+                  {device.label || `Câmera ${index + 1}`}
+                </option>
+              ))}
+            </select>
+          </Row>
+          {problem(micError)}
+          {problem(deviceError)}
+        </div>
+      )}
+
+      {section === 'transmissao' && (
+        <div className="set-rows">
+          <Row label="Qualidade">
+            <select
+              value={settings.quality}
+              onChange={(event) => update({ quality: event.target.value as Quality })}
+            >
+              {(Object.keys(QUALITY_LABEL) as Quality[]).map((quality) => (
+                <option key={quality} value={quality}>
+                  {QUALITY_LABEL[quality]}
+                </option>
+              ))}
+            </select>
+          </Row>
+          <Row label="Som da transmissão">
+            <select
+              value={settings.audioDefault}
+              onChange={(event) => update({ audioDefault: event.target.value as AudioDefault })}
+            >
+              {(Object.keys(AUDIO_LABEL) as AudioDefault[]).map((choice) => (
+                <option key={choice} value={choice}>
+                  {AUDIO_LABEL[choice]}
+                </option>
+              ))}
+            </select>
+          </Row>
+          <Switch
+            label="Enviar medidas da transmissão"
+            checked={settings.telemetry}
+            onChange={(telemetry) => update({ telemetry })}
+          />
+        </div>
+      )}
+
+      {section === 'sistema' && (
+        <div className="set-rows">
+          {autoStart !== null && (
+            <Switch label="Iniciar com o Windows" checked={autoStart} onChange={(on) => void toggleAutoStart(on)} />
+          )}
+          {problem(autoStartError)}
+          <Switch
+            label="Som quando alguém entra ou sai da sala"
+            checked={settings.sounds.join}
+            onChange={(join) => updateSounds({ join })}
+          />
+          <Switch
+            label="Som quando chega um convite"
+            checked={settings.sounds.invite}
+            onChange={(invite) => updateSounds({ invite })}
+          />
+          <Switch label="Avisos do Windows" checked={settings.notify} onChange={(notify) => update({ notify })} />
+          <div className="set-row">
+            <span>Configurações padrão</span>
+            <button type="button" className="button" onClick={() => void restoreDefaults()}>
+              Restaurar
+            </button>
+          </div>
+          {message && (
+            <p className="view-message" role="status">
+              {message}
+            </p>
+          )}
+        </div>
+      )}
+
+      {section === 'novidades' && <Changelog />}
+
+      <p className="settings-version">Sinal {version || 'versão não informada'}</p>
     </div>
   )
 }

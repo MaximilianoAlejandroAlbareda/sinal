@@ -1,13 +1,12 @@
 import { useState } from 'react'
+import { CheckIcon, CopyIcon } from './icons'
 
 type Props = {
   code: string
-  variant?: 'card' | 'panel'
-  className?: string
   onError?: (message: string) => void
 }
 
-export default function FriendCode({ code, variant = 'card', className, onError }: Props) {
+export default function FriendCode({ code, onError }: Props) {
   const [copied, setCopied] = useState(false)
 
   async function copy() {
@@ -20,25 +19,16 @@ export default function FriendCode({ code, variant = 'card', className, onError 
     }
   }
 
-  const button = (
-    <button type="button" className="button ghost small" onClick={() => void copy()}>
-      {copied ? 'Copiado' : 'Copiar'}
-    </button>
-  )
-
-  if (variant === 'panel') {
-    return (
-      <div className={className ? `p-code ${className}` : 'p-code'}>
-        <code>{code}</code>
-        {button}
-      </div>
-    )
-  }
-
   return (
-    <div className="friend-code">
-      <span className="friend-code-value">{code}</span>
-      {button}
-    </div>
+    <button
+      type="button"
+      className="code-button"
+      onClick={() => void copy()}
+      title="Copiar"
+      aria-label={copied ? 'Código copiado' : `Copiar o código ${code}`}
+    >
+      {code}
+      {copied ? <CheckIcon size={18} /> : <CopyIcon size={18} />}
+    </button>
   )
 }

@@ -7,6 +7,7 @@ import {
   EMPTY_FRIENDS,
   EMPTY_GROUPS,
   Presence,
+  type Friend,
   type FriendsState,
   type GroupsState,
   type PresenceState,
@@ -16,6 +17,8 @@ import type { Account } from './lib/identity'
 import { localClientId } from './lib/signaling'
 import { playInvite } from './lib/sounds'
 import { readSettings } from './lib/settings'
+import { readLiveAlerts, watchLive, writeLiveAlerts, type LiveWatch } from './lib/liveAlerts'
+import { useIdleClass } from './hooks/useIdleClass'
 
 export { parseHash } from './lib/roomRoute'
 
@@ -47,7 +50,21 @@ function avisarConvite(invite: RoomInvite) {
   }
 }
 
+function avisarAoVivo(friend: Friend) {
+  if (!readSettings().notify || document.hasFocus()) return
+  try {
+    const aviso = new Notification(`${friend.name} está ao vivo`)
+    aviso.onclick = () => {
+      location.hash = `#/sala/${friend.streaming}`
+      window.focus()
+      aviso.close()
+    }
+  } catch {
+  }
+}
+
 export default function App() {
+  useIdleClass()
   const [route, setRoute] = useState<Route>(() => parseHash(location.hash))
   const [prototype, setPrototype] = useState<Prototype>(() => prototypeRoute(location.hash))
   const [account, setAccount] = useState<Account | null>(null)
@@ -61,6 +78,9 @@ export default function App() {
     route.name === 'room' ? { code: route.code, host: route.host } : null,
   )
   const presence = useRef<Presence | null>(null)
+  const [liveAlerts, setLiveAlerts] = useState<string[]>(() => readLiveAlerts())
+  const [liveNotice, setLiveNotice] = useState<Friend | null>(null)
+  const liveWatch = useRef<LiveWatch>(new Map())
 
   useEffect(() => {
     const onChange = () => {
@@ -117,6 +137,39 @@ export default function App() {
   useEffect(() => {
     presence.current?.setStreaming(Boolean(room && sharing && sharing.code === room.code && sharing.on))
   }, [room, sharing])
+
+  useEffect(() => {
+    if (!account) {
+      liveWatch.current.clear()
+      setLiveNotice(null)
+      return
+    }
+    const started = watchLive(liveWatch.current, friends.friends, {
+      alerts: liveAlerts,
+      room: room?.code ?? null,
+      now: Date.now(),
+    })
+    for (const friend of started) avisarAoVivo(friend)
+    if (started.length > 0) {
+      setLiveNotice(started[started.length - 1])
+      return
+    }
+    setLiveNotice((current) =>
+      current && friends.friends.some((friend) => friend.id === current.id && friend.streaming === current.streaming)
+        ? current
+        : null,
+    )
+  }, [friends, account, liveAlerts, room])
+
+  const toggleLiveAlert = (id: string) => {
+    setLiveAlerts((current) => {
+      const next = current.includes(id) ? current.filter((item) => item !== id) : [...current, id]
+      writeLiveAlerts(next)
+      return next
+    })
+  }
+
+  const closeLiveNotice = useCallback(() => setLiveNotice(null), [])
 
   const signIn = async () => {
     const client = presence.current
@@ -198,6 +251,10 @@ export default function App() {
           friends={friends}
           groups={groups}
           friendInvite={friendInvite}
+          liveAlerts={liveAlerts}
+          onToggleLiveAlert={toggleLiveAlert}
+          liveNotice={liveNotice}
+          onLiveNoticeDone={closeLiveNotice}
           onFriendInviteDone={() => setFriendInvite(null)}
           onAddFriend={(code) => withPresence((client) => client.requestFriend(code))}
           onAcceptFriend={(id) => withPresence((client) => client.acceptFriend(id))}

@@ -1,5 +1,8 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { useDialogFocus } from '../hooks/useDialogFocus'
+import { personColor } from '../lib/people'
+import Avatar from './Avatar'
+import { ArrowIcon, PeopleIcon, PlusIcon, SearchIcon, TuneIcon } from './icons'
 import { ScreenIcon } from './room/icons'
 
 export type PaletteItem = {
@@ -7,9 +10,10 @@ export type PaletteItem = {
   group: string
   label: string
   meta?: string
-  icon?: 'plus' | 'screen' | 'gear'
-  avatar?: string
-  run: () => void
+  icon?: 'plus' | 'screen' | 'gear' | 'arrow' | 'people'
+  person?: string
+  live?: boolean
+  run: () => unknown
 }
 
 type Props = {
@@ -18,7 +22,7 @@ type Props = {
   items: PaletteItem[]
 }
 
-const GROUP_ORDER = ['Ações', 'Salas recentes', 'Amigos']
+const GROUP_ORDER = ['Ao vivo', 'Recentes', 'Amigos', 'Grupos', 'Ações']
 
 function normalize(value: string) {
   return value
@@ -27,45 +31,12 @@ function normalize(value: string) {
     .toLowerCase()
 }
 
-export function SearchIcon() {
-  return (
-    <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
-      <circle cx="11" cy="11" r="6.2" fill="none" stroke="currentColor" strokeWidth="1.8" />
-      <path d="M15.8 15.8 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-    </svg>
-  )
-}
-
-function PlusIcon() {
-  return (
-    <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
-      <path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-    </svg>
-  )
-}
-
-function GearIcon() {
-  return (
-    <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
-      <circle cx="12" cy="12" r="3.2" fill="none" stroke="currentColor" strokeWidth="1.6" />
-      <path
-        d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M18.5 5.5l-1.7 1.7M7.2 16.8l-1.7 1.7"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.6"
-        strokeLinecap="round"
-      />
-    </svg>
-  )
-}
+const ICONS = { plus: PlusIcon, gear: TuneIcon, arrow: ArrowIcon, people: PeopleIcon }
 
 function ItemIcon({ item }: { item: PaletteItem }) {
-  if (item.avatar !== undefined) return <span className="pal-av">{item.avatar}</span>
-  return (
-    <span className="pal-ico">
-      {item.icon === 'plus' ? <PlusIcon /> : item.icon === 'gear' ? <GearIcon /> : <ScreenIcon />}
-    </span>
-  )
+  if (item.person !== undefined) return <Avatar name={item.person} size="sm" />
+  const Icon = item.icon && item.icon !== 'screen' ? ICONS[item.icon] : null
+  return <span className="pal-ico">{Icon ? <Icon size={18} /> : <ScreenIcon />}</span>
 }
 
 export default function CommandPalette({ open, onClose, items }: Props) {
@@ -143,10 +114,9 @@ export default function CommandPalette({ open, onClose, items }: Props) {
                 if (active) choose(active)
               }
             }}
-            placeholder="Buscar salas, amigos ou ações…"
+            placeholder="Salas, amigos ou ações"
             aria-label="Buscar"
           />
-          <kbd>Esc</kbd>
         </div>
         <div className="pal-list" ref={listRef} role="listbox" aria-label="Resultados">
           {groups.map((entry) => (
@@ -163,7 +133,8 @@ export default function CommandPalette({ open, onClose, items }: Props) {
                     role="option"
                     aria-selected={current}
                     data-index={itemIndex}
-                    className={current ? 'pal-item is-sel' : 'pal-item'}
+                    className={`pal-item${current ? ' is-sel' : ''}${item.live ? ' is-live' : ''}`}
+                    style={item.person ? ({ '--person': personColor(item.person) } as CSSProperties) : undefined}
                     onMouseMove={() => setSelected(itemIndex)}
                     onClick={() => choose(item)}
                   >
@@ -176,17 +147,6 @@ export default function CommandPalette({ open, onClose, items }: Props) {
             </div>
           ))}
           {flat.length === 0 && <p className="pal-empty">Nada encontrado.</p>}
-        </div>
-        <div className="pal-foot">
-          <span>
-            <kbd>↑</kbd> <kbd>↓</kbd> navegar
-          </span>
-          <span>
-            <kbd>Enter</kbd> abrir
-          </span>
-          <span>
-            <kbd>Esc</kbd> fechar
-          </span>
         </div>
       </div>
     </div>

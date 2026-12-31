@@ -118,7 +118,7 @@ export function useAudioCapture(options: Options): AudioCapture {
       if (!track) {
         warnLog('audio', 'transmissão sem track de áudio', describeAudioTracks(stream))
         setWarning(
-          'A transmissão saiu sem áudio. Marque "Incluir áudio" e use "Alterar janela" para recapturar com som, sem encerrar a transmissão.',
+          'A transmissão saiu sem áudio. Use "Alterar janela" e escolha uma opção em "Som".',
         )
         return
       }
@@ -326,7 +326,7 @@ export function useAudioCapture(options: Options): AudioCapture {
 
       if (mode.kind === 'none' && includeAudio && audioChoice === 'auto') {
         setWarning(
-          'A transmissão saiu sem som: a janela escolhida não bateu com nenhum aplicativo tocando áudio. Em "Áudio de", escolha o app (ou "Todo o som do sistema") e use "Alterar janela" para trocar a fonte com som.',
+          'A transmissão saiu sem som: a janela escolhida não bateu com nenhum aplicativo tocando áudio. Use "Alterar janela" e escolha o app em "Som".',
         )
       }
 
@@ -348,7 +348,7 @@ export function useAudioCapture(options: Options): AudioCapture {
           modeRef.current = { kind: 'none' }
           warnLog('audio', 'captura por aplicativo indisponível (vídeo nativo)', { pid: mode.pid })
           setWarning(
-            'Não foi possível capturar o áudio desse aplicativo. A transmissão saiu sem som — confira em "Áudio de" se ele aparece tocando e use "Alterar janela" para tentar de novo.',
+            'Não foi possível capturar o áudio desse aplicativo. A transmissão saiu sem som — use "Alterar janela" e confira em "Som" se ele aparece.',
           )
           return new MediaStream([native.track])
         }
@@ -388,7 +388,7 @@ export function useAudioCapture(options: Options): AudioCapture {
         modeRef.current = { kind: 'none' }
         warnLog('audio', 'captura por aplicativo indisponível', { pid: mode.pid })
         setWarning(
-          'Não foi possível capturar o áudio desse aplicativo. A transmissão saiu sem som — confira em "Áudio de" se ele aparece tocando e use "Alterar janela" para tentar de novo.',
+          'Não foi possível capturar o áudio desse aplicativo. A transmissão saiu sem som — use "Alterar janela" e confira em "Som" se ele aparece.',
         )
         return new MediaStream([...video.getVideoTracks()])
       }
