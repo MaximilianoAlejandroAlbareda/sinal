@@ -14,6 +14,32 @@ export const KIND_LABEL: Record<ChangeKind, string> = {
 
 export const RELEASES: Release[] = [
   {
+    version: '0.15.0',
+    date: '2026-12-30',
+    groups: [
+      {
+        kind: 'novidade',
+        items: [
+          'Agora dá para excluir uma sala recente: clique no × ao lado dela, no Início.',
+          'O app passa a enviar medidas técnicas da transmissão, como quadros por segundo e travadas, para ajudar a descobrir a causa dos problemas. Um aviso aparece na sala, e dá para desligar em Configurações, na opção "Enviar medidas da transmissão".',
+        ],
+      },
+      {
+        kind: 'melhoria',
+        items: [
+          'O Sinal ficou melhor de usar no navegador do celular: os botões da sala cabem na tela e não cobrem mais o vídeo com o aparelho deitado.',
+        ],
+      },
+      {
+        kind: 'correcao',
+        items: [
+          'Ao transmitir a janela de um jogo, a imagem não deve mais ficar presa em poucos quadros por segundo por causa do tamanho da janela.',
+          'Corrigimos duas prováveis causas das mini travadas que apareciam para quem assiste.',
+        ],
+      },
+    ],
+  },
+  {
     version: '0.14.0',
     date: '2026-12-29',
     groups: [
