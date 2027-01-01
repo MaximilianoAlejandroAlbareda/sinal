@@ -22,7 +22,9 @@ export type FriendsState = {
 
 export const EMPTY_FRIENDS: FriendsState = { friends: [], incoming: [], outgoing: [], blocked: [], invites: [] }
 
-export type GroupRoom = { code: string; name: string; people: number }
+export type GroupRoomPerson = { id: string; name: string; live: boolean }
+
+export type GroupRoom = { code: string; name: string; people: number; inside?: GroupRoomPerson[] }
 
 export type GroupPendingInvite = { id: string; to: Friend; expiresAt: number }
 

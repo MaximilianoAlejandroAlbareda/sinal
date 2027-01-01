@@ -135,10 +135,15 @@ describe('sala de grupo', () => {
     await until(presenca, 'auth')
     presenca.send({ type: 'room', code: 'GRP01', client: 'p1' })
 
-    expect((await until(ana, 'groups')).groups[0].rooms[0].people).toBe(1)
+    const entrou = (await until(ana, 'groups')).groups[0].rooms[0]
+    expect(entrou).toMatchObject({ people: 1, inside: [{ name: 'Beto', live: false }] })
+
+    presenca.send({ type: 'room', code: 'GRP01', client: 'p1', streaming: true })
+    const noAr = (await until(ana, 'groups')).groups[0].rooms[0]
+    expect(noAr).toMatchObject({ people: 1, inside: [{ name: 'Beto', live: true }] })
 
     presenca.send({ type: 'room', code: '', client: 'p1' })
-    expect((await until(ana, 'groups')).groups[0].rooms[0].people).toBe(0)
+    expect((await until(ana, 'groups')).groups[0].rooms[0]).toMatchObject({ people: 0, inside: [] })
 
     presenca.close()
     beto.close()

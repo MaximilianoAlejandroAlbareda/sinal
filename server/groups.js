@@ -24,6 +24,16 @@ function publicUser(user, presence) {
   return { ...toPublicUser(user), online: presence ? presence.isOnline(user.id) : false }
 }
 
+async function roomView(store, presence, room) {
+  const ids = presence.occupants(room.code)
+  const inside = []
+  for (const id of ids) {
+    const user = await store.userById(id)
+    if (user) inside.push({ id: String(user.id), name: user.name, live: presence.streamingRoom(id) === room.code })
+  }
+  return { ...room, people: ids.length, inside }
+}
+
 async function groupsSnapshot(store, presence, userId, now = Date.now()) {
   if (!store) return { type: 'groups', groups: [], incoming: [] }
   await store.pruneGroupInvites(now)
@@ -48,7 +58,7 @@ async function groupsSnapshot(store, presence, userId, now = Date.now()) {
       color: group.color,
       owner,
       members: await store.listGroupMemberIds(group.id),
-      rooms: rooms.map((room) => ({ ...room, people: presence.occupants(room.code).length })),
+      rooms: await Promise.all(rooms.map((room) => roomView(store, presence, room))),
       pending,
     })
   }

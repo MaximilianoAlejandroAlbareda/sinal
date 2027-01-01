@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
 import { publicAppUrl } from '../lib/signaling'
 import { useRoom } from '../lib/useRoom'
@@ -29,9 +29,12 @@ import { appInviteLink } from '../lib/invite'
 import { readSettings, SETTINGS_EVENT } from '../lib/settings'
 import { useDialogFocus } from '../hooks/useDialogFocus'
 import { hasAudibleAudio, planStageTiles } from '../lib/stage'
-import InviteFriends from '../components/InviteFriends'
-import Logo from '../components/Logo'
-import WindowControls from '../components/WindowControls'
+import { useAmbientLight } from '../hooks/useAmbientLight'
+import { usePointerInside } from '../hooks/usePointerInside'
+import { personColor } from '../lib/people'
+import Avatar from '../components/Avatar'
+import Wave, { Beat } from '../components/Wave'
+import { ArrowIcon, CheckIcon, CloseIcon, CopyIcon, LeaveIcon, PlusIcon } from '../components/icons'
 import StageTile from '../components/room/StageTile'
 import DebugPanel from '../components/room/DebugPanel'
 import TelemetryNotice from '../components/room/TelemetryNotice'
@@ -44,57 +47,28 @@ import {
   MicIcon,
   ScreenIcon,
 } from '../components/room/icons'
-import type { FriendsState } from '../lib/presence'
+import type { Friend } from '../lib/presence'
 
-type Props = {
-  code: string
-  isOwner: boolean
-  friends?: FriendsState
-  onInvite?: (id: string) => Promise<string>
-  embedded?: boolean
+export type Invitee = { friend: Friend; toGroup: boolean; pending: boolean }
+
+const INVITE_AGAIN_MS = 20_000
+const LATE_VIDEO_MS = 12_000
+
+type ShellProps = {
+  title?: string
+  invitees: Invitee[]
+  onInvite: (invitee: Invitee) => Promise<boolean>
+  mini: boolean
+  onExpand: () => void
+  peopleSlot: HTMLElement | null
+  onPeople: (names: string[]) => void
+  onLight: (colors: string[]) => void
   onImmersiveChange?: (immersive: boolean) => void
   onJoined?: (code: string) => void
   onShareChange?: (sharing: boolean) => void
 }
 
-function InviteFriendsMenu({ friends, onInvite }: { friends: FriendsState; onInvite: (id: string) => Promise<string> }) {
-  const [open, setOpen] = useState(false)
-  const menuRef = useRef<HTMLDivElement>(null)
-
-  useEffect(() => {
-    if (!open) return
-    const onPointer = (event: MouseEvent) => {
-      const target = event.target
-      if (target instanceof Node && menuRef.current?.contains(target)) return
-      setOpen(false)
-    }
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setOpen(false)
-    }
-    window.addEventListener('mousedown', onPointer)
-    window.addEventListener('keydown', onKey)
-    return () => {
-      window.removeEventListener('mousedown', onPointer)
-      window.removeEventListener('keydown', onKey)
-    }
-  }, [open])
-
-  if (!friends.friends.length) return null
-  return (
-    <div className="share-menu" ref={menuRef}>
-      <button
-        type="button"
-        className="button ghost small"
-        onClick={() => setOpen((current) => !current)}
-        aria-haspopup="menu"
-        aria-expanded={open}
-      >
-        Convidar amigo
-      </button>
-      {open && <InviteFriends variant="menu" friends={friends.friends} onInvite={onInvite} />}
-    </div>
-  )
-}
+type Props = ShellProps & { code: string; isOwner: boolean }
 
 const APP_LAUNCH_TRIED = 'sinal:tentouApp'
 
@@ -114,7 +88,7 @@ function isGateway() {
   }
 }
 
-export default function Room({ code, isOwner, friends, onInvite, embedded, onImmersiveChange, onJoined, onShareChange }: Props) {
+export default function Room({ code, isOwner, ...shell }: Props) {
   const [name, setName] = useState(() => localStorage.getItem('sinal:nome') ?? '')
   const [draft, setDraft] = useState('')
   const [gateway, setGateway] = useState(isGateway)
@@ -148,19 +122,14 @@ export default function Room({ code, isOwner, friends, onInvite, embedded, onImm
 
   if (gateway) {
     return (
-      <div className="home">
-        <div className="home-bg" aria-hidden="true" />
-        {!embedded && <div className="home-drag" aria-hidden="true" />}
-        <div className="card gate">
-          <Logo />
-          <h2>Abrindo o Sinal…</h2>
-          <p className="muted">
-            Se o app abriu, esta aba pode ser fechada. Se ele não abriu, a sala continua por aqui.
-          </p>
-          <button className="button primary large" onClick={continueInWeb}>
+      <div className={`gate p-view${shell.mini ? ' is-hidden' : ''}`}>
+        <Wave seed="sinal" />
+        <h1>Abrindo o Sinal…</h1>
+        <div className="gate-actions">
+          <button type="button" className="button primary large" onClick={continueInWeb}>
             Continuar pelo navegador
           </button>
-          <a className="button ghost large" href={appInviteLink(code)}>
+          <a className="button large" href={appInviteLink(code)}>
             Abrir no Sinal
           </a>
         </div>
@@ -170,41 +139,31 @@ export default function Room({ code, isOwner, friends, onInvite, embedded, onImm
 
   if (!name) {
     return (
-      <div className="home">
-        <div className="home-bg" aria-hidden="true" />
-
-        {!embedded && <div className="home-drag" aria-hidden="true" />}
-        <div className="card gate">
-          <Logo />
-          <h2>Entrando na sala {code}</h2>
-          <label className="field">
-            <span>Seu nome</span>
-            <input
-              value={draft}
-              onChange={(event) => setDraft(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter' && draft.trim()) {
-                  localStorage.setItem('sinal:nome', draft.trim().slice(0, 24))
-                  setName(draft.trim().slice(0, 24))
-                }
-              }}
-              placeholder="como os outros vão te ver"
-              maxLength={24}
-              autoFocus
-            />
-          </label>
-          <button
-            className="button primary large"
-            onClick={() => {
-              const clean = draft.trim().slice(0, 24)
-              if (!clean) return
-              localStorage.setItem('sinal:nome', clean)
-              setName(clean)
-            }}
-          >
-            Entrar na sala
+      <div className={`gate p-view${shell.mini ? ' is-hidden' : ''}`}>
+        <Wave seed="sinal" />
+        <h1>Como te chamamos?</h1>
+        <form
+          className="inline-form"
+          onSubmit={(event) => {
+            event.preventDefault()
+            const clean = draft.trim().slice(0, 24)
+            if (!clean) return
+            localStorage.setItem('sinal:nome', clean)
+            setName(clean)
+          }}
+        >
+          <input
+            value={draft}
+            onChange={(event) => setDraft(event.target.value)}
+            placeholder="Seu nome"
+            aria-label="Seu nome"
+            maxLength={24}
+            autoFocus
+          />
+          <button type="submit" className="button primary large" aria-label="Entrar na sala" disabled={!draft.trim()}>
+            <ArrowIcon size={20} />
           </button>
-        </div>
+        </form>
       </div>
     )
   }
@@ -215,12 +174,7 @@ export default function Room({ code, isOwner, friends, onInvite, embedded, onImm
       name={name}
       isOwner={isOwner}
       onOpenInApp={openInApp}
-      friends={friends}
-      onInvite={onInvite}
-      embedded={embedded}
-      onImmersiveChange={onImmersiveChange}
-      onJoined={onJoined}
-      onShareChange={onShareChange}
+      {...shell}
     />
   )
 }
@@ -230,23 +184,22 @@ function RoomView({
   name,
   isOwner,
   onOpenInApp,
-  friends,
+  title,
+  invitees,
   onInvite,
-  embedded,
+  mini,
+  onExpand,
+  peopleSlot,
+  onPeople,
+  onLight,
   onImmersiveChange,
   onJoined,
   onShareChange,
-}: {
+}: ShellProps & {
   code: string
   name: string
   isOwner: boolean
   onOpenInApp: () => void
-  friends?: FriendsState
-  onInvite?: (id: string) => Promise<string>
-  embedded?: boolean
-  onImmersiveChange?: (immersive: boolean) => void
-  onJoined?: (code: string) => void
-  onShareChange?: (sharing: boolean) => void
 }) {
   const {
     state,
@@ -275,9 +228,10 @@ function RoomView({
   } = useRoom(code, name, isOwner)
 
   const [picker, setPicker] = useState<CaptureSource[] | null>(null)
+  const [invited, setInvited] = useState<string[]>([])
+  const [late, setLate] = useState(false)
   const [shareMenu, setShareMenu] = useState(false)
   const [prefs, setPrefs] = useState(readSettings)
-  const [includeAudio, setIncludeAudio] = useState(prefs.audioDefault !== 'none')
   const [frozen, setFrozen] = useState(false)
   const [frozenHidden, setFrozenHidden] = useState(false)
   const [shareError, setShareError] = useState('')
@@ -296,6 +250,7 @@ function RoomView({
   const [lan, setLan] = useState<{ host: string; port: number } | null>(null)
   const [audioApps, setAudioApps] = useState<AudioProcess[]>([])
   const [audioChoice, setAudioChoice] = useState<string>(prefs.audioDefault)
+  const includeAudio = audioChoice !== 'none'
   const [cameras, setCameras] = useState<MediaDeviceInfo[]>([])
   const [cameraId, setCameraId] = useState(() => localStorage.getItem('sinal:camera') ?? '')
   const [cameraError, setCameraError] = useState('')
@@ -306,6 +261,7 @@ function RoomView({
   const [debugOpen, setDebugOpen] = useState(() => new URLSearchParams(location.search).has('debug'))
   const toastTimer = useRef(0)
   const copiedTimer = useRef(0)
+  const inviteTimers = useRef<number[]>([])
   const shareMenuRef = useRef<HTMLDivElement>(null)
   const devicesMenuRef = useRef<HTMLDivElement>(null)
   const stageRef = useRef<HTMLElement>(null)
@@ -393,7 +349,19 @@ function RoomView({
   const hideOwn = hideSelf && tiles.some((tile) => tile.self)
   const stagedTiles = focusMode ? tiles.filter((tile) => tile.id === focused) : tiles
   const visibleTiles = hideOwn ? stagedTiles.filter((tile) => !tile.self) : stagedTiles
+  const arriving = tiles.length === 0 ? peers.find((peer) => peer.live && peer.video !== false) : undefined
+  const arrivingId = arriving?.id ?? null
+  const pointerInside = usePointerInside()
+  const quiet =
+    !pointerInside && tiles.length > 0 && !immersive && !mini && !shareMenu && !devicesMenu && !gainMenu && !picker
   const hasPip = tiles.some((tile) => Boolean(tile.camera))
+
+  useEffect(() => {
+    setLate(false)
+    if (!arrivingId) return
+    const timer = window.setTimeout(() => setLate(true), LATE_VIDEO_MS)
+    return () => window.clearTimeout(timer)
+  }, [arrivingId])
 
   useEffect(() => {
     if (!focusedId) return
@@ -471,6 +439,14 @@ function RoomView({
   useEffect(() => {
     onShareChange?.(sharing)
   }, [sharing, onShareChange])
+
+  const lightKey = immersive || mini ? '' : visibleTiles.map((tile) => tile.id).join(',')
+  useAmbientLight(stageRef, lightKey, sharing, onLight)
+
+  const peopleKey = peers.map((peer) => peer.name).join('\n')
+  useEffect(() => {
+    onPeople(peopleKey ? peopleKey.split('\n') : [])
+  }, [peopleKey, onPeople])
 
   const pickerOpen = picker !== null
   useEffect(() => {
@@ -617,6 +593,7 @@ function RoomView({
       micClient: 'self',
       micAvailable: true,
       micOn: audio.micOn,
+      live: sharing,
     },
     ...peers.map((peer) => ({
       key: peer.id,
@@ -625,6 +602,7 @@ function RoomView({
       micClient: peer.client ?? peer.name,
       micAvailable: peerMics.has(peer.id),
       micOn: peerMics.has(peer.id),
+      live: tiles.some((tile) => tile.id === peer.id),
     })),
   ]
 
@@ -634,7 +612,8 @@ function RoomView({
   function openGainMenu(element: HTMLElement, key: string) {
     const rect = element.getBoundingClientRect()
     const left = Math.min(Math.max(8, rect.left), Math.max(8, window.innerWidth - 198))
-    setGainMenu((open) => (open?.key === key ? null : { key, left, top: rect.bottom + 10 }))
+    const top = Math.min(rect.bottom + 6, window.innerHeight - 60)
+    setGainMenu((open) => (open?.key === key ? null : { key, left, top }))
   }
 
   function changeVolume(key: string, volume: number, last: number) {
@@ -662,6 +641,15 @@ function RoomView({
     window.clearTimeout(toastTimer.current)
     setToast({ title, link })
     toastTimer.current = window.setTimeout(() => setToast(null), ms)
+  }
+
+  async function inviteToRoom(invitee: Invitee) {
+    const { id } = invitee.friend
+    setInvited((current) => [...current, id])
+    const sent = await onInvite(invitee)
+    const forget = () => setInvited((current) => current.filter((item) => item !== id))
+    if (!sent || invitee.toGroup) forget()
+    else inviteTimers.current.push(window.setTimeout(forget, INVITE_AGAIN_MS))
   }
 
   async function copyInvite(link: string) {
@@ -757,7 +745,7 @@ function RoomView({
       window.removeEventListener('resize', measure)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [visibleTiles.length, focusMode, immersive, hasPip])
+  }, [visibleTiles.length, focusMode, immersive, hasPip, mini, quiet])
 
   useEffect(() => {
     toggleImmersiveRef.current = () => void toggleImmersive()
@@ -1089,6 +1077,7 @@ function RoomView({
     () => () => {
       window.clearTimeout(toastTimer.current)
       window.clearTimeout(copiedTimer.current)
+      inviteTimers.current.forEach((timer) => window.clearTimeout(timer))
     },
     [],
   )
@@ -1137,120 +1126,79 @@ function RoomView({
     },
   })
   useDialogFocus(pickerDialogRef, { open: Boolean(picker), onClose: () => setPicker(null) })
-  const liveCount = tiles.length
   const cameraIsDefault = !cameraId || cameras.every((device) => device.deviceId !== cameraId)
   const micIsDefault = !micId || mics.every((device) => device.deviceId !== micId)
+  const owner = peers.find((peer) => peer.id === ownerId)
+  const roomTitle = title ?? (youAreOwner ? 'Sua sala' : owner ? `Sala de ${owner.name}` : `Sala ${code}`)
+  const leadId = (visibleTiles.find((tile) => !tile.self) ?? visibleTiles[0])?.id ?? null
+
+  const peopleList = (
+    <section className="room-people" aria-label="Na sala">
+      <h2 className="side-label">
+        <span>Na sala</span>
+      </h2>
+      {members.map((member) => (
+        <button
+          key={member.key}
+          type="button"
+          className="side-line"
+          style={{ '--person': personColor(member.name) } as CSSProperties}
+          onClick={(event) => openGainMenu(event.currentTarget, member.key)}
+          onContextMenu={(event) => {
+            event.preventDefault()
+            openGainMenu(event.currentTarget, member.key)
+          }}
+          title={`Volume do microfone de ${member.name}`}
+          aria-label={`Volume do microfone de ${member.name}${member.micOn ? '' : ' (mudo)'}`}
+        >
+          <Avatar name={member.name} size="sm" />
+          <span className="side-text">{member.self ? 'Você' : member.name}</span>
+          {!member.micOn && <span className="side-text side-meta">Mudo</span>}
+          {member.live && <Beat />}
+        </button>
+      ))}
+    </section>
+  )
+
+  const roomLinks = (
+    <>
+      {!window.sinal && (
+        <a
+          className="button room-open-app"
+          href={appInviteLink(code)}
+          onClick={(event) => {
+            event.preventDefault()
+            onOpenInApp()
+            location.href = appInviteLink(code)
+          }}
+        >
+          Abrir no Sinal
+        </a>
+      )}
+      <button
+        type="button"
+        className="code-button"
+        onClick={() => void copyInvite(viewerLink)}
+        title="Copiar o link da sala"
+        aria-label={copied ? `Link da sala copiado: ${code}` : `Copiar o link da sala ${code}`}
+      >
+        {copied ? 'Copiado' : code}
+        {copied ? <CheckIcon size={18} /> : <CopyIcon size={18} />}
+      </button>
+    </>
+  )
 
   return (
     <div
-      className={`room${immersive ? ' immersive' : ''}${embedded ? ' embedded' : ''}`}
+      className={`room${immersive ? ' immersive' : ''}${mini ? ' is-mini' : ''}${tiles.length === 0 ? ' is-waiting' : ''}${quiet ? ' is-quiet' : ''}`}
     >
-      {!embedded && !immersive && (
-        <header className="topbar">
-          <div className="topbar-left">
-            <Logo />
-            <button
-              type="button"
-              className="room-pill"
-              onClick={() => void copyInvite(viewerLink)}
-              title="Copiar o link da sala"
-              aria-label={copied ? `Link da sala copiado: ${code}` : `Copiar o link da sala ${code}`}
-            >
-              <span className="room-pill-code">{copied ? 'Copiado' : code}</span>
-              <span className="room-pill-copy" aria-hidden="true">
-                {copied ? (
-                  <svg viewBox="0 0 24 24" width="13" height="13">
-                    <path
-                      d="M5 12.5l4.5 4.5L19 7.5"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                  </svg>
-                ) : (
-                  <svg viewBox="0 0 24 24" width="13" height="13">
-                    <rect
-                      x="9"
-                      y="9"
-                      width="11"
-                      height="11"
-                      rx="2.2"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="1.8"
-                    />
-                    <path
-                      d="M15 6.5V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h.5"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="1.8"
-                      strokeLinecap="round"
-                    />
-                  </svg>
-                )}
-              </span>
-            </button>
-          </div>
+      {!immersive && !mini && <header className="room-head">{roomLinks}</header>}
 
-          <div className="topbar-right">
-            {friends && onInvite && <InviteFriendsMenu friends={friends} onInvite={onInvite} />}
+      {peopleSlot && createPortal(peopleList, peopleSlot)}
 
-            <WindowControls />
-          </div>
-        </header>
-      )}
-
-
-      {!window.sinal && !immersive && (
-        <div className="app-hint">
-          <span>Você está vendo pelo navegador.</span>
-
-          <a
-            className="button ghost small"
-            href={appInviteLink(code)}
-            onClick={(event) => {
-              event.preventDefault()
-              onOpenInApp()
-              location.href = appInviteLink(code)
-            }}
-          >
-            Abrir no Sinal
-          </a>
-        </div>
-      )}
-
-
-      {!immersive && (
-        <div className="room-people" aria-label="Pessoas na sala">
-          <span className="room-people-label">Na sala</span>
-          {members.map((member) => (
-            <button
-              key={member.key}
-              type="button"
-              className={`room-people-who${member.micOn ? '' : ' is-muted'}`}
-              onClick={(event) => openGainMenu(event.currentTarget, member.key)}
-              onContextMenu={(event) => {
-                event.preventDefault()
-                openGainMenu(event.currentTarget, member.key)
-              }}
-              title={`Volume do microfone de ${member.name}`}
-              aria-label={`Volume do microfone de ${member.name}${member.micOn ? '' : ' (sem áudio)'}`}
-            >
-              {member.self ? 'Você' : member.name}
-              <i aria-hidden="true" />
-            </button>
-          ))}
-        </div>
-      )}
-
-      <main className="stage" ref={stageRef}>
-
+      <main className="stage" ref={stageRef} aria-label={roomTitle}>
         <div
-          className={`stage-grid${visibleTiles.length > 1 ? ' multi' : ''}${focusMode ? ' focused' : ''}${
-            hideOwn && visibleTiles.length > 1 ? ' no-self' : ''
-          }`}
+          className={`stage-grid${visibleTiles.length > 1 ? ' multi' : ''}${focusMode ? ' focused' : ''}`}
         >
           {visibleTiles.map((tile) => {
             const isFocused = tile.id === focused
@@ -1272,7 +1220,8 @@ function RoomView({
                 onHideSelf={tile.self ? toggleSelfPreview : undefined}
                 videoRef={tile.self ? videoRef : undefined}
                 focused={focusMode && isFocused}
-                focusable={tiles.length > 1}
+                focusable={tiles.length > 1 && !mini}
+                lead={tile.id === leadId}
               />
             )
           })}
@@ -1281,8 +1230,7 @@ function RoomView({
           {tiles.length > 0 && visibleTiles.length === 0 && (
             <div className="waiting">
               <h2>Seu preview está oculto</h2>
-              <p>Sua transmissão continua no ar: quem está na sala segue vendo a sua tela.</p>
-              <button type="button" className="button ghost" onClick={toggleSelfPreview}>
+              <button type="button" className="button large" onClick={toggleSelfPreview}>
                 Mostrar meu preview
               </button>
             </div>
@@ -1290,35 +1238,48 @@ function RoomView({
 
           {tiles.length === 0 && (
             <div className="waiting">
-              <div className="waiting-pulse" aria-hidden="true" />
-              <h2>{liveCount > 0 ? 'Conectando ao vídeo…' : youAreOwner ? 'Sua sala está pronta' : 'Aguardando transmissão'}</h2>
-              <p>
-                {liveCount > 0
-                  ? 'A imagem de quem está transmitindo está a caminho.'
-                  : youAreOwner
-                    ? 'Mande o link para os amigos. Quando alguém transmitir, a tela aparece aqui.'
-                    : shareSupported
-                      ? 'Quando alguém começar a transmitir, a tela aparece aqui. Você também pode começar quando ninguém estiver no ar.'
-                      : 'Quando alguém começar a transmitir, a tela aparece aqui.'}
-              </p>
-
-              {liveCount === 0 && youAreOwner && (
-                <div className="waiting-actions">
-                  <button type="button" className="button primary large" onClick={() => void copyInvite(viewerLink)}>
-                    {copied ? 'Link copiado' : 'Copiar link para convidar'}
-                  </button>
-                  {friends && onInvite && <InviteFriendsMenu friends={friends} onInvite={onInvite} />}
+              <Wave seed={code} />
+              <h2>{state !== 'joined' ? 'Entrando…' : arriving ? (late ? `A imagem de ${arriving.name} não chegou` : `Conectando a ${arriving.name}…`) : youAreOwner && peers.length === 0 ? 'Quem vem hoje?' : 'Ninguém transmitindo'}</h2>
+              {state === 'joined' && invitees.length > 0 && (
+                <div className="waiting-friends">
+                  {invitees.slice(0, 6).map((invitee) => {
+                    const { friend, toGroup } = invitee
+                    const sent = invitee.pending || invited.includes(friend.id)
+                    return (
+                      <button
+                        key={friend.id}
+                        type="button"
+                        className="button large"
+                        aria-label={
+                          sent
+                            ? `Convite enviado para ${friend.name}`
+                            : `Convidar ${friend.name}${toGroup ? ' para o grupo' : ''}`
+                        }
+                        disabled={sent}
+                        onClick={() => void inviteToRoom(invitee)}
+                      >
+                        <Avatar name={friend.name} size="sm" />
+                        {friend.name}
+                        {toGroup && <span className="invite-group">Chamar para o grupo</span>}
+                        {sent ? <CheckIcon size={16} /> : <PlusIcon size={16} />}
+                      </button>
+                    )
+                  })}
                 </div>
               )}
+              <button type="button" className="button large" onClick={() => void copyInvite(viewerLink)}>
+                {copied ? <CheckIcon size={18} /> : <CopyIcon size={18} />}
+                {copied ? 'Link copiado' : 'Copiar link'}
+              </button>
             </div>
           )}
         </div>
 
 
-        {hideOwn && visibleTiles.length > 0 && (
+        {hideOwn && !mini && visibleTiles.length > 0 && (
           <button
             type="button"
-            className="button ghost small stage-preview-toggle"
+            className="button stage-preview-toggle"
             onClick={toggleSelfPreview}
             title="Mostrar meu preview"
           >
@@ -1352,6 +1313,31 @@ function RoomView({
           </div>
         )}
       </main>
+
+      {!immersive && !mini && <div className="room-people-inline">{peopleList}</div>}
+
+      {mini && (
+        <div className="mini-bar">
+          <button type="button" className="mini-open" aria-label="Voltar para a sala" onClick={onExpand} />
+          <b>{roomTitle}</b>
+          <button
+            type="button"
+            className={`icon-button${audio.micOn ? ' is-on' : ''}`}
+            onClick={() => (audio.micOn ? stopMyMic() : void startMyMic())}
+            title={audio.micOn ? 'Desligar microfone' : 'Ligar microfone'}
+            aria-label={audio.micOn ? 'Desligar microfone' : 'Ligar microfone'}
+            aria-pressed={audio.micOn}
+          >
+            <MicIcon />
+          </button>
+          <button type="button" className="icon-button" onClick={onExpand} title="Voltar para a sala" aria-label="Voltar para a sala">
+            <ExpandIcon />
+          </button>
+          <button type="button" className="icon-button is-leave" onClick={leaveRoom} title="Sair da sala" aria-label="Sair da sala">
+            <LeaveIcon size={18} />
+          </button>
+        </div>
+      )}
 
       <footer className="dock" ref={dockRef}>
 
@@ -1501,8 +1487,6 @@ function RoomView({
 
           {shareSupported && (
             <>
-              <div className="dock-sep" />
-
               <div className="dock-menu-wrap" ref={shareMenuRef}>
                 <button
                   type="button"
@@ -1556,8 +1540,6 @@ function RoomView({
             </>
           )}
 
-          <div className="dock-sep" />
-
           <button
             type="button"
             className="dock-icon"
@@ -1568,21 +1550,11 @@ function RoomView({
             {immersive ? <CollapseIcon /> : <ExpandIcon />}
           </button>
 
-          <div className="dock-sep" />
-
           <button type="button" className="dock-icon danger" onClick={leaveRoom} title="Sair da sala" aria-label="Sair da sala">
-            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
-              <path
-                d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 8l-4 4 4 4M6 12h9"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.8"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
+            <LeaveIcon />
           </button>
         </div>
+        {!immersive && <div className="dock-links">{roomLinks}</div>}
       </footer>
 
 
@@ -1614,14 +1586,10 @@ function RoomView({
 
       {overlays && (
         <div className="overlay solid">
-          <div className="card narrow" ref={errorDialogRef} role="dialog" aria-modal="true" tabIndex={-1}>
+          <div className="dialog is-narrow" ref={errorDialogRef} role="dialog" aria-modal="true" tabIndex={-1}>
             <h2>{state === 'closed' ? 'Sala encerrada' : 'Não deu para entrar'}</h2>
-            <p className="muted">
-              {state === 'closed'
-                ? 'O anfitrião saiu ou fechou a transmissão da sala.'
-                : error ?? 'Sala não encontrada. Confira o link recebido.'}
-            </p>
-            <button className="button primary" onClick={() => (location.hash = '')}>
+            {state !== 'closed' && <p className="muted">{error ?? 'Sala não encontrada. Confira o link recebido.'}</p>}
+            <button type="button" className="button primary large" onClick={() => (location.hash = '')}>
               Voltar ao início
             </button>
           </div>
@@ -1631,70 +1599,53 @@ function RoomView({
       {picker && (
         <div className="overlay">
           <div
-            className="card wide"
+            className="dialog is-wide"
             ref={pickerDialogRef}
             role="dialog"
             aria-modal="true"
-            aria-label={localStream ? 'Para qual janela você quer trocar?' : 'O que você quer transmitir?'}
+            aria-label={localStream ? 'Trocar para qual tela?' : 'O que você quer transmitir?'}
             tabIndex={-1}
           >
-            <h2>{localStream ? 'Para qual janela você quer trocar?' : 'O que você quer transmitir?'}</h2>
-            <p className="muted">
-              {localStream
-                ? 'A troca não interrompe a transmissão: quem está assistindo passa a ver a nova janela assim que a captura começar. O áudio acompanha a nova escolha abaixo.'
-                : 'Escolha a tela ou a janela do jogo. O som vem só do aplicativo escolhido abaixo: quem assiste não ouve o resto do PC nem a call. Janelas minimizadas não aparecem: restaure a janela para ela entrar na lista.'}
-            </p>
-
-            <div className="sources">
-              {picker.map((source) => (
-                <button key={source.id} className="source" onClick={() => confirmSource(source)}>
-                  {source.thumbnail ? (
-                    <img src={source.thumbnail} alt="" />
-                  ) : (
-                    <div className="source-fallback">Sem prévia</div>
-                  )}
-                  <span>{source.name}</span>
-                </button>
-              ))}
-              {picker.length === 0 && <p className="muted">Nenhuma tela disponível para capturar.</p>}
-            </div>
-
-            <label className="checkbox">
-              <input
-                type="checkbox"
-                checked={includeAudio}
-                onChange={(event) => setIncludeAudio(event.target.checked)}
-              />
-              <span>Incluir áudio na transmissão</span>
-            </label>
-
-            {includeAudio && (
+            <header className="dialog-head">
+              <h2>{localStream ? 'Trocar para qual tela?' : 'O que você quer transmitir?'}</h2>
               <label className="audio-pick">
-                <span>Áudio de</span>
+                <span>Som</span>
                 <select value={audioChoice} onChange={(event) => setAudioChoice(event.target.value)}>
-                  <option value="auto">Automático (o aplicativo da janela)</option>
+                  <option value="auto">Do aplicativo escolhido</option>
                   {audioApps.map((app) => (
                     <option key={app.pid} value={String(app.pid)}>
                       {app.name}
                     </option>
                   ))}
                   <option value="system">Todo o som do sistema</option>
-                  <option value="none">Nada (só a imagem)</option>
+                  <option value="none">Sem som</option>
                 </select>
               </label>
-            )}
-
-            {includeAudio && audioApps.length === 0 && (
-              <p className="muted">
-                Nenhum aplicativo tocando som agora. Se a janela estiver em pause, pode transmitir assim mesmo: o
-                som entra quando ela voltar a tocar.
-              </p>
-            )}
-
-            <div className="picker-actions">
-              <button className="button ghost" onClick={() => setPicker(null)}>
-                Cancelar
+              <button type="button" className="icon-button" aria-label="Cancelar" onClick={() => setPicker(null)}>
+                <CloseIcon size={18} />
               </button>
+            </header>
+
+            <div className="sources">
+              {picker.map((source, index) => (
+                <button
+                  key={source.id}
+                  type="button"
+                  className="source"
+                  data-autofocus={index === 0 ? '' : undefined}
+                  onClick={() => void confirmSource(source)}
+                >
+                  {source.thumbnail ? (
+                    <img src={source.thumbnail} alt="" />
+                  ) : (
+                    <span className="source-fallback">
+                      <ScreenIcon />
+                    </span>
+                  )}
+                  <span className="source-name">{source.name}</span>
+                </button>
+              ))}
+              {picker.length === 0 && <p className="muted">Nenhuma tela disponível.</p>}
             </div>
           </div>
         </div>

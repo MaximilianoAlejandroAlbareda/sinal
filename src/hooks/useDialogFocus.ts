@@ -21,7 +21,7 @@ export function useDialogFocus(ref: RefObject<HTMLElement | null>, { open, onClo
     const focusables = () =>
       Array.from(node.querySelectorAll<HTMLElement>(FOCUSABLE)).filter((element) => element.offsetParent !== null)
 
-    ;(focusables()[0] ?? node).focus()
+    ;(node.querySelector<HTMLElement>('[data-autofocus]') ?? focusables()[0] ?? node).focus()
 
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && closeRef.current) {
