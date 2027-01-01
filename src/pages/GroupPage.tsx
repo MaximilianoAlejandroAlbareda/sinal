@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import Avatar from '../components/Avatar'
 import Wave from '../components/Wave'
-import { CloseIcon, PeopleIcon, PlusIcon } from '../components/icons'
+import { CloseIcon, PlusIcon } from '../components/icons'
 import { personColor } from '../lib/people'
 import type { Friend, Group } from '../lib/presence'
 
@@ -21,7 +21,7 @@ type Props = {
 
 export default function GroupPage(props: Props) {
   const { group, friends, busy } = props
-  const [open, setOpen] = useState<'invite' | 'room' | null>(null)
+  const [open, setOpen] = useState(false)
   const [roomName, setRoomName] = useState('')
   const [removing, setRemoving] = useState<string | null>(null)
   const actionsRef = useRef<HTMLDivElement>(null)
@@ -30,16 +30,16 @@ export default function GroupPage(props: Props) {
   const inviteable = friends.filter(
     (friend) =>
       !group.members.includes(friend.id) && !group.pending.some((invite) => invite.to.id === friend.id),
-  )
+  ).sort((left, right) => Number(right.online) - Number(left.online))
 
   useEffect(() => {
     if (!open) return
     const onDown = (event: PointerEvent) => {
       if (event.target instanceof Node && actionsRef.current?.contains(event.target)) return
-      setOpen(null)
+      setOpen(false)
     }
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setOpen(null)
+      if (event.key === 'Escape') setOpen(false)
     }
     document.addEventListener('pointerdown', onDown)
     document.addEventListener('keydown', onKey)
@@ -57,42 +57,14 @@ export default function GroupPage(props: Props) {
           <div className="view-actions" ref={actionsRef}>
             <button
               type="button"
-              className="button large"
-              aria-expanded={open === 'invite'}
-              disabled={inviteable.length === 0}
-              onClick={() => setOpen(open === 'invite' ? null : 'invite')}
-            >
-              <PeopleIcon size={20} />
-              Convidar
-            </button>
-            <button
-              type="button"
               className="button primary large"
-              aria-expanded={open === 'room'}
-              onClick={() => setOpen(open === 'room' ? null : 'room')}
+              aria-expanded={open}
+              onClick={() => setOpen(!open)}
             >
               <PlusIcon size={20} />
               Nova sala
             </button>
-            {open === 'invite' && (
-              <span className="menu">
-                {inviteable.map((friend) => (
-                  <button
-                    key={friend.id}
-                    type="button"
-                    disabled={busy}
-                    onClick={() => {
-                      setOpen(null)
-                      props.onInvite(friend.id)
-                    }}
-                  >
-                    <Avatar name={friend.name} size="sm" />
-                    {friend.name}
-                  </button>
-                ))}
-              </span>
-            )}
-            {open === 'room' && (
+            {open && (
               <form
                 className="menu inline-form"
                 onSubmit={(event) => {
@@ -100,7 +72,7 @@ export default function GroupPage(props: Props) {
                   void props.onAddRoom(roomName).then((done) => {
                     if (!done) return
                     setRoomName('')
-                    setOpen(null)
+                    setOpen(false)
                   })
                 }}
               >
@@ -134,9 +106,15 @@ export default function GroupPage(props: Props) {
 
       <ul className="group-rooms" aria-label="Salas">
         {group.rooms.map((room) => {
-          const streaming = friends.filter((friend) => friend.streaming === room.code)
+          const inside =
+            room.inside ??
+            friends
+              .filter((friend) => friend.streaming === room.code)
+              .map((friend) => ({ id: friend.id, name: friend.name, live: true }))
+          const onAir = inside.find((person) => person.live)
+          const shown = inside.slice(0, 4)
           const busyRoom = room.people > 0
-          const color = streaming[0] ? personColor(streaming[0].name) : group.color
+          const color = onAir ? personColor(onAir.name) : group.color
           return (
             <li
               key={room.code}
@@ -153,15 +131,15 @@ export default function GroupPage(props: Props) {
                   <b>{room.name}</b>
                   {busyRoom ? (
                     <span className="group-room-people">
-                      {streaming.map((friend) => (
-                        <Avatar key={friend.id} name={friend.name} size="sm" />
+                      {shown.map((person) => (
+                        <Avatar key={person.id} name={person.name} size="sm" />
                       ))}
-                      {room.people > streaming.length && (
+                      {room.people > shown.length && (
                         <span
                           className="group-room-count"
                           aria-label={`${room.people} na sala`}
                         >
-                          {streaming.length > 0 ? `+${room.people - streaming.length}` : room.people}
+                          {shown.length > 0 ? `+${room.people - shown.length}` : room.people}
                         </span>
                       )}
                     </span>
@@ -169,7 +147,7 @@ export default function GroupPage(props: Props) {
                     <span className="group-room-empty">Vazia</span>
                   )}
                 </span>
-                {busyRoom && <Wave seed={room.name} bars={25} />}
+                {busyRoom && <Wave seed={room.name} bars={34} />}
               </button>
               {group.owner && group.rooms.length > 1 && removing !== room.code && (
                 <button
@@ -209,7 +187,7 @@ export default function GroupPage(props: Props) {
         <h2>Membros</h2>
         <ul>
           <li>
-            <Avatar name={props.name} self size="sm" />
+            <Avatar name={props.name} size="sm" />
             {props.name}
           </li>
           {members.map((friend) => (
@@ -227,6 +205,27 @@ export default function GroupPage(props: Props) {
             </li>
           ))}
         </ul>
+        {group.owner && inviteable.length > 0 && (
+          <>
+            <h2>Convidar</h2>
+            <div className="group-invite">
+              {inviteable.map((friend) => (
+                <button
+                  key={friend.id}
+                  type="button"
+                  className="button large"
+                  aria-label={`Convidar ${friend.name} para o grupo`}
+                  disabled={busy}
+                  onClick={() => props.onInvite(friend.id)}
+                >
+                  <Avatar name={friend.name} size="sm" offline={!friend.online} />
+                  {friend.name}
+                  <PlusIcon size={16} />
+                </button>
+              ))}
+            </div>
+          </>
+        )}
       </section>
     </div>
   )

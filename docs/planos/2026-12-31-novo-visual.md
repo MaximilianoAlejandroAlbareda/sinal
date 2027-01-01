@@ -44,4 +44,16 @@ Reações, apontar na tela, clipes e miniaturas das transmissões no Início.
 
 Testes e tipos passam. As telas foram conferidas no navegador, com servidor local, contas e transmissões falsas, em 1280 x 800, 880 x 600, 393 x 740 e 810 x 270.
 
+## Ajustes depois do teste do Max (2027-01-01)
+
+- Escolha de tela com rolagem. Um clique na tela já transmite, e o som fica no topo.
+- Com transmissão na sala, os botões somem quando o mouse sai do Sinal e a transmissão ocupa o espaço. O código da sala foi para a linha dos botões e o nome da sala saiu.
+- Luz: amostra de 16 x 9 a cada segundo, com lado esquerdo e direito. Com a janela sem foco, a cada 3 segundos para quem assiste e a cada 6 para quem transmite.
+- Barras mais finas, com uma onda que percorre todas no mesmo ritmo.
+- Cor única por nome, igual para todos, inclusive para a própria pessoa.
+- Convite para a sala só fica marcado quando o servidor confirma. Em sala de grupo, quem está fora do grupo recebe o convite do grupo.
+- Lista suspensa de convite do grupo trocada por uma linha de pessoas.
+- O servidor informa quem está em cada sala do grupo e quem transmite (campo `inside`), para todos verem o mesmo. Sem esse campo, o app mostra só a contagem.
+- Transmissão que não chega aparece como "A imagem de X não chegou", em vez de "Ninguém transmitindo".
+
 Falta conferir no aplicativo do Windows, com jogo aberto: captura real, som, aviso do Windows e consumo da placa de vídeo.

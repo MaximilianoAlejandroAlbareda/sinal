@@ -1,25 +1,28 @@
-export const SELF_COLOR = '#c4b5fd'
+export const ACCENT = '#c4b5fd'
 
 export const PEOPLE_COLORS = [
-  '#ffb27a',
-  '#7ce7dc',
-  '#f7a8c4',
-  '#9cc8ff',
-  '#bfe58a',
-  '#f5d77a',
-  '#ff9c94',
-  '#8fe3a8',
-  '#e7aef2',
-  '#86d5f5',
+  '#ff9488',
+  '#ffb070',
+  '#f7d774',
+  '#c8e86f',
+  '#83e39a',
+  '#6fe3cf',
+  '#74d6fb',
+  '#8fb4ff',
+  '#b9a5ff',
+  '#dd9ff5',
+  '#ff9fd0',
+  '#ff86a4',
 ]
 
 export function personColor(name: string): string {
   const clean = name.trim().toLocaleLowerCase('pt-BR')
-  let hash = 2166136261
+  let hash = 2166137002
   for (let index = 0; index < clean.length; index += 1) {
     hash = Math.imul(hash ^ clean.charCodeAt(index), 16777619)
   }
-  hash ^= hash >>> 15
+  hash = Math.imul(hash ^ (hash >>> 16), 0x85ebca6b)
+  hash ^= hash >>> 13
   return PEOPLE_COLORS[(hash >>> 0) % PEOPLE_COLORS.length]
 }
 

@@ -20,7 +20,7 @@
     color-mix(in srgb, currentColor 24%, transparent),
     transparent 74%
   );
-  transition: color 0.8s ease;
+  transition: color 1s linear;
 }
 
 .p-glow i:last-child {
@@ -257,7 +257,8 @@
   align-items: center;
   gap: 12px;
   padding-left: 12px;
-  font-weight: 600;
+  font-size: var(--text-15);
+  font-weight: 500;
 }
 
 .news-dot {
@@ -329,6 +330,10 @@
 }
 
 .is-desktop .p-main {
+  padding-top: 28px;
+}
+
+.is-desktop.in-room .p-main {
   padding-top: 28px;
 }
 
@@ -860,6 +865,16 @@
 
 .group-members {
   margin-top: auto;
+}
+
+.group-members ul + h2 {
+  margin-top: 22px;
+}
+
+.group-invite {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
 }
 
 .group-members h2 {

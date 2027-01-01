@@ -1,14 +1,13 @@
 import type { CSSProperties } from 'react'
-import { SELF_COLOR, initial, personColor } from '../lib/people'
+import { initial, personColor } from '../lib/people'
 
-type Props = { name: string; self?: boolean; size?: 'sm' | 'md' | 'lg'; offline?: boolean }
+type Props = { name: string; size?: 'sm' | 'md' | 'lg'; offline?: boolean }
 
-export default function Avatar({ name, self = false, size = 'md', offline = false }: Props) {
-  const color = self ? SELF_COLOR : personColor(name)
+export default function Avatar({ name, size = 'md', offline = false }: Props) {
   return (
     <span
       className={`avatar is-${size}${offline ? ' is-offline' : ''}`}
-      style={{ '--person': color } as CSSProperties}
+      style={{ '--person': personColor(name) } as CSSProperties}
       aria-hidden="true"
     >
       {initial(name)}

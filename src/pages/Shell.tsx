@@ -3,7 +3,7 @@ import './shell.css'
 import Friends from './Friends'
 import GroupPage from './GroupPage'
 import Home from './Home'
-import Room from './Room'
+import Room, { type Invitee } from './Room'
 import Settings from './Settings'
 import Avatar from '../components/Avatar'
 import CommandPalette, { type PaletteItem } from '../components/CommandPalette'
@@ -13,7 +13,7 @@ import WindowControls from '../components/WindowControls'
 import { CloseIcon, MenuIcon, SearchIcon } from '../components/icons'
 import { hasUnseen } from '../lib/changelog'
 import type { Account } from '../lib/identity'
-import { SELF_COLOR, personColor, sameName } from '../lib/people'
+import { ACCENT, personColor, sameName } from '../lib/people'
 import {
   EMPTY_FRIENDS,
   EMPTY_GROUPS,
@@ -144,9 +144,8 @@ export default function Shell({
       groups.groups.find((group) => group.rooms.some((item) => item.code === code))?.name ?? code,
     [groups],
   )
-  const groupRoomName = groups.groups
-    .flatMap((group) => group.rooms)
-    .find((item) => item.code === activeCode)?.name
+  const roomGroup = groups.groups.find((group) => group.rooms.some((item) => item.code === activeCode)) ?? null
+  const groupRoomName = roomGroup?.rooms.find((item) => item.code === activeCode)?.name
 
   const live = friends.friends.filter((friend) => friend.streaming)
   const online = friends.friends.filter((friend) => {
@@ -250,19 +249,44 @@ export default function Shell({
 
   const sendInvite = useCallback(
     async (id: string) => {
-      if (!onInviteFriend) return
+      if (!onInviteFriend) return false
       try {
         setNotice(await onInviteFriend(id))
+        return true
       } catch (err) {
         setNotice(err instanceof Error ? err.message : 'Não foi possível convidar.')
+        return false
       }
     },
     [onInviteFriend],
   )
 
+  const invitees: Invitee[] = onInviteFriend
+    ? online
+        .map((friend) => ({
+          friend,
+          toGroup: Boolean(roomGroup && !roomGroup.members.includes(friend.id)),
+          pending: Boolean(roomGroup?.pending.some((invite) => invite.to.id === friend.id)),
+        }))
+        .filter((invitee) => !invitee.toGroup || roomGroup?.owner)
+    : []
+
+  async function inviteToRoom({ friend, toGroup }: Invitee) {
+    if (!toGroup || !roomGroup || !onInviteToGroup) return sendInvite(friend.id)
+    try {
+      setNotice((await onInviteToGroup(roomGroup.id, friend.id)).message)
+      return true
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : 'Não foi possível convidar.')
+      return false
+    }
+  }
+
   function inviteFriend(friend: Friend) {
     if (room) {
-      void sendInvite(friend.id)
+      const invitee = invitees.find((item) => item.friend.id === friend.id)
+      if (invitee) void inviteToRoom(invitee)
+      else void sendInvite(friend.id)
       return
     }
     createRoom()
@@ -437,7 +461,7 @@ export default function Shell({
         ? [homeGlow]
         : current === 'group' && activeGroup
           ? [activeGroup.color]
-          : [SELF_COLOR]
+          : [ACCENT]
   const desktop = Boolean(window.sinal?.isDesktop)
 
   return (
@@ -629,8 +653,8 @@ export default function Shell({
             code={room.code}
             isOwner={room.host}
             title={groupRoomName}
-            invitees={onInviteFriend ? online : []}
-            onInvite={(id) => void sendInvite(id)}
+            invitees={invitees}
+            onInvite={inviteToRoom}
             mini={mini}
             onExpand={() => go('room')}
             peopleSlot={peopleSlot}

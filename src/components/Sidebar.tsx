@@ -179,8 +179,8 @@ export default function Sidebar(props: Props) {
 
       <div className="side-foot">
         <span className="side-me">
-          <Avatar name={name} self size="sm" />
-          <b className="side-text">{name}</b>
+          <Avatar name={name} size="sm" />
+          <span className="side-text">{name}</span>
         </span>
         <button
           type="button"

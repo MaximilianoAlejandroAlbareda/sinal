@@ -306,6 +306,11 @@ function startServer(options = {}) {
   }
   presence.onLiveChange = (userId) => {
     notifyFriends(store, presence, userId)
+    const code = presence.currentRoom(userId)?.code
+    if (!code) return
+    refreshRoomPresence(store, presence, code).catch((err) =>
+      console.error('Falha ao atualizar quem transmite na sala:', err.message),
+    )
   }
 
   const server = http.createServer(serveStatic)

@@ -18,7 +18,24 @@ export function averageColor(pixels: ArrayLike<number>): Rgb {
   return [Math.round(red / total), Math.round(green / total), Math.round(blue / total)]
 }
 
-export function isFar(left: Rgb | null, right: Rgb, distance = 14): boolean {
+export function splitSides(pixels: ArrayLike<number>, width: number): [Rgb, Rgb] {
+  const left: number[] = []
+  const right: number[] = []
+  for (let index = 0; index + 3 < pixels.length; index += 4) {
+    const side = (index / 4) % width < width / 2 ? left : right
+    side.push(pixels[index], pixels[index + 1], pixels[index + 2], pixels[index + 3])
+  }
+  return [averageColor(left), averageColor(right)]
+}
+
+export function glowColor(color: Rgb): Rgb {
+  const high = Math.max(...color)
+  if (!high) return color
+  const scale = (255 * (high / 255) ** 0.6) / high
+  return color.map((value) => Math.min(255, Math.round(value * scale))) as Rgb
+}
+
+export function isFar(left: Rgb | null, right: Rgb, distance = 8): boolean {
   if (!left) return true
   return left.some((value, index) => Math.abs(value - right[index]) > distance)
 }

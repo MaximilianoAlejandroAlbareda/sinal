@@ -152,7 +152,7 @@ export default function Home({
                     <b>{friend.name}</b>
                     <span>{friend.streaming ? roomLabel(friend.streaming) : ''}</span>
                   </span>
-                  <Wave seed={friend.name} bars={15} />
+                  <Wave seed={friend.name} bars={28} />
                 </button>
               ))}
             </div>

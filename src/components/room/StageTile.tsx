@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type RefObject } from 'react'
 import { hasAudibleAudio } from '../../lib/stage'
-import { SELF_COLOR, personColor } from '../../lib/people'
+import { personColor } from '../../lib/people'
 import Avatar from '../Avatar'
 import { EyeOffIcon } from './icons'
 
@@ -172,7 +172,7 @@ export default function StageTile({
   return (
     <div
       className={`stage-cell${lead ? ' is-lead' : ''}`}
-      style={{ '--aspect': aspect, '--person': self ? SELF_COLOR : personColor(name) } as CSSProperties}
+      style={{ '--aspect': aspect, '--person': personColor(name) } as CSSProperties}
     >
       <div className={`video-frame${focused ? ' is-focused' : ''}`}>
         {focusable && (
@@ -226,7 +226,7 @@ export default function StageTile({
         )}
 
         <div className="tile-plate">
-          <Avatar name={name} self={self} size="sm" />
+          <Avatar name={name} size="sm" />
           <span className="tile-plate-name">{self ? 'Você' : name}</span>
 
           {self && onHideSelf && (
