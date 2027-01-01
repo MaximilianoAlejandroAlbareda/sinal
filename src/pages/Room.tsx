@@ -28,6 +28,7 @@ import {
 import { appInviteLink } from '../lib/invite'
 import { readSettings, SETTINGS_EVENT } from '../lib/settings'
 import { useDialogFocus } from '../hooks/useDialogFocus'
+import { useLateVideo } from '../hooks/useLateVideo'
 import { hasAudibleAudio, planStageTiles } from '../lib/stage'
 import InviteFriends from '../components/InviteFriends'
 import Logo from '../components/Logo'
@@ -1138,6 +1139,9 @@ function RoomView({
   })
   useDialogFocus(pickerDialogRef, { open: Boolean(picker), onClose: () => setPicker(null) })
   const liveCount = tiles.length
+  const lateVideo = useLateVideo(
+    state === 'joined' && tiles.length === 0 && peers.some((peer) => peer.live && peer.video !== false),
+  )
   const cameraIsDefault = !cameraId || cameras.every((device) => device.deviceId !== cameraId)
   const micIsDefault = !micId || mics.every((device) => device.deviceId !== micId)
 
@@ -1288,7 +1292,19 @@ function RoomView({
             </div>
           )}
 
-          {tiles.length === 0 && (
+          {tiles.length === 0 && lateVideo && (
+            <div className="waiting" role="alert">
+              <h2>A imagem não chegou</h2>
+              {lateVideo === 'permission' && <p>Permita o acesso à rede local nas permissões do navegador.</p>}
+              <div className="waiting-actions">
+                <button type="button" className="button primary large" onClick={() => location.reload()}>
+                  Tentar de novo
+                </button>
+              </div>
+            </div>
+          )}
+
+          {tiles.length === 0 && !lateVideo && (
             <div className="waiting">
               <div className="waiting-pulse" aria-hidden="true" />
               <h2>{liveCount > 0 ? 'Conectando ao vídeo…' : youAreOwner ? 'Sua sala está pronta' : 'Aguardando transmissão'}</h2>
