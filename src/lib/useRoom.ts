@@ -14,7 +14,7 @@ import { qualityProfile, readSettings, SETTINGS_EVENT, type Quality } from './se
 import { debugLog, infoLog, incrementMetric, recordMetric, warnLog } from './diagnostics'
 import type { DeliveredRoles } from './stage'
 import { initialAdaptiveState, planAdaptive, type AdaptiveSample, type AdaptiveState } from './adaptive'
-import { isNativeTrack, isTrackIdle, needsTrackConstraints, sourceInfoFor } from './captureConfig'
+import { isNativeTrack, isTrackIdle, needsTrackConstraints, setTrackHint, sourceInfoFor } from './captureConfig'
 import { adaptiveSourceFps, createFpsCeiling, resolveSourceFps } from './nativeCapture'
 import {
   audioRoleForMid,
@@ -361,7 +361,7 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
     }
     const screen = publishedRef.current.screen
     if (screen) {
-      screen.contentHint = profile.contentHint
+      setTrackHint(screen, profile)
       if (needsTrackConstraints(screen)) {
         void screen.applyConstraints({ frameRate: { ideal: profile.fps, max: profile.fps } }).catch(() => {})
       }
@@ -866,7 +866,7 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
       localStreamRef.current = stream
       setLocalStream(stream)
       if (video) {
-        video.contentHint = qualityProfile(quality).contentHint
+        setTrackHint(video, qualityProfile(quality))
         video.addEventListener('ended', () => endScreenRef.current())
       }
       if (audio) audio.contentHint = 'music'
@@ -926,7 +926,7 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
       const video = stream.getVideoTracks()[0] ?? null
       const hadScreen = Boolean(publishedRef.current.screen)
       if (video) {
-        video.contentHint = qualityProfile(quality).contentHint
+        setTrackHint(video, qualityProfile(quality))
         video.addEventListener('ended', () => endScreenRef.current())
       }
 
@@ -1502,7 +1502,7 @@ export function useRoom(room: string, name: string, isOwner: boolean) {
           await setSenderScale(sender, plan.action.scale)
           if (plan.state.fpsCap !== state.fpsCap) await setSenderFramerate(sender, plan.state.fpsCap)
           if (sender.track) {
-            sender.track.contentHint = plan.action.scale > 1 ? 'text' : qualityProfile(quality).contentHint
+            setTrackHint(sender.track, qualityProfile(quality), plan.action.scale > 1)
           }
           debugLog('rtc', 'escala adaptativa', {
             escala: plan.action.scale,

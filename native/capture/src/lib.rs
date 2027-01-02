@@ -43,14 +43,17 @@ const DXGI_SHARED_RESOURCE_RW: u32 = 0x8000_0001;
 const MIN_INTERVAL_MS: u64 = 8;
 const ACQUIRE_TIMEOUT_MS: u32 = 16;
 const SIZE_TOLERANCE_PX: u32 = 2;
+const WIDTH_ALIGN_PX: u32 = 4;
 const HDR_FALLBACK_REASON: &str = "HDR ou 10 bits não suportado pela captura nativa";
 
-fn even_size(size: (u32, u32)) -> (u32, u32) {
-    (size.0 + size.0 % 2, size.1 + size.1 % 2)
+fn aligned_size(size: (u32, u32)) -> (u32, u32) {
+    (size.0.next_multiple_of(WIDTH_ALIGN_PX), size.1 + size.1 % 2)
 }
 
 fn needs_new_pool(pool: (u32, u32), frame: (u32, u32)) -> bool {
-    pool.0.abs_diff(frame.0) > SIZE_TOLERANCE_PX || pool.1.abs_diff(frame.1) > SIZE_TOLERANCE_PX
+    frame.0 > pool.0 + SIZE_TOLERANCE_PX
+        || pool.0 > frame.0 + SIZE_TOLERANCE_PX + WIDTH_ALIGN_PX - 1
+        || pool.1.abs_diff(frame.1) > SIZE_TOLERANCE_PX
 }
 
 fn is_sdr_8bit(
@@ -376,7 +379,7 @@ impl GraphicsCaptureApiHandler for WgcCapture {
             None => true,
         };
         if resized {
-            let (pool_width, pool_height) = even_size((width, height));
+            let (pool_width, pool_height) = aligned_size((width, height));
             let (pool, handles) = create_pool(
                 frame.device(),
                 frame.device_context(),

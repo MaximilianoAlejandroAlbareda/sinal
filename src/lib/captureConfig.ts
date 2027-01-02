@@ -1,5 +1,5 @@
 import type { AudioProcess } from '../env'
-import { qualityProfile, type Quality } from './settings'
+import { qualityProfile, type Quality, type QualityProfile } from './settings'
 
 const SCREEN_BASE = {
   width: { max: 7680 },
@@ -108,6 +108,10 @@ export function needsTrackConstraints(track: MediaStreamTrack | null | undefined
 export function setTrackIdle(track: MediaStreamTrack, idle: boolean) {
   if (idle) idleTracks.add(track)
   else idleTracks.delete(track)
+}
+
+export function setTrackHint(track: MediaStreamTrack, profile: QualityProfile, reduced = false) {
+  track.contentHint = reduced ? 'text' : isNativeTrack(track) ? profile.nativeHint : profile.contentHint
 }
 
 export function isTrackIdle(track: MediaStreamTrack | null | undefined): boolean {
