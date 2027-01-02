@@ -38,15 +38,18 @@ export const QUALITY_LABEL: Record<Quality, string> = {
   fluid: '120 fps',
 }
 
+export type ScreenHint = 'detail' | 'text' | 'motion'
+
 export type QualityProfile = {
   fps: number
-  contentHint: 'detail' | 'text' | 'motion'
+  contentHint: ScreenHint
+  nativeHint: ScreenHint
 }
 
 const PROFILES: Record<Quality, QualityProfile> = {
-  auto: { fps: 60, contentHint: 'detail' },
-  sharp: { fps: 60, contentHint: 'text' },
-  fluid: { fps: 120, contentHint: 'motion' },
+  auto: { fps: 60, contentHint: 'detail', nativeHint: 'motion' },
+  sharp: { fps: 60, contentHint: 'text', nativeHint: 'text' },
+  fluid: { fps: 120, contentHint: 'motion', nativeHint: 'motion' },
 }
 
 export function qualityProfile(quality: Quality): QualityProfile {

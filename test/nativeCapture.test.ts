@@ -11,16 +11,19 @@ import {
   recordFrameTime,
   resolveSourceFps,
   stepFpsCeiling,
+  wokeUp,
 } from '../src/lib/nativeCapture'
 import {
   describeVideoTrack,
   isNativeTrack,
   isTrackIdle,
   needsTrackConstraints,
+  setTrackHint,
   setTrackIdle,
   setTrackSourceInfo,
   sourceInfoFor,
 } from '../src/lib/captureConfig'
+import { qualityProfile } from '../src/lib/settings'
 import { tuneVideoSender } from '../src/lib/webrtc'
 
 describe('nextFrameTiming', () => {
@@ -71,6 +74,70 @@ describe('recordFrameTime', () => {
   })
 })
 
+describe('retomada depois de uma pausa', () => {
+  it('não mistura a pausa na conta de quadros', () => {
+    const meter = createFpsMeter()
+    for (let i = 0; i <= 45; i += 1) recordFrameTime((i * 1000) / 30, meter)
+    const readings: number[] = []
+    for (let i = 0; i <= 31; i += 1) {
+      const fps = recordFrameTime(6000 + (i * 1000) / 30, meter)
+      if (fps !== null) readings.push(fps)
+    }
+    expect(readings).toEqual([30])
+  })
+
+  it('percebe o movimento em um quarto de segundo e ignora o cursor piscando', () => {
+    const moving = createFpsMeter()
+    recordFrameTime(0, moving, 250)
+    let woke = -1
+    for (let i = 1; i <= 15 && woke < 0; i += 1) {
+      recordFrameTime((i * 1000) / 30, moving, 250)
+      if (wokeUp((i * 1000) / 30, moving)) woke = (i * 1000) / 30
+    }
+    expect(woke).toBeGreaterThan(0)
+    expect(woke).toBeLessThanOrEqual(300)
+
+    const cursor = createFpsMeter()
+    for (let at = 0; at <= 5000; at += 500) {
+      expect(recordFrameTime(at, cursor, 250)).toBeNull()
+      expect(wokeUp(at, cursor)).toBe(false)
+    }
+  })
+})
+
+describe('dica de conteúdo da tela', () => {
+  const fake = () => ({ contentHint: '' }) as unknown as MediaStreamTrack
+  const native = () => {
+    const track = fake()
+    setTrackSourceInfo(track, { width: 1920, height: 1080, fps: 60 })
+    return track
+  }
+
+  it('usa movimento na captura nativa, parada ou não', () => {
+    for (const quality of ['auto', 'fluid'] as const) {
+      const track = native()
+      setTrackHint(track, qualityProfile(quality))
+      setTrackIdle(track, true)
+      expect(track.contentHint).toBe('motion')
+    }
+  })
+
+  it('mantém texto em Nitidez e com a resolução reduzida', () => {
+    const sharp = native()
+    setTrackHint(sharp, qualityProfile('sharp'))
+    expect(sharp.contentHint).toBe('text')
+    const reduced = native()
+    setTrackHint(reduced, qualityProfile('auto'), true)
+    expect(reduced.contentHint).toBe('text')
+  })
+
+  it('não muda o envio quando a captura é do Chromium', () => {
+    const track = fake()
+    setTrackHint(track, qualityProfile('auto'))
+    expect(track.contentHint).toBe('detail')
+  })
+})
+
 describe('adaptiveSourceFps', () => {
   it('limita o fps da fonte ao teto do perfil', () => {
     expect(adaptiveSourceFps(100, 60)).toBe(60)
@@ -80,13 +147,14 @@ describe('adaptiveSourceFps', () => {
 })
 
 describe('tela parada', () => {
-  it('repete o último quadro depois de um segundo e depois a cada 500 ms', () => {
+  it('repete o último quadro logo que a imagem para, e menos vezes depois de três segundos', () => {
     expect(idleRepeatDue(0, 0, 5000)).toBe(false)
-    expect(idleRepeatDue(1000, 0, 1500)).toBe(false)
-    expect(idleRepeatDue(1000, 0, 2000)).toBe(true)
-    expect(idleRepeatDue(1000, 2000, 2400)).toBe(false)
-    expect(idleRepeatDue(1000, 2000, 2500)).toBe(true)
-    expect(idleRepeatDue(1000, 2000, 3000)).toBe(true)
+    expect(idleRepeatDue(1000, 0, 1150)).toBe(false)
+    expect(idleRepeatDue(1000, 0, 1200)).toBe(true)
+    expect(idleRepeatDue(1000, 1200, 1250)).toBe(false)
+    expect(idleRepeatDue(1000, 1200, 1300)).toBe(true)
+    expect(idleRepeatDue(1000, 4000, 4400)).toBe(false)
+    expect(idleRepeatDue(1000, 4000, 4500)).toBe(true)
   })
 
   it('só sai da parada quando o fps medido mostra atividade', () => {

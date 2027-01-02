@@ -1,4 +1,5 @@
 import { setTrackIdle, setTrackSourceInfo } from './captureConfig'
+import { createNoiseFilter } from './noiseFilter'
 
 export type NativeStartResult = {
   ok: boolean
@@ -33,6 +34,7 @@ export type FrameTimingState = {
 
 export type FpsMeter = {
   start: number | null
+  last: number | null
   count: number
   fps: number
 }
@@ -42,16 +44,23 @@ const MAX_DURATION_US = 100000
 const MAX_PENDING = 8
 const IDLE_AFTER_MS = 1000
 const IDLE_REPEAT_MS = 500
+const SETTLE_AFTER_MS = 200
+const SETTLE_REPEAT_MS = 100
+const SETTLE_UNTIL_MS = 3000
 const IDLE_WAKE_FPS = 5
+const IDLE_GAP_MS = 250
+const QUICK_WAKE_MS = 250
+const QUICK_WAKE_FPS = 15
 let nextRequestId = 0
 
 export type IdleCursor = { timestamp: number; atMs: number }
 
 export function idleRepeatDue(lastRealAt: number, lastRepeatAt: number, now: number): boolean {
   if (!(lastRealAt > 0)) return false
-  if (now - lastRealAt < IDLE_AFTER_MS) return false
+  const still = now - lastRealAt
+  if (still < SETTLE_AFTER_MS) return false
   if (lastRepeatAt < lastRealAt) return true
-  return now - lastRepeatAt >= IDLE_REPEAT_MS
+  return now - lastRepeatAt >= (still < SETTLE_UNTIL_MS ? SETTLE_REPEAT_MS : IDLE_REPEAT_MS)
 }
 
 export function idleRepeatTiming(
@@ -157,11 +166,13 @@ export function nextFrameTiming(
 }
 
 export function createFpsMeter(): FpsMeter {
-  return { start: null, count: 0, fps: 0 }
+  return { start: null, last: null, count: 0, fps: 0 }
 }
 
-export function recordFrameTime(nowMs: number, meter: FpsMeter): number | null {
-  if (meter.start === null) {
+export function recordFrameTime(nowMs: number, meter: FpsMeter, maxGapMs = IDLE_AFTER_MS): number | null {
+  const gap = meter.last === null ? 0 : nowMs - meter.last
+  meter.last = nowMs
+  if (meter.start === null || gap >= maxGapMs) {
     meter.start = nowMs
     meter.count = 0
     return null
@@ -174,6 +185,12 @@ export function recordFrameTime(nowMs: number, meter: FpsMeter): number | null {
   meter.start = nowMs
   meter.count = 0
   return fps
+}
+
+export function wokeUp(nowMs: number, meter: FpsMeter): boolean {
+  if (meter.start === null) return false
+  const elapsed = nowMs - meter.start
+  return elapsed >= QUICK_WAKE_MS && (meter.count * 1000) / elapsed >= QUICK_WAKE_FPS
 }
 
 export function adaptiveSourceFps(realFps: number, profileFps: number): number {
@@ -212,6 +229,7 @@ export async function startNativeVideo(
   const requestId = ++nextRequestId
   const timing = createFrameTiming()
   const meter = createFpsMeter()
+  const noise = createNoiseFilter()
   let pending = 0
   let width = 0
   let height = 0
@@ -239,6 +257,7 @@ export async function startNativeVideo(
     } catch {
     }
     lastFrame = null
+    noise?.close()
     window.removeEventListener('message', onMessage)
     try {
       void writer.close().catch(() => {})
@@ -250,6 +269,17 @@ export async function startNativeVideo(
     }
     if (stopNative) void Promise.resolve(api?.stopNativeCapture?.()).catch(() => {})
     if (notify && ready && options.onEnded) options.onEnded(reason || 'captura encerrada')
+  }
+
+  function soften(frame: VideoFrame): VideoFrame {
+    try {
+      const softened = noise?.apply(frame, nowMs())
+      if (!softened) return frame
+      frame.close()
+      return softened
+    } catch {
+      return frame
+    }
   }
 
   function onMessage(event: MessageEvent) {
@@ -314,8 +344,8 @@ export async function startNativeVideo(
     const now = nowMs()
     lastRealAt = now
     lastRepeatAt = 0
-    const fps = recordFrameTime(now, meter)
-    const nextIdle = idleAfterMeasurement(idle, fps)
+    const fps = recordFrameTime(now, meter, idle ? IDLE_GAP_MS : IDLE_AFTER_MS)
+    const nextIdle = idleAfterMeasurement(idle, fps) && !(idle && wokeUp(now, meter))
     if (nextIdle !== idle) {
       idle = nextIdle
       setTrackIdle(track, nextIdle)
@@ -332,6 +362,7 @@ export async function startNativeVideo(
       lastFrame = null
     }
     idleCursor = { timestamp: step.timestamp, atMs: now }
+    fixed = soften(fixed)
     pending += 1
     Promise.resolve(writer.write(fixed))
       .catch(() => {})
@@ -359,10 +390,11 @@ export async function startNativeVideo(
     }
     idleCursor = { timestamp: step.timestamp, atMs: step.atMs }
     lastRepeatAt = now
-    if (!idle) {
+    if (!idle && now - lastRealAt >= IDLE_AFTER_MS) {
       idle = true
       setTrackIdle(track, true)
     }
+    frame = soften(frame)
     pending += 1
     Promise.resolve(writer.write(frame))
       .catch(() => {})
@@ -400,7 +432,7 @@ export async function startNativeVideo(
   setTrackSourceInfo(track, { width, height, fps: meter.fps })
   setTrackIdle(track, false)
   ready = true
-  idleTimer = window.setInterval(idleTick, Math.round(IDLE_REPEAT_MS / 2))
+  idleTimer = window.setInterval(idleTick, SETTLE_REPEAT_MS / 2)
 
   const video: NativeVideo = {
     track,

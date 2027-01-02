@@ -137,15 +137,15 @@ describe('resetSettings', () => {
 
 describe('qualityProfile', () => {
   it('Automático é 1080p60 com detalhe', () => {
-    expect(qualityProfile('auto')).toEqual({ fps: 60, contentHint: 'detail' })
+    expect(qualityProfile('auto')).toMatchObject({ fps: 60, contentHint: 'detail' })
   })
 
   it('Nitidez prioriza texto sem cortar fps nem banda', () => {
-    expect(qualityProfile('sharp')).toEqual({ fps: 60, contentHint: 'text' })
+    expect(qualityProfile('sharp')).toMatchObject({ fps: 60, contentHint: 'text' })
   })
 
   it('120 fps usa movimento a 120 fps', () => {
-    expect(qualityProfile('fluid')).toEqual({ fps: 120, contentHint: 'motion' })
+    expect(qualityProfile('fluid')).toMatchObject({ fps: 120, contentHint: 'motion' })
   })
 
   it('valor desconhecido cai no Automático', () => {
